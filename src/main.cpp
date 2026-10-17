@@ -1,0 +1,328 @@
+// Pictur: a Paint Shop Pro 7 style paint program.
+// GLFW + OpenGL ES 3, GUI laid out by RmlUi and drawn by NanoVGX2 in an orthographic 2D projection.
+
+#define GLFW_INCLUDE_ES3
+#define GLFW_INCLUDE_GLEXT
+#include <GLFW/glfw3.h>
+
+#include <nanovgx.h>
+#define NANOVG_GLES3_IMPLEMENTATION
+#include <nanovgx_gl.h>
+
+#include <RmlUi/Core.h>
+#include <RmlUi/Debugger.h>
+#include <RmlUi_Platform_GLFW.h>
+
+#include "gfx/NvgFontEngine.hpp"
+#include "gfx/NvgRenderer.hpp"
+#include "gfx/Painters.hpp"
+#include "gfx/SvgIcons.hpp"
+#include "ui/App.hpp"
+
+#include <cctype>
+#include <cstdio>
+#include <fstream>
+#include <functional>
+#include <sstream>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct Globals {
+    Rml::Context* context = nullptr;
+    pictur::ui::App* app = nullptr;
+};
+Globals g;
+
+class LoggingSystemInterface final : public SystemInterface_GLFW {
+public:
+    using SystemInterface_GLFW::SystemInterface_GLFW;
+    bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
+    {
+        static const char* names[] = {"always", "error", "assert", "warning", "info", "debug"};
+        std::fprintf(stderr, "[rmlui %s] %s\n", names[std::min<int>(type, 5)], message.c_str());
+        return true;
+    }
+};
+
+void OnKey(GLFWwindow*, int key, int, int action, int mods)
+{
+    if (key == GLFW_KEY_F8 && action == GLFW_PRESS) {
+        Rml::Debugger::SetVisible(!Rml::Debugger::IsVisible());
+        return;
+    }
+    if (g.app && g.app->OnKey(key, action, mods))
+        return;
+    RmlGLFW::ProcessKeyCallback(g.context, key, action, mods);
+}
+
+void OnChar(GLFWwindow*, unsigned int codepoint)
+{
+    RmlGLFW::ProcessCharCallback(g.context, codepoint);
+}
+
+void OnCursorPos(GLFWwindow* window, double x, double y)
+{
+    // RmlUi works in window coordinates (CSS pixels); NanoVG scales to the framebuffer.
+    int mods = 0;
+    if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
+        mods |= GLFW_MOD_SHIFT;
+    if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS)
+        mods |= GLFW_MOD_CONTROL;
+    if (g.app)
+        g.app->OnRawMouseMove(float(x), float(y));
+    g.context->ProcessMouseMove(int(x), int(y), RmlGLFW::ConvertKeyModifiers(mods));
+}
+
+void OnMouseButton(GLFWwindow*, int button, int action, int mods)
+{
+    RmlGLFW::ProcessMouseButtonCallback(g.context, button, action, mods);
+    if (action == GLFW_RELEASE && g.app)
+        g.app->OnRawMouseUp();
+}
+
+void OnScroll(GLFWwindow*, double, double yoffset)
+{
+    RmlGLFW::ProcessScrollCallback(g.context, yoffset, 0);
+}
+
+void OnCursorEnter(GLFWwindow*, int entered)
+{
+    RmlGLFW::ProcessCursorEnterCallback(g.context, entered);
+}
+
+void OnWindowSize(GLFWwindow*, int width, int height)
+{
+    g.context->SetDimensions({width, height});
+}
+
+
+void SaveScreenshot(const std::string& path, int fbw, int fbh)
+{
+    std::vector<unsigned char> px(size_t(fbw) * fbh * 4);
+    glReadPixels(0, 0, fbw, fbh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    if (FILE* f = std::fopen(path.c_str(), "wb")) {
+        std::fprintf(f, "P6\n%d %d\n255\n", fbw, fbh);
+        for (int y = fbh - 1; y >= 0; --y)
+            for (int x = 0; x < fbw; ++x)
+                std::fwrite(&px[(size_t(y) * fbw + x) * 4], 1, 3, f);
+        std::fclose(f);
+    }
+}
+
+// Test automation (--script file): one command per line, run between frames.
+//   move X Y | down [right] | up [right] | click X Y [right] | dblclick X Y | key NAME [ctrl|shift|alt...]
+//   type TEXT | wait FRAMES | shot FILE.ppm | quit
+// Returns false when the script ends with quit.
+bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_t& pos, int& wait, int fbw, int fbh)
+{
+    if (wait > 0) {
+        --wait;
+        return true;
+    }
+    static const std::pair<const char*, int> keys[] = {{"esc", GLFW_KEY_ESCAPE}, {"enter", GLFW_KEY_ENTER}, {"up", GLFW_KEY_UP},
+        {"down", GLFW_KEY_DOWN}, {"left", GLFW_KEY_LEFT}, {"right", GLFW_KEY_RIGHT}, {"alt", GLFW_KEY_LEFT_ALT}, {"f10", GLFW_KEY_F10},
+        {"tab", GLFW_KEY_TAB}, {"backspace", GLFW_KEY_BACKSPACE}};
+    while (pos < script.size()) {
+        std::istringstream in(script[pos++]);
+        std::string cmd;
+        in >> cmd;
+        auto button = [&](bool down, bool right) { OnMouseButton(window, right ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT, down ? GLFW_PRESS : GLFW_RELEASE, 0); };
+        if (cmd == "move" || cmd == "click" || cmd == "dblclick") {
+            double x, y;
+            std::string opt;
+            in >> x >> y >> opt;
+            OnCursorPos(window, x, y);
+            if (cmd != "move") {
+                for (int i = 0; i < (cmd == "dblclick" ? 2 : 1); ++i) {
+                    button(true, opt == "right");
+                    button(false, opt == "right");
+                }
+            }
+            wait = 1;
+            return true;
+        } else if (cmd == "down" || cmd == "up") {
+            std::string opt;
+            in >> opt;
+            button(cmd == "down", opt == "right");
+            wait = 1;
+            return true;
+        } else if (cmd == "key") {
+            std::string name, m;
+            in >> name;
+            int mods = 0;
+            while (in >> m)
+                mods |= m == "ctrl" ? GLFW_MOD_CONTROL : m == "shift" ? GLFW_MOD_SHIFT : m == "alt" ? GLFW_MOD_ALT : 0;
+            int key = 0;
+            for (auto [n, k] : keys)
+                if (name == n)
+                    key = k;
+            if (!key && name.size() == 1)
+                key = std::toupper(static_cast<unsigned char>(name[0]));
+            OnKey(window, key, 0, GLFW_PRESS, mods);
+            OnKey(window, key, 0, GLFW_RELEASE, mods);
+            wait = 1;
+            return true;
+        } else if (cmd == "type") {
+            std::string text;
+            std::getline(in, text);
+            for (char c : text.substr(text.empty() ? 0 : 1))
+                OnChar(window, static_cast<unsigned char>(c));
+        } else if (cmd == "wait") {
+            in >> wait;
+            return true;
+        } else if (cmd == "shot") {
+            std::string file;
+            in >> file;
+            SaveScreenshot(file, fbw, fbh);
+        } else if (cmd == "dump") {
+            std::string id;
+            in >> id;
+            Rml::Element* root = g.app->Doc()->GetElementById(id);
+            std::function<void(Rml::Element*, int)> dump = [&](Rml::Element* el, int depth) {
+                const Rml::Vector2f p = el->GetAbsoluteOffset(Rml::BoxArea::Border), sz = el->GetBox().GetSize(Rml::BoxArea::Border);
+                std::string text;
+                if (auto* t = rmlui_dynamic_cast<Rml::ElementText*>(el))
+                    for (auto& l : t->GetLines())
+                        text += "[" + l.text + "]";
+                std::fprintf(stderr, "%*s<%s id=%s class=%s> %.0f,%.0f %.0fx%.0f vis=%d %s\n", depth * 2, "", el->GetTagName().c_str(),
+                    el->GetId().c_str(), el->GetClassNames().c_str(), p.x, p.y, sz.x, sz.y, el->IsVisible(), text.c_str());
+                for (int i = 0; i < el->GetNumChildren(true); ++i)
+                    dump(el->GetChild(i), depth + 1);
+            };
+            if (root)
+                dump(root, 0);
+        } else if (cmd == "quit") {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    const std::string resources = PICTUR_RESOURCE_DIR;
+    const std::string screenshot = argc > 2 && std::strcmp(argv[1], "--screenshot") == 0 ? argv[2] : "";
+    std::vector<std::string> script;
+    if (argc > 2 && std::strcmp(argv[1], "--script") == 0) {
+        std::ifstream in(argv[2]);
+        for (std::string line; std::getline(in, line);)
+            if (!line.empty() && line[0] != '#')
+                script.push_back(line);
+    }
+    size_t scriptPos = 0;
+    int scriptWait = 2;
+
+    if (!glfwInit()) {
+        std::fprintf(stderr, "glfwInit failed\n");
+        return 1;
+    }
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+    glfwWindowHint(GLFW_STENCIL_BITS, 8);
+    if (!screenshot.empty() || !script.empty())
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+
+    GLFWwindow* window = glfwCreateWindow(1152, 820, "Pictur", nullptr, nullptr);
+    if (!window) {
+        std::fprintf(stderr, "Could not create an OpenGL ES 3 window\n");
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
+
+    NVGcontext* vg = nvgCreateGLES3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
+    if (!vg) {
+        std::fprintf(stderr, "nvgCreateGLES3 failed\n");
+        return 1;
+    }
+
+    // --- RmlUi: layout and input only; NanoVG draws. ---
+    {
+        LoggingSystemInterface system(window);
+        pictur::NullRenderInterface nullRender;
+        pictur::NvgFontEngine fonts(vg);
+        Rml::SetSystemInterface(&system);
+        Rml::SetRenderInterface(&nullRender);
+        Rml::SetFontEngineInterface(&fonts);
+        Rml::Initialise();
+        pictur::NvgRenderer::RegisterProperties();
+
+        const std::string roboto = resources + "/fonts/Roboto/static/";
+        fonts.LoadFontFace(roboto + "Roboto-Regular.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal, true);
+        fonts.LoadFontFace(roboto + "Roboto-Bold.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Bold, false);
+        fonts.LoadFontFace(roboto + "Roboto-Italic.ttf", 0, "roboto", Rml::Style::FontStyle::Italic, Rml::Style::FontWeight::Normal, false);
+        fonts.LoadFontFace(roboto + "Roboto-Medium.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight(500), false);
+
+        int ww, wh;
+        glfwGetWindowSize(window, &ww, &wh);
+        g.context = Rml::CreateContext("main", {ww, wh});
+        Rml::Debugger::Initialise(g.context);
+
+        pictur::SvgIcons icons(PICTUR_ICON_DIR);
+        pictur::NvgRenderer renderer(vg, fonts, icons);
+        pictur::RegisterPainters(renderer);
+
+        auto app = std::make_unique<pictur::ui::App>(window, g.context);
+        if (!app->Load(resources)) {
+            std::fprintf(stderr, "Failed to load the user interface\n");
+            return 1;
+        }
+        g.app = app.get();
+
+        glfwSetKeyCallback(window, OnKey);
+        glfwSetCharCallback(window, OnChar);
+        glfwSetCursorPosCallback(window, OnCursorPos);
+        glfwSetMouseButtonCallback(window, OnMouseButton);
+        glfwSetScrollCallback(window, OnScroll);
+        glfwSetCursorEnterCallback(window, OnCursorEnter);
+        glfwSetWindowSizeCallback(window, OnWindowSize);
+
+        int frames = 0;
+        while (!glfwWindowShouldClose(window)) {
+            glfwWaitEventsTimeout(1.0 / 60.0);
+
+            app->Update(glfwGetTime());
+            g.context->Update();
+            // Runs RmlUi's render-time layout (drop-down values, text geometry) through the null
+            // render interface; the visible drawing is done by NvgRenderer below.
+            g.context->Render();
+
+            int fbw, fbh;
+            glfwGetFramebufferSize(window, &fbw, &fbh);
+            glfwGetWindowSize(window, &ww, &wh);
+            glViewport(0, 0, fbw, fbh);
+            glClearColor(0.83f, 0.82f, 0.78f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+            // NanoVG: orthographic projection, one unit per CSS pixel, scaled to the framebuffer.
+            nvgBeginFrame(vg, float(ww), float(wh), ww > 0 ? float(fbw) / float(ww) : 1.f);
+            renderer.Render(g.context);
+            nvgEndFrame(vg);
+
+            if (!screenshot.empty() && ++frames == 3) {
+                SaveScreenshot(screenshot, fbw, fbh);
+                break;
+            }
+            if (!script.empty() && !RunScript(window, script, scriptPos, scriptWait, fbw, fbh))
+                break;
+            glfwSwapBuffers(window);
+        }
+
+        g.app = nullptr;
+        app.reset();
+        Rml::Shutdown();
+    }
+
+    nvgDeleteGLES3(vg);
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return 0;
+}

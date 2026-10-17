@@ -1,0 +1,341 @@
+#include "ui/ToolOptions.hpp"
+
+#include "ui/UiUtil.hpp"
+
+#include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <format>
+
+namespace pictur::ui {
+
+namespace {
+
+// RML snippets for the option controls.
+std::string Num(const char* id, const char* label, int value, int min, int max)
+{
+    return std::format(R"(<div class="optcell"><div class="optlabel">{}</div><div class="numedit" id="{}" value="{}" min="{}" max="{}"/></div>)",
+        label, id, value, min, max);
+}
+
+std::string Combo(const char* id, const char* label, std::initializer_list<const char*> options, size_t selected = 0, int width = 0)
+{
+    std::string s = std::format(R"(<div class="optcell wide"{}><div class="optlabel">{}</div><select id="{}">)",
+        width ? std::format(R"( style="width: {}px;")", width) : "", label, id);
+    size_t i = 0;
+    for (const char* o : options)
+        s += std::format(R"(<option value="{}"{}>{}</option>)", i, i == selected ? R"( selected="")" : "", o), ++i;
+    return s + "</select></div>";
+}
+
+std::string Check(const char* id, const char* label, bool checked)
+{
+    return std::format(R"(<div class="checkrow"><input type="checkbox" class="checkbox" id="{}"{}/><span>{}</span></div>)", id,
+        checked ? R"( checked="")" : "", label);
+}
+
+std::string Row(const std::string& content)
+{
+    return R"(<div class="optrow">)" + content + "</div>";
+}
+
+std::string Tabs(const char* icon, const char* second = "brush-off")
+{
+    return std::format(R"(<div class="tabs"><tab class="sel" icon="{}"/><tab icon="{}"/><div class="fill"/><div class="help" tip="Help" status="Show help for this tool."/></div>)",
+        icon, second);
+}
+
+int ParseInt(const std::string& s, int fallback)
+{
+    int v = fallback;
+    std::from_chars(s.data(), s.data() + s.size(), v);
+    return v;
+}
+
+} // namespace
+
+const std::vector<Tool>& ToolOptions::Tools()
+{
+    static const std::vector<Tool> tools = {
+        {"arrow", "Arrow", "pointer", "Click and drag to scroll the image. Select an image by clicking on it.", ToolKind::Arrow, "#000000"},
+        {"zoom", "Zoom", "zoom", "Left click to zoom in, right click to zoom out.", ToolKind::Zoom, "#000000"},
+        {"deform", "Deform", "perspective", "Rotate, resize, skew or distort the layer or selection.", ToolKind::Deform, "#808080"},
+        {"crop", "Crop", "crop", "Click and drag to define the crop area. Double click inside it to crop.", ToolKind::Crop, "#000000"},
+        {"mover", "Mover", "arrows-move", "Move the selected area or layer.", ToolKind::Mover, "#000000"},
+        {"selection", "Selection", "marquee-2", "Click and drag to make a selection.", ToolKind::Selection, "#000000"},
+        {"freehand", "Freehand", "lasso", "Click and drag to make a freehand selection.", ToolKind::Freehand, "#a08000"},
+        {"magicwand", "Magic Wand", "wand", "Click to select an area of similar color.", ToolKind::MagicWand, "#000000"},
+        {"dropper", "Dropper", "color-picker", "Left click to pick the foreground color, right click for the background color.", ToolKind::Dropper, "#c00000"},
+        {"paintbrush", "Paint Brush", "brush", "Paint with the foreground (left) or background (right) color.", ToolKind::Brush, "#800000"},
+        {"clone", "Clone Brush", "rubber-stamp", "Right click to set the source, then paint with the left button.", ToolKind::Brush, "#806000"},
+        {"replacer", "Color Replacer", "replace", "Replace the background color with the foreground color.", ToolKind::Brush, "#c00000"},
+        {"retouch", "Retouch", "hand-finger", "Retouch the image: lighten, darken, soften, sharpen, smudge...", ToolKind::Retouch, "#000000"},
+        {"scratch", "Scratch Remover", "bandage", "Click and drag over a scratch to remove it.", ToolKind::Brush, "#808080"},
+        {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser, "#c00000"},
+        {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube, "#008080"},
+        {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush, "#0060c0"},
+        {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill, "#0060c0"},
+        {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text, "#000000"},
+        {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw, "#806000"},
+        {"shapes", "Preset Shapes", "triangle-square-circle", "Draw rectangles, ellipses, stars and other shapes.", ToolKind::Shapes, "#c00000"},
+        {"object", "Object Selector", "select-all", "Select and edit vector objects.", ToolKind::Object, "#808080"},
+    };
+    return tools;
+}
+
+ToolOptions::ToolOptions(Rml::ElementDocument* doc) : doc_(doc) {}
+
+void ToolOptions::BuildToolStrip()
+{
+    Rml::Element* strip = doc_->GetElementById("toolstrip");
+    if (!strip)
+        return;
+    std::string rml = R"(<div class="grip"/>)";
+    for (const Tool& t : Tools())
+        rml += std::format(R"(<btn class="tool" tool="{}" icon="{}" tip="{}" status="{}" style="color: {};"/>)", t.id, t.icon, t.name,
+            Escape(t.status), t.color);
+    strip->SetInnerRML(rml);
+}
+
+void ToolOptions::Select(const std::string& toolId)
+{
+    const Tool* tool = nullptr;
+    for (const Tool& t : Tools())
+        if (toolId == t.id)
+            tool = &t;
+    if (!tool)
+        return;
+    current_ = tool;
+
+    Rml::ElementList buttons;
+    doc_->GetElementsByClassName(buttons, "tool");
+    for (Rml::Element* b : buttons)
+        b->SetClass("checked", Attr(b, "tool") == toolId);
+
+    if (Rml::Element* title = doc_->GetElementById("tooloptions-title"))
+        title->SetInnerRML(std::string("Tool Options - ") + tool->name);
+    if (Rml::Element* body = doc_->GetElementById("tooloptions-body")) {
+        body->SetInnerRML(OptionsRml(*tool));
+        BuildNumEdits(body);
+    }
+    SyncPreview();
+}
+
+std::string ToolOptions::OptionsRml(const Tool& t) const
+{
+    std::string page;
+    auto brushTop = [&](const char* shapeLabel) {
+        return Row(std::format(R"(<div style="width: 50px;"><div class="brushprev" id="opt-preview" paint="brush-preview" size="11" hardness="0" shape="square"/><div style="text-align: center; margin-top: 2px;">1:1</div></div>)") +
+            Combo("opt-shape", shapeLabel, {"Square", "Round", "Left Slash", "Right Slash", "Horizontal", "Vertical"}, 0, 80) +
+            R"(<div class="custom-brush" icon="brush" tip="Custom brushes" style="color: #800000;"/>)");
+    };
+
+    switch (t.kind) {
+    case ToolKind::Arrow:
+    case ToolKind::Zoom:
+        page = R"(<div style="height: 60px;"/><div style="text-align: center;">Zoom:</div>)"
+               R"(<div style="text-align: center; margin-top: 4px;"><select id="opt-zoom" style="width: 48px;">)"
+               R"(<option>1:5</option><option>1:2</option><option selected="">1:1</option><option>2:1</option><option>5:1</option><option>10:1</option></select></div>)"
+               R"(<div style="height: 56px;"/>)";
+        break;
+    case ToolKind::Deform:
+        page = Row(Check("opt-deform-merged", "Use merged", false)) + R"(<div style="height: 120px;"/>)";
+        break;
+    case ToolKind::Crop:
+        page = Row(Num("opt-left", "Left:", 0, 0, 9999) + Num("opt-top", "Top:", 0, 0, 9999)) +
+            Row(Num("opt-right", "Right:", 0, 0, 9999) + Num("opt-bottom", "Bottom:", 0, 0, 9999)) +
+            Row(Combo("opt-snap", "Snap crop rectangle to:", {"Current selection", "Opaque area - layer", "Opaque area - merged"}, 0, 166)) +
+            R"(<div class="optrow" style="justify-content: center;"><div class="button" cmd="tool.crop">Crop Image</div></div>)";
+        break;
+    case ToolKind::Mover:
+    case ToolKind::Object:
+        page = R"(<div style="height: 60px;"/><div style="text-align: center; color: #808080;">This tool has no options.</div><div style="height: 70px;"/>)";
+        break;
+    case ToolKind::Selection:
+        page = Row(Combo("opt-seltype", "Selection type:", {"Rectangle", "Square", "Rounded Rectangle", "Rounded Square", "Ellipse", "Circle"}, 0, 166)) +
+            Row(Num("opt-feather", "Feather:", 0, 0, 200) + R"(<div class="optcell"/>)") + Row(Check("opt-aa", "Antialias", false)) +
+            R"(<div style="height: 40px;"/>)";
+        break;
+    case ToolKind::Freehand:
+        page = Row(Combo("opt-seltype", "Selection type:", {"Freehand", "Point to point", "Smart edge"}, 0, 166)) +
+            Row(Num("opt-feather", "Feather:", 0, 0, 200) + Num("opt-smooth", "Smoothing:", 0, 0, 40)) + Row(Check("opt-aa", "Antialias", false)) +
+            Row(Check("opt-merged", "Sample merged", false)) + R"(<div style="height: 18px;"/>)";
+        break;
+    case ToolKind::MagicWand:
+        page = Row(Combo("opt-match", "Match mode:", {"None", "RGB Value", "Hue", "Brightness"}, 1, 166)) +
+            Row(Num("opt-tolerance", "Tolerance:", 10, 0, 200) + Num("opt-feather", "Feather:", 0, 0, 200)) +
+            Row(Check("opt-merged", "Sample merged", false)) + R"(<div style="height: 36px;"/>)";
+        break;
+    case ToolKind::Dropper:
+        page = Row(Combo("opt-sample", "Sample size:", {"1x1 Pixel", "3x3 Pixels", "5x5 Pixels", "7x7 Pixels", "9x9 Pixels", "11x11 Pixels"}, 0, 166)) +
+            Row(Check("opt-merged", "Sample merged", false)) + R"(<div style="height: 76px;"/>)";
+        break;
+    case ToolKind::Brush:
+    case ToolKind::Retouch:
+    case ToolKind::Eraser:
+        page = brushTop("Shape:") + Row(R"(<div class="optcell"/>)" + Num("opt-size", "Size:", 11, 1, 200) + Num("opt-hardness", "Hardness:", 0, 0, 100)) +
+            Row(Num("opt-opacity", "Opacity:", 100, 1, 100) + Num("opt-step", "Step:", 1, 1, 100) + Num("opt-density", "Density:", 100, 1, 100)) +
+            (t.kind == ToolKind::Retouch
+                    ? Row(Combo("opt-retouch", "Retouch mode:", {"Lighten RGB", "Darken RGB", "Soften", "Sharpen", "Emboss", "Smudge", "Push"}, 0, 166))
+                    : Row(Check("opt-buildup", "Build<br/>up", true)));
+        break;
+    case ToolKind::Tube:
+        page = Row(Combo("opt-tube", "Tube:", {"Coins", "Fall leaves", "Flowers", "Ladybugs", "Party favors", "Rain"}, 2, 166)) +
+            Row(Num("opt-scale", "Scale:", 100, 10, 250) + Num("opt-step", "Step:", 200, 1, 500) + R"(<div class="optcell"/>)") +
+            Row(Combo("opt-place", "Placement mode:", {"Continuous", "Random"}, 1, 80) + Combo("opt-selmode", "Selection mode:", {"Angular", "Incremental", "Pressure", "Random", "Velocity"}, 3, 80));
+        break;
+    case ToolKind::Fill:
+        page = Row(Combo("opt-match", "Match mode:", {"None", "RGB Value", "Hue", "Brightness", "Opacity"}, 1, 166)) +
+            Row(Num("opt-tolerance", "Tolerance:", 10, 0, 200) + Num("opt-opacity", "Opacity:", 100, 1, 100) + R"(<div class="optcell"/>)") +
+            Row(Combo("opt-blend", "Blend mode:", {"Normal", "Darken", "Lighten", "Hue", "Saturation", "Color", "Luminance", "Multiply", "Screen", "Dissolve", "Overlay", "Hard Light", "Soft Light", "Difference", "Dodge", "Burn", "Exclusion"}, 0, 166)) +
+            Row(Check("opt-merged", "Sample merged", false));
+        break;
+    case ToolKind::Text:
+        page = Row(Combo("opt-createas", "Create as:", {"Vector", "Selection", "Floating"}, 0, 166)) + Row(Check("opt-aa", "Antialias", true)) +
+            R"(<div style="height: 76px;"/>)";
+        break;
+    case ToolKind::Draw:
+        page = Row(Combo("opt-linetype", "Type:", {"Single Line", "Bezier Curve", "Freehand Line", "Point to Point Line"}, 0, 120) +
+                   Num("opt-width", "Width:", 1, 1, 255)) +
+            Row(Combo("opt-linestyle", "Line style:", {"Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"}, 0, 166)) + Row(Check("opt-aa", "Antialias", true)) +
+            Row(Check("opt-vector", "Create as vector", true)) + Row(Check("opt-close", "Close path", false));
+        break;
+    case ToolKind::Shapes:
+        page = Row(Combo("opt-shapetype", "Shape type:", {"Rectangle", "Ellipse", "Circle", "Star 1", "Star 2", "Arrow 1", "Arrow 2", "Callout", "Heart", "Octagon", "Pentagon", "Triangle"}, 0, 120) +
+                   Num("opt-width", "Width:", 1, 1, 255)) +
+            Row(Combo("opt-linestyle", "Line style:", {"Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"}, 0, 166)) + Row(Check("opt-retain", "Retain style", false)) +
+            Row(Check("opt-aa", "Antialias", true)) + Row(Check("opt-vector", "Create as vector", true));
+        break;
+    }
+    return Tabs(t.icon, t.kind == ToolKind::Brush || t.kind == ToolKind::Eraser || t.kind == ToolKind::Retouch ? "brush-off" : "settings") +
+        R"(<div class="tabpage">)" + page + "</div>";
+}
+
+void ToolOptions::BuildNumEdits(Rml::Element* root)
+{
+    Rml::ElementList list;
+    root->GetElementsByClassName(list, "numedit");
+    for (Rml::Element* ne : list) {
+        if (ne->HasAttribute("built"))
+            continue;
+        const int value = ParseInt(Attr(ne, "value", "0"), 0);
+        ne->SetInnerRML(std::format(R"(<div class="box"><input type="text" value="{}"/><div class="spin"><div class="up"/><div class="dn"/></div>)"
+                                    R"(<div class="drop" tip="Drag to change the value"/></div><div class="bar"><div class="fill"/></div>)",
+            value));
+        ne->SetAttribute("built", "1");
+        SetNumEditValue(ne, value);
+    }
+}
+
+int ToolOptions::NumEditValue(Rml::Element* ne)
+{
+    return ParseInt(Attr(ne, "value", "0"), 0);
+}
+
+void ToolOptions::SetNumEditValue(Rml::Element* ne, int value)
+{
+    const int min = ParseInt(Attr(ne, "min", "0"), 0), max = ParseInt(Attr(ne, "max", "100"), 100);
+    value = std::clamp(value, min, max);
+    ne->SetAttribute("value", std::to_string(value));
+    if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(ne->QuerySelector("input"))) {
+        if (input->GetValue() != std::to_string(value))
+            input->SetValue(std::to_string(value));
+    }
+    if (Rml::Element* fill = ne->QuerySelector(".bar .fill")) {
+        const float pct = max > min ? 100.f * float(value - min) / float(max - min) : 0.f;
+        fill->SetProperty("width", std::format("{:.1f}%", pct));
+    }
+}
+
+void ToolOptions::SyncPreview()
+{
+    Rml::Element* preview = doc_->GetElementById("opt-preview");
+    if (!preview)
+        return;
+    if (Rml::Element* size = doc_->GetElementById("opt-size"))
+        preview->SetAttribute("size", std::to_string(NumEditValue(size)));
+    if (Rml::Element* hardness = doc_->GetElementById("opt-hardness"))
+        preview->SetAttribute("hardness", std::to_string(NumEditValue(hardness)));
+    if (auto* shape = doc_->GetElementById("opt-shape")) {
+        const std::string v = shape->GetAttribute<Rml::String>("value", "0");
+        preview->SetAttribute("shape", v == "1" ? "round" : "square");
+    }
+}
+
+bool ToolOptions::OnClick(Rml::Event& event)
+{
+    Rml::Element* target = event.GetTargetElement();
+    Rml::Element* ne = ClosestClass(target, "numedit");
+    if (!ne)
+        return false;
+    int step = 0;
+    if (target->IsClassSet("up"))
+        step = 1;
+    else if (target->IsClassSet("dn"))
+        step = -1;
+    if (step) {
+        SetNumEditValue(ne, NumEditValue(ne) + step);
+        SyncPreview();
+        return true;
+    }
+    return false;
+}
+
+bool ToolOptions::OnMouseDown(Rml::Event& event)
+{
+    Rml::Element* target = event.GetTargetElement();
+    Rml::Element* ne = ClosestClass(target, "numedit");
+    if (!ne || !(ClosestClass(target, "bar") || target->IsClassSet("drop")))
+        return false;
+    barDrag_ = ne;
+    OnMouseMove(event.GetParameter<float>("mouse_x", 0));
+    return true;
+}
+
+void ToolOptions::OnMouseMove(float x)
+{
+    if (!barDrag_)
+        return;
+    Rml::Element* bar = barDrag_->QuerySelector(".bar");
+    if (!bar)
+        return;
+    const float bx = Pos(bar).x, bw = Size(bar).x;
+    const int min = ParseInt(Attr(barDrag_, "min", "0"), 0), max = ParseInt(Attr(barDrag_, "max", "100"), 100);
+    const float t = std::clamp((x - bx) / std::max(1.f, bw), 0.f, 1.f);
+    SetNumEditValue(barDrag_, min + int(std::lround(t * float(max - min))));
+    SyncPreview();
+}
+
+void ToolOptions::OnMouseUp()
+{
+    barDrag_ = nullptr;
+}
+
+bool ToolOptions::OnChange(Rml::Event& event)
+{
+    Rml::Element* target = event.GetTargetElement();
+    if (Rml::Element* ne = ClosestClass(target, "numedit")) {
+        if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(target)) {
+            const std::string v = input->GetValue();
+            if (!v.empty()) {
+                const int min = ParseInt(Attr(ne, "min", "0"), 0), max = ParseInt(Attr(ne, "max", "100"), 100);
+                const int value = std::clamp(ParseInt(v, NumEditValue(ne)), min, max);
+                ne->SetAttribute("value", std::to_string(value));
+                if (Rml::Element* fill = ne->QuerySelector(".bar .fill"))
+                    fill->SetProperty("width", std::format("{:.1f}%", max > min ? 100.f * float(value - min) / float(max - min) : 0.f));
+            }
+            SyncPreview();
+            return true;
+        }
+    }
+    if (target->GetId() == "opt-shape") {
+        SyncPreview();
+        return true;
+    }
+    return false;
+}
+
+} // namespace pictur::ui

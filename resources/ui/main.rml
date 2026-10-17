@@ -1,0 +1,222 @@
+<rml>
+<head>
+    <title>Pictur</title>
+    <link type="text/rcss" href="psp.rcss"/>
+</head>
+<body>
+
+<!-- ======================= menu bar ======================= -->
+<div id="menubar">
+    <div class="mb" menu="m-file"><u>F</u>ile</div>
+    <div class="mb" menu="m-edit"><u>E</u>dit</div>
+    <div class="mb" menu="m-view"><u>V</u>iew</div>
+    <div class="mb" menu="m-image" needs-image="1"><u>I</u>mage</div>
+    <div class="mb" menu="m-effects" needs-image="1">Effe<u>c</u>ts</div>
+    <div class="mb" menu="m-colors" needs-image="1">C<u>o</u>lors</div>
+    <div class="mb" menu="m-layers" needs-image="1"><u>L</u>ayers</div>
+    <div class="mb" menu="m-objects" needs-image="1">O<u>b</u>jects</div>
+    <div class="mb" menu="m-selections" needs-image="1"><u>S</u>elections</div>
+    <div class="mb" menu="m-masks" needs-image="1"><u>M</u>asks</div>
+    <div class="mb" menu="m-window" needs-image="1"><u>W</u>indow</div>
+    <div class="mb" menu="m-help"><u>H</u>elp</div>
+</div>
+
+<!-- ======================= toolbar ======================= -->
+<div id="toolbar-row">
+<div id="toolbar" class="toolbar">
+    <div class="grip"/>
+    <btn cmd="file.new" icon="file" tip="New" status="Create a new image."/>
+    <btn cmd="file.open" icon="folder-open" tip="Open" status="Open an existing image."/>
+    <btn cmd="file.save" icon="device-floppy" tip="Save" status="Save the active image." needs-image="1"/>
+    <btn cmd="file.print" icon="printer" tip="Print" status="Print the active image." needs-image="1"/>
+    <sep/>
+    <btn cmd="edit.undo" icon="arrow-back-up" tip="Undo" status="Undo the last action." disabled="1"/>
+    <btn cmd="edit.redo" icon="arrow-forward-up" tip="Redo" status="Redo the previously undone action." disabled="1"/>
+    <sep/>
+    <btn cmd="edit.cut" icon="scissors" tip="Cut" status="Cut the selection and put it on the Clipboard." needs-image="1"/>
+    <btn cmd="edit.copy" icon="copy" tip="Copy" status="Copy the selection and put it on the Clipboard." needs-image="1"/>
+    <btn cmd="edit.paste" icon="clipboard" tip="Paste As New Image" status="Paste the Clipboard contents as a new image." disabled="1"/>
+    <sep/>
+    <btn cmd="view.fullpreview" icon="device-desktop" tip="Full Screen Preview" status="Preview the image on a full screen." needs-image="1"/>
+    <btn cmd="view.normal" icon="zoom-reset" tip="Normal Viewing (1:1)" status="View the image at its actual size." disabled="1"/>
+    <sep/>
+    <btn cmd="toggle.overview" id="tb-overview" icon="zoom-pan" tip="Toggle Overview Window" status="Show or hide the Overview window." class="checked"/>
+    <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
+    <btn cmd="toggle.colorpanel" id="tb-colorpanel" icon="palette" tip="Toggle Color Palette" status="Show or hide the Color palette." class="checked"/>
+    <btn cmd="toggle.histogram" id="tb-histogram" icon="chart-histogram" tip="Toggle Histogram Window" status="Show or hide the Histogram window."/>
+    <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
+    <btn cmd="toggle.toolstrip" id="tb-toolstrip" icon="layout-sidebar" tip="Toggle Tool Palette" status="Show or hide the Tool palette." class="checked"/>
+    <sep/>
+    <btn cmd="help.context" icon="help" tip="Context Help" status="Display help for clicked on buttons, menus and windows."/>
+    <btn cmd="file.capture" icon="camera" tip="Start Capture" status="Start a screen capture."/>
+</div>
+</div>
+
+<!-- ======================= tools + workspace + colours ======================= -->
+<div id="middle">
+    <div id="toolstrip">
+        <div class="grip"/>
+        <!-- buttons are created from the tool table in ToolOptions.cpp -->
+    </div>
+
+    <div id="workspace"></div>
+
+    <div id="colorpanel">
+        <div id="cp-top">
+            <div class="cp-small-swatch" tip="Foreground color" status="Current foreground color. Click to select a new color."><div class="fill" id="cp-fg-small"/></div>
+            <div id="cp-swap-small" cmd="color.swap" tip="Swap colors" status="Swap the foreground and background colors."/>
+            <div class="cp-small-swatch" tip="Background color" status="Current background color. Click to select a new color."><div class="fill" id="cp-bg-small"/></div>
+        </div>
+        <div id="cp-field" tip="Available Colors" status="Left click to select the foreground color, right click to select the background color.">
+            <div class="field" id="cp-field-inner" paint="hsl-field"/>
+        </div>
+        <div class="cp-label">Styles</div>
+        <div class="cp-style-row">
+            <div class="cp-style" id="cp-fg-style" tip="Foreground and stroke properties" status="Foreground and stroke style: solid color, gradient, pattern or none."><div class="fill" id="cp-fg"/><div class="arrow"/></div>
+        </div>
+        <div class="cp-style-row second">
+            <div class="cp-swap" cmd="color.swap" tip="Swap styles" status="Swap the foreground and background styles." style="margin-left: -21px;"/>
+            <div class="cp-style" id="cp-bg-style" tip="Background and fill properties" status="Background and fill style: solid color, gradient, pattern or none."><div class="fill" id="cp-bg"/><div class="arrow"/></div>
+        </div>
+        <div class="cp-label">Textures</div>
+        <div class="cp-style-row">
+            <div class="cp-style tex" tip="Foreground texture" status="Foreground and stroke texture."><div class="fill"/><div class="arrow"/></div>
+        </div>
+        <div class="cp-style-row second">
+            <div class="cp-swap" cmd="texture.swap" tip="Swap textures" status="Swap the foreground and background textures." style="margin-left: -21px;"/>
+            <div class="cp-style tex" tip="Background texture" status="Background and fill texture."><div class="fill"/><div class="arrow"/></div>
+        </div>
+        <div id="cp-lock">
+            <input type="checkbox" class="checkbox" id="cp-lock-check"/><span>Lock</span>
+        </div>
+        <div id="cp-info">
+            <div class="rgb-row"><div class="k">R</div><div id="cp-r">--</div></div>
+            <div class="rgb-row"><div class="k">G</div><div id="cp-g">--</div></div>
+            <div class="rgb-row"><div class="k">B</div><div id="cp-b">--</div></div>
+            <div class="preview"><div id="cp-preview" paint="no-color"/></div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================= status bar ======================= -->
+<div id="statusbar">
+    <div id="status-msg">For Help, press F1</div>
+    <div id="status-img">Image: None</div>
+</div>
+
+<!-- ======================= floating palettes ======================= -->
+<div class="palette" id="pal-tooloptions" style="left: 116px; top: 155px; width: 192px;">
+    <div class="caption"><div class="ctitle" id="tooloptions-title">Tool Options - Arrow</div>
+        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
+    <div class="pbody" id="tooloptions-body"></div>
+</div>
+
+<div class="palette rolled" id="pal-layers" style="left: 146px; top: 188px; width: 437px;">
+    <div class="caption"><div class="ctitle" id="layers-title">Layer Palette</div>
+        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
+    <div class="pbody" id="layers-body"><div class="layers-split">
+        <div style="width: 214px; display: flex; flex-direction: column;">
+            <div style="height: 20px; display: flex; flex-direction: row; align-items: center; padding-left: 4px;">
+                <btn icon="copy" tip="Create layer" status="Create a new raster layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
+                <btn icon="trash" tip="Delete layer" status="Delete the current layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;" disabled="1"/>
+                <div style="width: 14px;"/>
+                <btn icon="mask" tip="Mask" status="Edit the layer mask." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
+            </div>
+            <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; background-color: #d4d0c8;"></div>
+        </div>
+        <div style="width: 4px;"/>
+        <div style="flex: 1; display: flex; flex-direction: column;">
+            <div class="tabs" style="padding-left: 2px;">
+                <tab class="sel" icon="adjustments" tip="Layer properties"/>
+                <tab icon="mask" tip="Mask properties"/>
+                <tab icon="layers-linked" tip="Group links"/>
+                <div class="fill"/>
+            </div>
+            <div id="layer-props" style="flex: 1; bevel: sunken; padding: 2px;"></div>
+        </div>
+    </div></div>
+</div>
+
+<div class="palette rolled" id="pal-overview" style="left: 176px; top: 220px; width: 158px;">
+    <div class="caption"><div class="ctitle">Overview Window</div>
+        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
+    <div class="pbody" style="height: 140px; padding: 4px; background-color: #d4d0c8;">
+        <div id="overview-view" style="width: 100%; height: 100%; bevel: sunken; padding: 2px; background-color: #808080;">
+            <div id="overview-thumb" style="width: 100%; height: 100%;"/>
+        </div>
+    </div>
+</div>
+
+<div class="palette rolled" id="pal-histogram" style="left: 600px; top: 120px; width: 260px; display: none;">
+    <div class="caption"><div class="ctitle">Histogram Window</div>
+        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
+    <div class="pbody" style="height: 150px; padding: 4px;">
+        <div style="width: 100%; height: 100%; bevel: sunken; background-color: #ffffff;"/>
+    </div>
+</div>
+
+<!-- ======================= dialogs ======================= -->
+<div id="modal-shade"/>
+
+<div class="dialog active" id="dlg-new" style="width: 296px;">
+    <div class="caption"><div class="ctitle">New Image</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <fieldset>
+            <div class="legend">Image dimensions</div>
+            <div class="form-row"><div class="lbl">Width:</div>
+                <div class="numedit" style="width: 78px;" min="1" max="20000" value="300" id="new-width"></div>
+                <div style="width: 16px;"/>
+                <select id="new-units" style="width: 88px;"><option value="px" selected="">Pixels</option><option value="in">Inches</option><option value="cm">Centimeters</option></select>
+            </div>
+            <div class="form-row"><div class="lbl">Height:</div>
+                <div class="numedit" style="width: 78px;" min="1" max="20000" value="300" id="new-height"></div>
+            </div>
+            <div class="form-row"><div class="lbl">Resolution:</div>
+                <div class="numedit" style="width: 78px;" min="1" max="9999" value="72" id="new-res"></div>
+                <div style="width: 16px;"/>
+                <select style="width: 88px;"><option selected="">Pixels / inch</option><option>Pixels / cm</option></select>
+            </div>
+        </fieldset>
+        <fieldset style="margin-top: 14px;">
+            <div class="legend">Image characteristics</div>
+            <div class="form-row"><div class="lbl" style="width: 110px;">Background color:</div>
+                <select id="new-bg" style="flex: 1;">
+                    <option value="white">White</option><option value="black">Black</option><option value="fg">Foreground Color</option>
+                    <option value="bg">Background Color</option><option value="transparent" selected="">Transparent</option>
+                </select>
+            </div>
+            <div class="form-row"><div class="lbl">Image type:</div>
+                <select style="flex: 1;">
+                    <option>2 Colors (1 Bit)</option><option>16 Colors (4 Bit)</option><option>Greyscale (8 Bit)</option>
+                    <option>256 Colors (8 Bit)</option><option selected="">16.7 Million Colors (24 Bit)</option>
+                </select>
+            </div>
+            <div style="text-align: center; margin-top: 6px;" id="new-mem">Memory Required: 352.6 KBytes</div>
+        </fieldset>
+        <div class="buttons">
+            <div class="button default" cmd="dialog.ok">OK</div>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+            <div class="button" cmd="dialog.help">Help</div>
+        </div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-about" style="width: 340px;">
+    <div class="caption"><div class="ctitle">About Pictur</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" style="text-align: center;">
+        <div icon="brush" style="height: 48px; color: #0a246a; margin-top: 6px;"/>
+        <div style="font-size: 18px; font-weight: bold; margin-top: 6px;">Pictur</div>
+        <div style="margin-top: 6px;">A Paint Shop Pro 7 style paint program.</div>
+        <div style="margin-top: 4px;">GLFW, OpenGL ES 3, NanoVGX2 and RmlUi.</div>
+        <div style="margin-top: 4px;">Icons: Tabler Icons.</div>
+        <div class="buttons"><div class="button default" cmd="dialog.cancel">OK</div></div>
+    </div>
+</div>
+
+<!-- ======================= menus (filled from menus.rml) ======================= -->
+<div id="menus"></div>
+
+<div id="tooltip"></div>
+
+</body>
+</rml>

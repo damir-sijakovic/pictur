@@ -1,0 +1,537 @@
+<!--
+  Menus of the main window. Loaded into #menus by MenuController.
+  <mi>  item:  cmd="..." icon="tabler-name" key="Ctrl+N" sub="submenu-id" disabled checked needs-image status="..."
+  <sep/> separator.  <u>x</u> marks the mnemonic letter.
+-->
+
+<!-- ============ File ============ -->
+<div class="menu" id="m-file">
+    <mi cmd="file.new" icon="file" key="Ctrl+N" status="Create a new image."><u>N</u>ew...</mi>
+    <mi cmd="file.open" icon="folder-open" key="Ctrl+O" status="Open an existing image."><u>O</u>pen...</mi>
+    <mi cmd="file.browse" icon="photo-search" key="Ctrl+B" status="Browse folders for images."><u>B</u>rowse...</mi>
+    <mi cmd="file.close" icon="folder" needs-image="1" status="Close the active image."><u>C</u>lose</mi>
+    <mi cmd="file.revert" icon="restore" disabled="1" status="Revert to the last saved version of the image."><u>R</u>evert...</mi>
+    <sep/>
+    <mi cmd="file.save" icon="device-floppy" key="Ctrl+S" needs-image="1" status="Save the active image."><u>S</u>ave</mi>
+    <mi cmd="file.saveas" icon="file-export" key="F12" needs-image="1" status="Save the active image with a new name.">Save <u>A</u>s...</mi>
+    <mi cmd="file.savecopy" icon="files" key="Ctrl+F12" needs-image="1" status="Save a copy of the active image.">Save Cop<u>y</u> As...</mi>
+    <mi sub="m-file-workspace" status="Load or save a workspace.">Wor<u>k</u>space</mi>
+    <mi cmd="file.delete" icon="trash" key="Ctrl+Del" disabled="1" status="Delete the file of the active image."><u>D</u>elete...</mi>
+    <mi cmd="file.send" icon="mail" needs-image="1" status="Send the active image by e-mail.">S<u>e</u>nd...</mi>
+    <sep/>
+    <mi sub="m-file-import" status="Import an image from another source."><u>I</u>mport</mi>
+    <mi sub="m-file-export" status="Export the image to another format.">Expor<u>t</u></mi>
+    <sep/>
+    <mi cmd="file.pagesetup" icon="file-settings" needs-image="1" status="Set up the page for printing.">Page Set<u>u</u>p...</mi>
+    <mi cmd="file.printpreview" icon="file-search" needs-image="1" status="Preview the printed page.">Print Pre<u>v</u>iew</mi>
+    <mi cmd="file.print" icon="printer" key="Ctrl+P" needs-image="1" status="Print the active image."><u>P</u>rint...</mi>
+    <mi cmd="file.printmulti" icon="layout-grid" status="Print several images on one page.">Print <u>M</u>ultiple Images...</mi>
+    <sep/>
+    <mi sub="m-file-jasc" status="Start other programs.">Pictur Products</mi>
+    <mi cmd="file.batch" icon="arrows-shuffle" status="Convert several files at once.">Batc<u>h</u> Conversion...</mi>
+    <mi sub="m-file-prefs" status="Change program preferences.">Pr<u>e</u>ferences</mi>
+    <sep/>
+    <div class="header">Recent File</div>
+    <sep/>
+    <mi cmd="file.exit" icon="logout" status="Quit the application; prompt to save images.">E<u>x</u>it</mi>
+</div>
+<div class="menu" id="m-file-workspace">
+    <mi cmd="ws.load"><u>L</u>oad...</mi>
+    <mi cmd="ws.save"><u>S</u>ave...</mi>
+    <mi cmd="ws.delete"><u>D</u>elete...</mi>
+</div>
+<div class="menu" id="m-file-import">
+    <mi sub="m-file-capture"><u>S</u>creen Capture</mi>
+    <mi sub="m-file-twain"><u>T</u>WAIN</mi>
+</div>
+<div class="menu" id="m-file-capture">
+    <mi cmd="capture.setup" icon="settings"><u>S</u>etup...</mi>
+    <mi cmd="file.capture" icon="camera">S<u>t</u>art</mi>
+</div>
+<div class="menu" id="m-file-twain">
+    <mi cmd="twain.select"><u>S</u>elect Source...</mi>
+    <mi cmd="twain.acquire" icon="scan"><u>A</u>cquire...</mi>
+</div>
+<div class="menu" id="m-file-export">
+    <mi cmd="export.tube" needs-image="1"><u>P</u>icture Tube...</mi>
+    <mi cmd="export.brush" needs-image="1"><u>B</u>rush...</mi>
+    <sep/>
+    <mi cmd="export.jpeg" needs-image="1"><u>J</u>PEG Optimizer...</mi>
+    <mi cmd="export.gif" needs-image="1"><u>G</u>IF Optimizer...</mi>
+    <mi cmd="export.png" needs-image="1">P<u>N</u>G Optimizer...</mi>
+    <sep/>
+    <mi cmd="export.slicer" needs-image="1" icon="slice">Image <u>S</u>licer...</mi>
+    <mi cmd="export.mapper" needs-image="1" icon="map">Image <u>M</u>apper...</mi>
+</div>
+<div class="menu" id="m-file-jasc">
+    <mi cmd="jasc.animation" icon="movie"><u>A</u>nimation Shop</mi>
+</div>
+<div class="menu" id="m-file-prefs">
+    <mi cmd="prefs.general" icon="settings"><u>G</u>eneral Program Preferences...</mi>
+    <mi cmd="prefs.cmyk"><u>C</u>MYK Conversion Preferences...</mi>
+    <mi cmd="prefs.color">Color <u>M</u>anagement...</mi>
+    <mi cmd="prefs.gamma">Monitor <u>G</u>amma...</mi>
+    <sep/>
+    <mi cmd="prefs.formats"><u>F</u>ile Format Preferences...</mi>
+    <mi cmd="prefs.assoc">File Format <u>A</u>ssociations...</mi>
+    <mi cmd="prefs.locations">File <u>L</u>ocations...</mi>
+    <mi cmd="prefs.autosave">Auto<u>s</u>ave Settings...</mi>
+</div>
+
+<!-- ============ Edit ============ -->
+<div class="menu" id="m-edit">
+    <mi cmd="edit.undo" icon="arrow-back-up" key="Ctrl+Z" disabled="1"><u>U</u>ndo Unavailable</mi>
+    <mi cmd="edit.redo" icon="arrow-forward-up" key="Ctrl+Alt+Z" disabled="1"><u>R</u>edo</mi>
+    <mi cmd="edit.repeat" icon="repeat" key="Ctrl+Y" disabled="1">R<u>e</u>peat</mi>
+    <mi cmd="edit.history" icon="history" key="Shift+Ctrl+Z" disabled="1">Command H<u>i</u>story...</mi>
+    <sep/>
+    <mi cmd="edit.cut" icon="scissors" key="Ctrl+X" needs-image="1">Cu<u>t</u></mi>
+    <mi cmd="edit.copy" icon="copy" key="Ctrl+C" needs-image="1"><u>C</u>opy</mi>
+    <mi cmd="edit.copymerged" icon="copy-plus" key="Shift+Ctrl+C" disabled="1">Copy <u>M</u>erged</mi>
+    <mi sub="m-edit-paste"><u>P</u>aste</mi>
+    <mi cmd="edit.clear" icon="eraser" key="Del" needs-image="1">C<u>l</u>ear</mi>
+    <mi cmd="edit.animshop" icon="movie" disabled="1">Update Back to Animation Shop</mi>
+    <sep/>
+    <mi sub="m-edit-empty">E<u>m</u>pty</mi>
+</div>
+<div class="menu" id="m-edit-paste">
+    <mi cmd="paste.newimage" key="Ctrl+V" disabled="1">As New <u>I</u>mage</mi>
+    <mi cmd="paste.newlayer" key="Ctrl+L" disabled="1">As New <u>L</u>ayer</mi>
+    <mi cmd="paste.newselection" key="Ctrl+E" disabled="1">As New <u>S</u>election</mi>
+    <mi cmd="paste.transparent" key="Shift+Ctrl+E" disabled="1">As <u>T</u>ransparent Selection</mi>
+    <mi cmd="paste.into" key="Shift+Ctrl+L" disabled="1">I<u>n</u>to Selection</mi>
+    <mi cmd="paste.vector" key="Ctrl+G" disabled="1">As New <u>V</u>ector Selection</mi>
+</div>
+<div class="menu" id="m-edit-empty">
+    <mi cmd="empty.clipboard"><u>C</u>lipboard</mi>
+    <mi cmd="empty.history">Command <u>H</u>istory</mi>
+</div>
+
+<!-- ============ View ============ -->
+<div class="menu" id="m-view">
+    <mi cmd="view.fullscreen" icon="device-desktop" key="Shift+A" needs-image="1"><u>F</u>ull Screen Edit</mi>
+    <mi cmd="view.fullpreview" icon="device-desktop-search" key="Shift+Ctrl+A" needs-image="1">Full Screen Pre<u>v</u>iew</mi>
+    <mi cmd="view.normal" icon="zoom-reset" key="Ctrl+Alt+N" disabled="1"><u>N</u>ormal Viewing (1:1)</mi>
+    <mi cmd="view.zoomin1" icon="zoom-in" needs-image="1">Zoom <u>I</u>n By 1</mi>
+    <mi cmd="view.zoomin5" icon="zoom-in-area" needs-image="1">Zoom In <u>B</u>y 5</mi>
+    <mi cmd="view.zoomout1" icon="zoom-out" needs-image="1">Zoom <u>O</u>ut By 1</mi>
+    <mi cmd="view.zoomout5" icon="zoom-out-area" needs-image="1">Zoom Out B<u>y</u> 5</mi>
+    <mi cmd="view.browser" icon="world" needs-image="1">Preview In <u>W</u>eb Browser...</mi>
+    <sep/>
+    <mi cmd="view.rulers" icon="ruler" key="Ctrl+Alt+R" id="mi-rulers" checked="1"><u>R</u>ulers</mi>
+    <mi cmd="view.grid" icon="grid-dots" key="Ctrl+Alt+G" needs-image="1"><u>G</u>rid</mi>
+    <mi cmd="view.guides" icon="ruler-2" needs-image="1">G<u>u</u>ides</mi>
+    <mi cmd="view.gridprops" icon="grid-pattern" needs-image="1"><u>C</u>hange Grid and Guide Properties...</mi>
+    <sep/>
+    <mi cmd="view.snapgrid" icon="grid-4x4" disabled="1"><u>S</u>nap To Grid</mi>
+    <mi cmd="view.snapguides" icon="layout-distribute-vertical" disabled="1">Snap To Gui<u>d</u>es</mi>
+    <sep/>
+    <mi cmd="view.toolbars" icon="layout-navbar"><u>T</u>oolbars...</mi>
+</div>
+
+<!-- ============ Image ============ -->
+<div class="menu" id="m-image">
+    <mi cmd="image.flip" icon="flip-vertical" key="Ctrl+I"><u>F</u>lip</mi>
+    <mi cmd="image.mirror" icon="flip-horizontal" key="Ctrl+M"><u>M</u>irror</mi>
+    <mi cmd="image.rotate" icon="rotate" key="Ctrl+R"><u>R</u>otate...</mi>
+    <mi cmd="image.crop" icon="crop" key="Shift+R" disabled="1"><u>C</u>rop to Selection</mi>
+    <mi cmd="image.canvas" icon="arrows-maximize">Ca<u>n</u>vas Size...</mi>
+    <mi cmd="image.resize" icon="resize" key="Shift+S"><u>R</u>esize...</mi>
+    <sep/>
+    <mi cmd="image.info" icon="info-circle" key="Shift+I">Image <u>I</u>nformation...</mi>
+    <sep/>
+    <mi cmd="image.arith" icon="math-function"><u>A</u>rithmetic...</mi>
+    <mi cmd="image.borders" icon="border-outer">Add <u>B</u>orders...</mi>
+    <mi cmd="image.frame" icon="frame"><u>P</u>icture Frame...</mi>
+    <mi sub="m-image-watermark"><u>W</u>atermarking</mi>
+</div>
+<div class="menu" id="m-image-watermark">
+    <mi cmd="wm.read"><u>R</u>ead Watermark...</mi>
+    <mi cmd="wm.embed"><u>E</u>mbed Watermark...</mi>
+</div>
+
+<!-- ============ Effects ============ -->
+<div class="menu" id="m-effects">
+    <mi cmd="fx.browser" icon="wand">Effect <u>B</u>rowser...</mi>
+    <sep/>
+    <mi sub="m-fx-blur"><u>B</u>lur</mi>
+    <mi sub="m-fx-sharpen"><u>S</u>harpen</mi>
+    <mi sub="m-fx-edge"><u>E</u>dge</mi>
+    <mi sub="m-fx-noise"><u>N</u>oise</mi>
+    <mi sub="m-fx-enhance">Enhance <u>P</u>hoto</mi>
+    <sep/>
+    <mi sub="m-fx-3d"><u>3</u>D Effects</mi>
+    <mi sub="m-fx-artistic"><u>A</u>rtistic Effects</mi>
+    <mi sub="m-fx-geometric"><u>G</u>eometric Effects</mi>
+    <mi sub="m-fx-illum"><u>I</u>llumination Effects</mi>
+    <mi sub="m-fx-reflect"><u>R</u>eflection Effects</mi>
+    <mi sub="m-fx-texture"><u>T</u>exture Effects</mi>
+    <sep/>
+    <mi cmd="fx.user" icon="adjustments-cog"><u>U</u>ser Defined...</mi>
+</div>
+<div class="menu" id="m-fx-blur">
+    <mi cmd="fx.blur.average"><u>A</u>verage...</mi>
+    <mi cmd="fx.blur.blur"><u>B</u>lur</mi>
+    <mi cmd="fx.blur.more">Blur <u>M</u>ore</mi>
+    <mi cmd="fx.blur.gaussian"><u>G</u>aussian Blur...</mi>
+    <mi cmd="fx.blur.motion">M<u>o</u>tion Blur...</mi>
+</div>
+<div class="menu" id="m-fx-sharpen">
+    <mi cmd="fx.sharpen"><u>S</u>harpen</mi>
+    <mi cmd="fx.sharpen.more">Sharpen <u>M</u>ore</mi>
+    <mi cmd="fx.sharpen.unsharp"><u>U</u>nsharp Mask...</mi>
+</div>
+<div class="menu" id="m-fx-edge">
+    <mi cmd="fx.edge.dilate"><u>D</u>ilate</mi>
+    <mi cmd="fx.edge.enhance"><u>E</u>nhance</mi>
+    <mi cmd="fx.edge.enhancemore">Enhance <u>M</u>ore</mi>
+    <mi cmd="fx.edge.erode">E<u>r</u>ode</mi>
+    <mi cmd="fx.edge.findall"><u>F</u>ind All</mi>
+    <mi cmd="fx.edge.findh">Find <u>H</u>orizontal</mi>
+    <mi cmd="fx.edge.findv">Find <u>V</u>ertical</mi>
+    <mi cmd="fx.edge.trace"><u>T</u>race Contour</mi>
+</div>
+<div class="menu" id="m-fx-noise">
+    <mi cmd="fx.noise.add"><u>A</u>dd...</mi>
+    <mi cmd="fx.noise.despeckle"><u>D</u>especkle</mi>
+    <mi cmd="fx.noise.edgesmooth"><u>E</u>dge Preserving Smooth...</mi>
+    <mi cmd="fx.noise.median"><u>M</u>edian Filter...</mi>
+    <mi cmd="fx.noise.saltpepper"><u>S</u>alt and Pepper Filter...</mi>
+</div>
+<div class="menu" id="m-fx-enhance">
+    <mi cmd="fx.photo.balance">Automatic Color <u>B</u>alance...</mi>
+    <mi cmd="fx.photo.contrast">Automatic <u>C</u>ontrast Enhancement...</mi>
+    <mi cmd="fx.photo.saturation">Automatic <u>S</u>aturation Enhancement...</mi>
+    <mi cmd="fx.photo.clarify">C<u>l</u>arify...</mi>
+    <mi cmd="fx.photo.fade"><u>F</u>ade Correction...</mi>
+    <mi cmd="fx.photo.jpeg"><u>J</u>PEG Artifact Removal...</mi>
+    <mi cmd="fx.photo.moire"><u>M</u>oire Pattern Removal...</mi>
+    <mi cmd="fx.photo.redeye"><u>R</u>ed-eye Removal...</mi>
+</div>
+<div class="menu" id="m-fx-3d">
+    <mi cmd="fx.3d.buttonize"><u>B</u>uttonize...</mi>
+    <mi cmd="fx.3d.chisel"><u>C</u>hisel...</mi>
+    <mi cmd="fx.3d.cutout">C<u>u</u>tout...</mi>
+    <mi cmd="fx.3d.shadow"><u>D</u>rop Shadow...</mi>
+    <mi cmd="fx.3d.inner"><u>I</u>nner Bevel...</mi>
+    <mi cmd="fx.3d.outer"><u>O</u>uter Bevel...</mi>
+</div>
+<div class="menu" id="m-fx-artistic">
+    <mi cmd="fx.art.newspaper"><u>A</u>ged Newspaper...</mi>
+    <mi cmd="fx.art.blackpencil"><u>B</u>lack Pencil...</mi>
+    <mi cmd="fx.art.brushstrokes">B<u>r</u>ush Strokes...</mi>
+    <mi cmd="fx.art.charcoal"><u>C</u>harcoal...</mi>
+    <mi cmd="fx.art.chrome">C<u>h</u>rome...</mi>
+    <mi cmd="fx.art.chalk">Colored C<u>h</u>alk...</mi>
+    <mi cmd="fx.art.edges">Colored <u>E</u>dges...</mi>
+    <mi cmd="fx.art.foil">Colored <u>F</u>oil...</mi>
+    <mi cmd="fx.art.colorpencil">Colored <u>P</u>encil...</mi>
+    <mi cmd="fx.art.contours">C<u>o</u>ntours...</mi>
+    <mi cmd="fx.art.enamel">E<u>n</u>amel...</mi>
+    <mi cmd="fx.art.glowing"><u>G</u>lowing Edges...</mi>
+    <mi cmd="fx.art.hotwax">Hot <u>W</u>ax Coating</mi>
+    <mi cmd="fx.art.neon">Neon G<u>l</u>ow...</mi>
+    <mi cmd="fx.art.pencil">Pe<u>n</u>cil...</mi>
+    <mi cmd="fx.art.posterize">Po<u>s</u>terize...</mi>
+    <mi cmd="fx.art.sepia">S<u>e</u>pia...</mi>
+    <mi cmd="fx.art.topography"><u>T</u>opography...</mi>
+</div>
+<div class="menu" id="m-fx-geometric">
+    <mi cmd="fx.geo.circle"><u>C</u>ircle...</mi>
+    <mi cmd="fx.geo.curlyqs">Curly<u>Q</u>s...</mi>
+    <mi cmd="fx.geo.cylh">Cylinder - <u>H</u>orizontal...</mi>
+    <mi cmd="fx.geo.cylv">Cylinder - <u>V</u>ertical...</mi>
+    <mi cmd="fx.geo.pentagon"><u>P</u>entagon...</mi>
+    <mi cmd="fx.geo.persph">P<u>e</u>rspective - Horizontal...</mi>
+    <mi cmd="fx.geo.perspv">Pe<u>r</u>spective - Vertical...</mi>
+    <mi cmd="fx.geo.pinch">P<u>i</u>nch...</mi>
+    <mi cmd="fx.geo.punch">P<u>u</u>nch...</mi>
+    <mi cmd="fx.geo.skew"><u>S</u>kew...</mi>
+    <mi cmd="fx.geo.halo">Spi<u>k</u>y Halo...</mi>
+    <mi cmd="fx.geo.twirl"><u>T</u>wirl...</mi>
+    <mi cmd="fx.geo.warp"><u>W</u>arp...</mi>
+    <mi cmd="fx.geo.wave">W<u>a</u>ve...</mi>
+    <mi cmd="fx.geo.wind">Wi<u>n</u>d...</mi>
+</div>
+<div class="menu" id="m-fx-illum">
+    <mi cmd="fx.illum.lights"><u>L</u>ights...</mi>
+    <mi cmd="fx.illum.sunburst"><u>S</u>unburst...</mi>
+</div>
+<div class="menu" id="m-fx-reflect">
+    <mi cmd="fx.refl.feedback"><u>F</u>eedback...</mi>
+    <mi cmd="fx.refl.kaleido"><u>K</u>aleidoscope...</mi>
+    <mi cmd="fx.refl.pattern"><u>P</u>attern...</mi>
+    <mi cmd="fx.refl.mirror"><u>R</u>otating Mirror...</mi>
+</div>
+<div class="menu" id="m-fx-texture">
+    <mi cmd="fx.tex.blinds"><u>B</u>linds...</mi>
+    <mi cmd="fx.tex.emboss"><u>E</u>mboss</mi>
+    <mi cmd="fx.tex.leather"><u>F</u>ine Leather...</mi>
+    <mi cmd="fx.tex.fur">F<u>u</u>r...</mi>
+    <mi cmd="fx.tex.mosaica"><u>M</u>osaic - Antique...</mi>
+    <mi cmd="fx.tex.mosaicg">M<u>o</u>saic - Glass...</mi>
+    <mi cmd="fx.tex.stone"><u>P</u>olished Stone...</mi>
+    <mi cmd="fx.tex.rough"><u>R</u>ough Leather...</mi>
+    <mi cmd="fx.tex.sand"><u>S</u>andstone...</mi>
+    <mi cmd="fx.tex.sculpture">Scul<u>p</u>ture...</mi>
+    <mi cmd="fx.tex.plastic">Sof<u>t</u> Plastic...</mi>
+    <mi cmd="fx.tex.straw">S<u>t</u>raw-wall...</mi>
+    <mi cmd="fx.tex.texture">Te<u>x</u>ture...</mi>
+    <mi cmd="fx.tex.tiles">T<u>i</u>les...</mi>
+    <mi cmd="fx.tex.weave"><u>W</u>eave...</mi>
+</div>
+
+<!-- ============ Colors ============ -->
+<div class="menu" id="m-colors">
+    <mi sub="m-col-adjust"><u>A</u>djust</mi>
+    <mi cmd="col.colorize" icon="color-swatch" key="Shift+L"><u>C</u>olorize...</mi>
+    <mi cmd="col.grey" icon="contrast"><u>G</u>rey Scale</mi>
+    <mi sub="m-col-histogram"><u>H</u>istogram Functions</mi>
+    <mi cmd="col.negative" icon="contrast-2"><u>N</u>egative Image</mi>
+    <mi cmd="col.posterize" icon="layers-intersect" key="Shift+Z"><u>P</u>osterize...</mi>
+    <mi cmd="col.solarize" icon="sun"><u>S</u>olarize...</mi>
+    <sep/>
+    <mi sub="m-col-split">Spli<u>t</u> Channel</mi>
+    <mi sub="m-col-combine">Co<u>m</u>bine Channel</mi>
+    <sep/>
+    <mi cmd="col.editpal" icon="palette" key="Shift+P" disabled="1"><u>E</u>dit Palette...</mi>
+    <mi cmd="col.loadpal" icon="palette" key="Shift+O"><u>L</u>oad Palette...</mi>
+    <mi cmd="col.savepal" icon="palette" disabled="1">Sa<u>v</u>e Palette...</mi>
+    <mi cmd="col.paltrans" icon="square-half" key="Shift+Ctrl+V">Set Palette T<u>r</u>ansparency...</mi>
+    <mi cmd="col.viewtrans" icon="square-half" key="Shift+V" disabled="1">V<u>i</u>ew Palette Transparency</mi>
+    <sep/>
+    <mi cmd="col.count" icon="number-123">C<u>o</u>unt Colors Used</mi>
+    <mi sub="m-col-decrease"><u>D</u>ecrease Color Depth</mi>
+    <mi sub="m-col-increase">I<u>n</u>crease Color Depth</mi>
+</div>
+<div class="menu" id="m-col-adjust">
+    <mi cmd="adj.brightness"><u>B</u>rightness/Contrast...</mi>
+    <mi cmd="adj.mixer">C<u>h</u>annel Mixer...</mi>
+    <mi cmd="adj.balance"><u>C</u>olor Balance...</mi>
+    <mi cmd="adj.curves">C<u>u</u>rves...</mi>
+    <mi cmd="adj.gamma"><u>G</u>amma Correction...</mi>
+    <mi cmd="adj.hms">Highlight/<u>M</u>idtone/Shadow...</mi>
+    <mi cmd="adj.hsl"><u>H</u>ue/Saturation/Lightness...</mi>
+    <mi cmd="adj.huemap">Hue M<u>a</u>p...</mi>
+    <mi cmd="adj.levels"><u>L</u>evels...</mi>
+    <mi cmd="adj.rgb"><u>R</u>ed/Green/Blue...</mi>
+    <mi cmd="adj.threshold"><u>T</u>hreshold...</mi>
+</div>
+<div class="menu" id="m-col-histogram">
+    <mi cmd="hist.equalize"><u>E</u>qualize</mi>
+    <mi cmd="hist.stretch"><u>S</u>tretch</mi>
+</div>
+<div class="menu" id="m-col-split">
+    <mi cmd="split.rgb">Split to <u>R</u>GB</mi>
+    <mi cmd="split.hsl">Split to <u>H</u>SL</mi>
+    <mi cmd="split.cmyk">Split to <u>C</u>MYK</mi>
+</div>
+<div class="menu" id="m-col-combine">
+    <mi cmd="combine.rgb" disabled="1">Combine from <u>R</u>GB...</mi>
+    <mi cmd="combine.hsl" disabled="1">Combine from <u>H</u>SL...</mi>
+    <mi cmd="combine.cmyk" disabled="1">Combine from <u>C</u>MYK...</mi>
+</div>
+<div class="menu" id="m-col-decrease">
+    <mi cmd="depth.2"><u>2</u> Colors (1 bit)...</mi>
+    <mi cmd="depth.16">1<u>6</u> Colors (4 bit)...</mi>
+    <mi cmd="depth.256">2<u>5</u>6 Colors (8 bit)...</mi>
+    <mi cmd="depth.32k"><u>3</u>2K Colors (24 bit)...</mi>
+    <mi cmd="depth.64k">6<u>4</u>K Colors (24 bit)...</mi>
+    <mi cmd="depth.x"><u>X</u> Colors (4/8 bit)...</mi>
+</div>
+<div class="menu" id="m-col-increase">
+    <mi cmd="depth.inc16" disabled="1">1<u>6</u> Colors (4 bit)</mi>
+    <mi cmd="depth.inc256" disabled="1"><u>2</u>56 Colors (8 bit)</mi>
+    <mi cmd="depth.inc24" disabled="1">16 <u>M</u>illion Colors (24 bit)</mi>
+</div>
+
+<!-- ============ Layers ============ -->
+<div class="menu" id="m-layers">
+    <mi cmd="layer.newraster" icon="photo-plus">New <u>R</u>aster Layer...</mi>
+    <mi cmd="layer.newvector" icon="vector">New <u>V</u>ector Layer...</mi>
+    <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
+    <sep/>
+    <mi cmd="layer.duplicate" icon="copy"><u>D</u>uplicate</mi>
+    <mi cmd="layer.delete" icon="trash" disabled="1">D<u>e</u>lete</mi>
+    <mi cmd="layer.props" icon="adjustments"><u>P</u>roperties...</mi>
+    <mi sub="m-layer-matting"><u>M</u>atting</mi>
+    <sep/>
+    <mi sub="m-layer-arrange">Arra<u>n</u>ge</mi>
+    <mi sub="m-layer-view"><u>V</u>iew</mi>
+    <mi sub="m-layer-merge">Mer<u>g</u>e</mi>
+    <sep/>
+    <mi cmd="layer.toraster" icon="photo" disabled="1">Convert to Ra<u>s</u>ter Layer</mi>
+    <mi cmd="layer.promote" icon="stack-push" disabled="1">Promote to <u>L</u>ayer</mi>
+    <sep/>
+    <mi cmd="layer.select1" key="Ctrl+1" checked="1">Layer <u>1</u> - "Layer1"</mi>
+</div>
+<div class="menu" id="m-layer-adjust">
+    <mi cmd="adjlayer.brightness"><u>B</u>rightness/Contrast...</mi>
+    <mi cmd="adjlayer.mixer">C<u>h</u>annel Mixer...</mi>
+    <mi cmd="adjlayer.balance"><u>C</u>olor Balance...</mi>
+    <mi cmd="adjlayer.curves">C<u>u</u>rves...</mi>
+    <mi cmd="adjlayer.hsl"><u>H</u>ue/Saturation/Lightness...</mi>
+    <mi cmd="adjlayer.invert"><u>I</u>nvert...</mi>
+    <mi cmd="adjlayer.levels"><u>L</u>evels...</mi>
+    <mi cmd="adjlayer.posterize"><u>P</u>osterize...</mi>
+    <mi cmd="adjlayer.threshold"><u>T</u>hreshold...</mi>
+</div>
+<div class="menu" id="m-layer-matting">
+    <mi cmd="matte.black">Remove <u>B</u>lack Matte</mi>
+    <mi cmd="matte.white">Remove <u>W</u>hite Matte</mi>
+</div>
+<div class="menu" id="m-layer-arrange">
+    <mi cmd="arrange.top" disabled="1">Bring To <u>T</u>op</mi>
+    <mi cmd="arrange.up" disabled="1">Move <u>U</u>p</mi>
+    <mi cmd="arrange.down" disabled="1">Move <u>D</u>own</mi>
+    <mi cmd="arrange.bottom" disabled="1">Send To <u>B</u>ottom</mi>
+</div>
+<div class="menu" id="m-layer-view">
+    <mi cmd="lview.all"><u>A</u>ll</mi>
+    <mi cmd="lview.none"><u>N</u>one</mi>
+    <mi cmd="lview.current"><u>C</u>urrent Only</mi>
+    <mi cmd="lview.invert"><u>I</u>nvert</mi>
+</div>
+<div class="menu" id="m-layer-merge">
+    <mi cmd="merge.visible">Merge <u>V</u>isible</mi>
+    <mi cmd="merge.all">Merge <u>A</u>ll (Flatten)</mi>
+</div>
+
+<!-- ============ Objects ============ -->
+<div class="menu" id="m-objects">
+    <mi sub="m-obj-align"><u>A</u>lign</mi>
+    <mi sub="m-obj-distribute"><u>D</u>istribute</mi>
+    <mi sub="m-obj-samesize"><u>M</u>ake Same Size</mi>
+    <mi sub="m-obj-arrange">A<u>r</u>range</mi>
+    <mi cmd="obj.group" icon="box-multiple" disabled="1"><u>G</u>roup</mi>
+    <mi cmd="obj.ungroup" icon="box" disabled="1"><u>U</u>nGroup</mi>
+    <sep/>
+    <mi cmd="obj.fittext" icon="text-wrap" disabled="1"><u>F</u>it Text to Path</mi>
+    <mi sub="m-obj-curves"><u>C</u>onvert Text to Curves</mi>
+</div>
+<div class="menu" id="m-obj-align">
+    <mi cmd="align.top" icon="layout-align-top" disabled="1"><u>T</u>op</mi>
+    <mi cmd="align.bottom" icon="layout-align-bottom" disabled="1"><u>B</u>ottom</mi>
+    <mi cmd="align.left" icon="layout-align-left" disabled="1"><u>L</u>eft</mi>
+    <mi cmd="align.right" icon="layout-align-right" disabled="1"><u>R</u>ight</mi>
+    <mi cmd="align.vcenter" icon="layout-align-middle" disabled="1"><u>V</u>ert. Center</mi>
+    <mi cmd="align.hcenter" icon="layout-align-center" disabled="1"><u>H</u>orz. Center</mi>
+    <sep/>
+    <mi cmd="align.canvas" disabled="1"><u>C</u>enter in Canvas</mi>
+    <mi cmd="align.vcanvas" disabled="1">Vert. Center in Can<u>v</u>as</mi>
+    <mi cmd="align.hcanvas" disabled="1">Horz. Center in Canva<u>s</u></mi>
+</div>
+<div class="menu" id="m-obj-distribute">
+    <mi cmd="dist.vtop" disabled="1">Vert. <u>T</u>op</mi>
+    <mi cmd="dist.vcenter" disabled="1">Vert. <u>C</u>enter</mi>
+    <mi cmd="dist.vbottom" disabled="1">Vert. <u>B</u>ottom</mi>
+    <mi cmd="dist.hleft" disabled="1">Horz. <u>L</u>eft</mi>
+    <mi cmd="dist.hcenter" disabled="1">Horz. C<u>e</u>nter</mi>
+    <mi cmd="dist.hright" disabled="1">Horz. <u>R</u>ight</mi>
+</div>
+<div class="menu" id="m-obj-samesize">
+    <mi cmd="same.h" disabled="1"><u>H</u>orizontal</mi>
+    <mi cmd="same.v" disabled="1"><u>V</u>ertical</mi>
+    <mi cmd="same.both" disabled="1"><u>B</u>oth</mi>
+</div>
+<div class="menu" id="m-obj-arrange">
+    <mi cmd="oarr.top" disabled="1">Bring To <u>T</u>op</mi>
+    <mi cmd="oarr.up" disabled="1">Move <u>U</u>p</mi>
+    <mi cmd="oarr.down" disabled="1">Move <u>D</u>own</mi>
+    <mi cmd="oarr.bottom" disabled="1">Send To <u>B</u>ottom</mi>
+</div>
+<div class="menu" id="m-obj-curves">
+    <mi cmd="curves.single" disabled="1">As <u>S</u>ingle Shape</mi>
+    <mi cmd="curves.chars" disabled="1">As <u>C</u>haracter Shapes</mi>
+</div>
+
+<!-- ============ Selections ============ -->
+<div class="menu" id="m-selections">
+    <mi cmd="sel.all" icon="marquee-2" key="Ctrl+A">Select <u>A</u>ll</mi>
+    <mi cmd="sel.none" icon="marquee-off" key="Ctrl+D" disabled="1">Select <u>N</u>one</mi>
+    <mi cmd="sel.frommask" icon="mask" key="Shift+Ctrl+S" disabled="1">From <u>M</u>ask</mi>
+    <mi cmd="sel.fromvector" icon="vector" key="Shift+Ctrl+B" disabled="1">From <u>V</u>ector Object</mi>
+    <mi cmd="sel.invert" icon="arrows-exchange" key="Shift+Ctrl+I" disabled="1"><u>I</u>nvert</mi>
+    <mi sub="m-sel-matting">Ma<u>t</u>ting</mi>
+    <mi sub="m-sel-modify">M<u>o</u>dify</mi>
+    <mi cmd="sel.hide" icon="marquee" key="Shift+Ctrl+M"><u>H</u>ide Marquee</mi>
+    <sep/>
+    <mi cmd="sel.seamless" icon="texture" disabled="1"><u>C</u>onvert to Seamless Pattern</mi>
+    <mi cmd="sel.promote" icon="stack-push" key="Shift+Ctrl+P" disabled="1"><u>P</u>romote To Layer</mi>
+    <sep/>
+    <mi cmd="sel.loaddisk" icon="file-import"><u>L</u>oad From Disk...</mi>
+    <mi cmd="sel.loadalpha" icon="file-import">Load <u>F</u>rom Alpha Channel...</mi>
+    <mi cmd="sel.savedisk" icon="file-export" disabled="1"><u>S</u>ave To Disk...</mi>
+    <mi cmd="sel.savealpha" icon="file-export" disabled="1">Save To Alpha C<u>h</u>annel...</mi>
+    <sep/>
+    <mi cmd="sel.float" icon="layers-difference" key="Ctrl+F" disabled="1"><u>F</u>loat</mi>
+    <mi cmd="sel.defloat" icon="layers-subtract" key="Shift+Ctrl+F" disabled="1"><u>D</u>efloat</mi>
+</div>
+<div class="menu" id="m-sel-matting">
+    <mi cmd="smatte.defringe" disabled="1"><u>D</u>efringe...</mi>
+    <mi cmd="smatte.black" disabled="1">Remove <u>B</u>lack Matte</mi>
+    <mi cmd="smatte.white" disabled="1">Remove <u>W</u>hite Matte</mi>
+</div>
+<div class="menu" id="m-sel-modify">
+    <mi cmd="smod.contract" disabled="1"><u>C</u>ontract...</mi>
+    <mi cmd="smod.expand" disabled="1"><u>E</u>xpand...</mi>
+    <mi cmd="smod.feather" disabled="1"><u>F</u>eather...</mi>
+    <mi cmd="smod.grow" disabled="1"><u>G</u>row Selection</mi>
+    <mi cmd="smod.similar" disabled="1">Select <u>S</u>imilar...</mi>
+    <mi cmd="smod.range">Select Color <u>R</u>ange...</mi>
+    <mi cmd="smod.specks" disabled="1">Remove Specks and <u>H</u>oles...</mi>
+    <mi cmd="smod.transparent">Transparent <u>C</u>olor...</mi>
+</div>
+
+<!-- ============ Masks ============ -->
+<div class="menu" id="m-masks">
+    <mi sub="m-mask-new"><u>N</u>ew</mi>
+    <mi cmd="mask.delete" icon="trash" disabled="1"><u>D</u>elete</mi>
+    <mi cmd="mask.invert" icon="arrows-exchange" key="Shift+K" disabled="1"><u>I</u>nvert</mi>
+    <mi cmd="mask.edit" icon="edit" key="Ctrl+K" disabled="1"><u>E</u>dit</mi>
+    <mi cmd="mask.view" icon="eye" key="Ctrl+Alt+V"><u>V</u>iew Mask</mi>
+    <sep/>
+    <mi cmd="mask.loaddisk" icon="file-import"><u>L</u>oad From Disk...</mi>
+    <mi cmd="mask.loadalpha" icon="file-import">Load <u>F</u>rom Alpha Channel...</mi>
+    <mi cmd="mask.savedisk" icon="file-export" disabled="1"><u>S</u>ave To Disk...</mi>
+    <mi cmd="mask.savealpha" icon="file-export" disabled="1">Save To Alpha <u>C</u>hannel...</mi>
+</div>
+<div class="menu" id="m-mask-new">
+    <mi cmd="nmask.hideall"><u>H</u>ide All</mi>
+    <mi cmd="nmask.showall"><u>S</u>how All</mi>
+    <mi cmd="nmask.hidesel" disabled="1">H<u>i</u>de Selection</mi>
+    <mi cmd="nmask.showsel" disabled="1">Sh<u>o</u>w Selection</mi>
+    <mi cmd="nmask.fromimage"><u>F</u>rom Image...</mi>
+</div>
+
+<!-- ============ Window ============ -->
+<div class="menu" id="m-window">
+    <mi cmd="win.new" icon="app-window" key="Shift+W"><u>N</u>ew Window</mi>
+    <sep/>
+    <mi cmd="win.cascade" icon="stack-front"><u>C</u>ascade</mi>
+    <mi cmd="win.tileh" icon="layout-rows">Tile <u>H</u>orizontally</mi>
+    <mi cmd="win.tilev" icon="layout-columns">Tile <u>V</u>ertically</mi>
+    <mi cmd="win.closeall" icon="square-x">Close <u>A</u>ll</mi>
+    <sep/>
+    <mi cmd="win.duplicate" icon="copy" key="Shift+D"><u>D</u>uplicate</mi>
+    <mi cmd="win.fit" icon="arrows-minimize" key="Ctrl+W"><u>F</u>it to Image</mi>
+    <sep id="window-list-sep"/>
+    <div id="window-list"></div>
+</div>
+
+<!-- ============ Help ============ -->
+<div class="menu" id="m-help">
+    <mi cmd="help.tip" icon="bulb"><u>T</u>ip of the Day...</mi>
+    <sep/>
+    <mi cmd="help.context" icon="help" key="Shift+F1"><u>C</u>ontext Help...</mi>
+    <mi cmd="help.topics" icon="book"><u>H</u>elp Topics...</mi>
+    <mi cmd="help.tour" icon="route" disabled="1"><u>P</u>roduct Tour</mi>
+    <mi cmd="help.tutorials" icon="school" disabled="1">T<u>u</u>torials</mi>
+    <mi sub="m-help-online">Pictur <u>O</u>nline</mi>
+    <sep/>
+    <mi cmd="help.about" icon="help-circle"><u>A</u>bout Pictur...</mi>
+</div>
+<div class="menu" id="m-help-online">
+    <mi cmd="online.home" icon="home">Pictur <u>H</u>ome Page</mi>
+    <mi cmd="online.updates" icon="refresh"><u>P</u>roduct Updates</mi>
+</div>
