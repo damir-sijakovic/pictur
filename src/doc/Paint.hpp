@@ -9,15 +9,33 @@
 
 namespace pictur::doc {
 
+// Brush tip shapes, in PSP's order.
+enum class BrushShape { Square, Round, LeftSlash, RightSlash, Horizontal, Vertical };
+
 struct BrushSettings {
     int size = 11;       // diameter in pixels, 1..200
     int hardness = 0;    // 0..100: 0 fades from the centre, 100 is a hard edge
     int opacity = 100;   // 1..100
     int step = 1;        // dab spacing, percent of the size
     int density = 100;   // percent of pixels touched by each dab
-    bool round = false;  // shape: round or square
+    BrushShape shape = BrushShape::Square;
     bool buildUp = true; // overlapping dabs add up; otherwise a stroke never exceeds the opacity
 };
+
+// One brush dab as coverage (0..1) per pixel, measured from PSP 7:
+//  - the tip is a size x size box whose left/top edge is at floor(x) - size/2 (integer division),
+//    so even sizes centre on a pixel corner and odd sizes on a pixel centre;
+//  - round/square: coverage falls linearly from 1 to 0 at distance size/2 + 0.5 from the centre,
+//    over floor(size/2) * (1 - hardness) pixels (circular or square distance); hardness 100 gives
+//    an aliased tip covering the pixels within size/2;
+//  - line shapes (slashes, horizontal, vertical) are 2k+1 pixels thick, k = floor(0.2275 size - 0.55),
+//    with the same linear falloff across the line.
+struct BrushTip {
+    int width = 0, height = 0;
+    int offsetX = 0, offsetY = 0; // top-left pixel relative to the dab position
+    std::vector<float> coverage;
+};
+BrushTip MakeBrushTip(const BrushSettings& brush);
 
 enum class BrushMode { Paint, Erase };
 
@@ -33,13 +51,13 @@ public:
     IRect Changed() const { return changed_; }
 
 private:
-    float Coverage(float dx, float dy) const;
     void Apply(int x, int y, float k);
 
     Document& doc_;
     BrushSettings brush_;
     BrushMode mode_;
     Rgba color_;
+    BrushTip tip_;
     IRect area_;
     IRect changed_;
     float lastX_ = 0, lastY_ = 0;

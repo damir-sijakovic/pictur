@@ -260,7 +260,7 @@ doc::BrushSettings CanvasController::ReadBrush() const
     b.opacity = ReadNum("opt-opacity", 100);
     b.step = ReadNum("opt-step", 1);
     b.density = ReadNum("opt-density", 100);
-    b.round = ReadSelect("opt-shape", 0) == 1;
+    b.shape = doc::BrushShape(std::clamp(ReadSelect("opt-shape", 0), 0, 5));
     b.buildUp = ReadCheck("opt-buildup", true);
     return b;
 }

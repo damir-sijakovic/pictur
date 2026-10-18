@@ -54,25 +54,70 @@ void RgbToHsv(Rgba c, float& h, float& s, float& v)
 
 } // namespace
 
+BrushTip MakeBrushTip(const BrushSettings& brush)
+{
+    const int size = std::clamp(brush.size, 1, 500);
+    const float h = std::clamp(brush.hardness, 0, 100) / 100.f;
+    const int half = size / 2;
+    BrushTip tip;
+    tip.width = tip.height = size;
+    tip.offsetX = tip.offsetY = -half;
+
+    // Linear falloff: 1 inside, 0 at 'zero', over 'ramp' pixels. Hard tips (and 1-pixel tips) are aliased.
+    auto falloff = [&](float d, float zero, float ramp, float hardLimit) {
+        if (h >= 1.f || ramp <= 0)
+            return d <= hardLimit ? 1.f : 0.f;
+        return std::clamp((zero - d) / ramp, 0.f, 1.f);
+    };
+
+    const BrushShape shape = brush.shape;
+    if (shape == BrushShape::Horizontal || shape == BrushShape::Vertical) {
+        // A bar: full length along, 2k+1 thick across, centred on the dab's pixel row/column.
+        const int k = std::max(0, int(std::floor(0.2275f * float(size) - 0.55f)));
+        const int across = 2 * k + 1 + (h < 1.f ? 2 : 0); // soft bars spill one pixel each side
+        const int reach = (across - 1) / 2;
+        if (shape == BrushShape::Horizontal) {
+            tip.height = across;
+            tip.offsetY = -reach;
+        } else {
+            tip.width = across;
+            tip.offsetX = -reach;
+        }
+        tip.coverage.resize(size_t(tip.width) * tip.height);
+        for (int y = 0; y < tip.height; ++y)
+            for (int x = 0; x < tip.width; ++x) {
+                const int o = std::abs(shape == BrushShape::Horizontal ? y - reach : x - reach);
+                tip.coverage[size_t(y) * tip.width + x] = falloff(float(o), float(k) + 1.5f, float(k + 1) * (1 - h), float(k));
+            }
+        return tip;
+    }
+
+    tip.coverage.resize(size_t(size) * size);
+    const float c = float(size) / 2;
+    for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x) {
+            float v = 0;
+            if (shape == BrushShape::Round || shape == BrushShape::Square) {
+                const float dx = float(x) + .5f - c, dy = float(y) + .5f - c;
+                const float d = shape == BrushShape::Round ? std::sqrt(dx * dx + dy * dy) : std::max(std::fabs(dx), std::fabs(dy));
+                v = falloff(d, c + .5f, float(half) * (1 - h), c);
+            } else {
+                // Diagonal bands across the box: "\" for the left slash, "/" for the right one.
+                const int k = std::max(0, int(std::floor(0.2275f * float(size) - 0.55f)));
+                const int o = shape == BrushShape::LeftSlash ? x - y : x + y - (size - 1);
+                v = falloff(float(std::abs(o)), float(k) + 1.5f, float(k + 1) * (1 - h), float(k));
+            }
+            tip.coverage[size_t(y) * size + x] = v;
+        }
+    return tip;
+}
+
 Stroke::Stroke(Document& doc, const BrushSettings& brush, BrushMode mode, Rgba color)
-    : doc_(doc), brush_(brush), mode_(mode), color_(color), area_(doc.EditArea())
+    : doc_(doc), brush_(brush), mode_(mode), color_(color), tip_(MakeBrushTip(brush)), area_(doc.EditArea())
 {
     brush_.size = std::clamp(brush_.size, 1, 500);
     if (!brush_.buildUp)
         mask_.assign(size_t(doc.Width()) * doc.Height(), 0.f);
-}
-
-float Stroke::Coverage(float dx, float dy) const
-{
-    const float r = brush_.size / 2.f;
-    const float d = (brush_.round ? std::sqrt(dx * dx + dy * dy) : std::max(std::fabs(dx), std::fabs(dy))) / r;
-    const float h = brush_.hardness / 100.f;
-    if (d <= h)
-        return 1.f;
-    if (d >= 1.f)
-        return 0.f;
-    const float t = (d - h) / (1.f - h);
-    return 1.f - t * t * (3.f - 2.f * t);
 }
 
 void Stroke::Apply(int x, int y, float k)
@@ -104,14 +149,16 @@ void Stroke::Apply(int x, int y, float k)
 
 void Stroke::Dab(float cx, float cy)
 {
-    const float r = brush_.size / 2.f;
-    const IRect box = IRect{int(std::floor(cx - r)), int(std::floor(cy - r)), int(std::ceil(cx + r)) + 1, int(std::ceil(cy + r)) + 1}.Intersect(area_);
+    // Dabs sit on whole pixels, as in PSP: hard edges stay crisp.
+    const int px = int(std::floor(cx)), py = int(std::floor(cy));
+    const IRect box = IRect{px + tip_.offsetX, py + tip_.offsetY, px + tip_.offsetX + tip_.width, py + tip_.offsetY + tip_.height}.Intersect(area_);
     if (box.Empty())
         return;
     std::uniform_int_distribution<int> dist(0, 99);
     for (int y = box.y0; y < box.y1; ++y) {
+        const float* row = &tip_.coverage[size_t(y - py - tip_.offsetY) * tip_.width];
         for (int x = box.x0; x < box.x1; ++x) {
-            const float k = Coverage(float(x) + .5f - cx, float(y) + .5f - cy);
+            const float k = row[x - px - tip_.offsetX];
             if (k <= 0)
                 continue;
             if (brush_.density < 100 && dist(rng_) >= brush_.density)

@@ -1,5 +1,6 @@
 #include "gfx/Painters.hpp"
 #include "app/Config.hpp"
+#include "doc/Paint.hpp"
 
 #include "gfx/NvgRenderer.hpp"
 
@@ -184,21 +185,35 @@ void RegisterPainters(NvgRenderer& renderer)
     });
 
     // Brush preview: white well with the brush tip, hardness shown as a soft edge.
+    // Tool Options brush preview: the real brush tip, black on white, shrunk when it does not fit.
     renderer.SetPainter("brush-preview", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
-        const float size = std::clamp(Attr(el, "size", 11.f), 1.f, std::min(r.w, r.h) - 4);
-        const float hardness = std::clamp(Attr(el, "hardness", 0.f), 0.f, 100.f) / 100.f;
-        const std::string shape = el->GetAttribute<Rml::String>("shape", "square");
-        const float cx = std::round(r.x + r.w / 2), cy = std::round(r.y + r.h / 2);
-        const float half = size / 2;
+        doc::BrushSettings brush;
+        brush.size = std::clamp(int(Attr(el, "size", 11.f)), 1, 500);
+        brush.hardness = std::clamp(int(Attr(el, "hardness", 0.f)), 0, 100);
+        brush.shape = doc::BrushShape(std::clamp(int(Attr(el, "shape", 0.f)), 0, 5));
+        static int image = 0, imageW = 0, imageH = 0;
+        static doc::BrushSettings made{0};
+        if (!image || made.size != brush.size || made.hardness != brush.hardness || made.shape != brush.shape) {
+            const doc::BrushTip tip = doc::MakeBrushTip(brush);
+            std::vector<unsigned char> px(tip.coverage.size() * 4);
+            for (size_t i = 0; i < tip.coverage.size(); ++i) {
+                px[i * 4 + 3] = (unsigned char)std::lround(tip.coverage[i] * 255);
+            }
+            if (image)
+                nvgDeleteImage(vg, image);
+            imageW = tip.width;
+            imageH = tip.height;
+            image = nvgCreateImageRGBA(vg, imageW, imageH, NVG_IMAGE_NEAREST, px.data());
+            made = brush;
+        }
+        // Whole pixels at 1:1; larger tips shrink by the whole factor ToolOptions puts in "scale".
+        const float fit = 1.f / std::max(1, int(Attr(el, "scale", 1.f)));
+        const float w = imageW * fit, h = imageH * fit;
+        const float x = std::round(r.x + (r.w - w) / 2), y = std::round(r.y + (r.h - h) / 2);
         nvgBeginPath(vg);
-        if (shape == "round")
-            nvgCircle(vg, cx, cy, half);
-        else
-            nvgRect(vg, cx - half, cy - half, size, size);
-        const float inner = std::max(0.f, half * (0.25f + hardness * 0.75f));
-        nvgFillPaint(vg, nvgBoxGradient(vg, cx - inner, cy - inner, inner * 2, inner * 2, shape == "round" ? inner : 0,
-                             std::max(0.5f, half - inner), nvgRGB(0, 0, 0), nvgRGBA(0, 0, 0, 60)));
+        nvgRect(vg, x, y, w, h);
+        nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0, image, 1));
         nvgFill(vg);
     });
 

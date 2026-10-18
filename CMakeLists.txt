@@ -36,17 +36,30 @@ target_include_directories(sqlite3 SYSTEM PUBLIC vendor/sqlite)
 target_compile_definitions(sqlite3 PRIVATE SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION SQLITE_DQS=0 SQLITE_DEFAULT_MEMSTATUS=0)
 target_compile_options(sqlite3 PRIVATE -w)
 
-# --- app ------------------------------------------------------------------------
-add_executable(pictur
-    src/main.cpp
+# --- image document library (no UI) ----------------------------------------------
+add_library(pictur_doc STATIC
     src/app/Config.cpp
-    src/app/SettingsDb.cpp
     src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Paint.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
+)
+target_include_directories(pictur_doc PUBLIC src)
+target_include_directories(pictur_doc SYSTEM PRIVATE vendor/stb)
+target_link_libraries(pictur_doc PUBLIC nanovgx2)
+target_compile_options(pictur_doc PRIVATE -Wall -Wextra -Wno-unused-parameter)
+set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
+
+# Prints brush tips as numbers, to compare with measurements of PSP 7.
+add_executable(brush_tip_dump tools/brush_tip_dump.cpp)
+target_link_libraries(brush_tip_dump PRIVATE pictur_doc)
+
+# --- app ------------------------------------------------------------------------
+add_executable(pictur
+    src/main.cpp
+    src/app/SettingsDb.cpp
     src/gfx/NvgFontEngine.cpp
     src/gfx/NvgRenderer.cpp
     src/gfx/SvgIcons.cpp
@@ -62,10 +75,8 @@ add_executable(pictur
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)
-target_include_directories(pictur SYSTEM PRIVATE vendor/stb)
-set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
 target_compile_definitions(pictur PRIVATE
     PICTUR_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
     PICTUR_ICON_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vendor/tabler-icons-main/icons")
 target_compile_options(pictur PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml sqlite3 PkgConfig::GLFW PkgConfig::GLES)
+target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml sqlite3 pictur_doc PkgConfig::GLFW PkgConfig::GLES)

@@ -201,7 +201,7 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
 {
     std::string page;
     auto brushTop = [&](const char* shapeLabel) {
-        return Row(std::format(R"(<div style="width: 50px;"><div class="brushprev" id="opt-preview" paint="brush-preview" size="11" hardness="0" shape="square"/><div style="text-align: center; margin-top: 2px;">1:1</div></div>)") +
+        return Row(std::format(R"(<div style="width: 50px;"><div class="brushprev" id="opt-preview" paint="brush-preview" size="11" hardness="0" shape="square"/><div id="opt-preview-scale" style="text-align: center; margin-top: 2px;">1:1</div></div>)") +
             Combo("opt-shape", shapeLabel, {"Square", "Round", "Left Slash", "Right Slash", "Horizontal", "Vertical"}, 0, 80) +
             R"(<div class="custom-brush" icon="brush" tip="Custom brushes" style="color: #800000;"/>)");
     };
@@ -334,8 +334,19 @@ void ToolOptions::SyncPreview()
     if (Rml::Element* hardness = doc_->GetElementById("opt-hardness"))
         preview->SetAttribute("hardness", std::to_string(NumEditValue(hardness)));
     if (auto* shape = doc_->GetElementById("opt-shape")) {
-        const std::string v = shape->GetAttribute<Rml::String>("value", "0");
-        preview->SetAttribute("shape", v == "1" ? "round" : "square");
+        preview->SetAttribute("shape", shape->GetAttribute<Rml::String>("value", "0"));
+    }
+    // Tips larger than the box (inner size less a 2px margin) are drawn at 1:N.
+    // Before the first layout the box has no size yet; assume the stylesheet's.
+    const float box = std::min(preview->GetClientWidth(), preview->GetClientHeight());
+    const int room = (box > 8 ? int(box) : 48) - 4;
+    const int size = std::max(1, preview->GetAttribute<int>("size", 11));
+    const int n = (size + room - 1) / room;
+    preview->SetAttribute("scale", n);
+    if (Rml::Element* scale = doc_->GetElementById("opt-preview-scale")) {
+        const std::string text = "1:" + std::to_string(n);
+        if (scale->GetInnerRML() != text)
+            scale->SetInnerRML(text);
     }
 }
 
