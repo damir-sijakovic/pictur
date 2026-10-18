@@ -4,20 +4,28 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <numbers>
 #include <sstream>
 
 namespace pictur::doc {
 
-bool LoadTube(const std::string& tubeFile, Tube& out, bool withImage)
+namespace {
+
+TubeSelection SelectionFrom(const std::string& v)
 {
-    std::ifstream in(tubeFile);
-    if (!in)
-        return false;
-    const std::filesystem::path path(tubeFile);
-    out.name = path.stem().string();
+    return v == "angular" ? TubeSelection::Angular : v == "incremental" ? TubeSelection::Incremental
+        : v == "pressure"                              ? TubeSelection::Pressure
+        : v == "velocity"                              ? TubeSelection::Velocity
+                                                       : TubeSelection::Random;
+}
+
+// Settings lines of a .tube file; the cell arrangement only when cells is true.
+void ReadSettings(std::istream& in, Tube& out, bool cells)
+{
     std::string line;
     while (std::getline(in, line)) {
         std::istringstream words(line);
@@ -25,20 +33,122 @@ bool LoadTube(const std::string& tubeFile, Tube& out, bool withImage)
         words >> key;
         if (key.empty() || key[0] == '#')
             continue;
-        if (key == "cells")
+        if (key == "cells" && cells)
             words >> out.across >> out.down;
-        else if (key == "count")
+        else if (key == "count" && cells)
             words >> out.count;
         else if (key == "step")
             words >> out.step;
         else if (key == "placement" && words >> value)
             out.placement = value == "continuous" ? TubePlacement::Continuous : TubePlacement::Random;
         else if (key == "selection" && words >> value)
-            out.selection = value == "angular" ? TubeSelection::Angular : value == "incremental" ? TubeSelection::Incremental
-                : value == "pressure"                                  ? TubeSelection::Pressure
-                : value == "velocity"                                  ? TubeSelection::Velocity
-                                                                       : TubeSelection::Random;
+            out.selection = SelectionFrom(value);
     }
+}
+
+uint32_t BigEndian(const std::vector<uint8_t>& b, size_t i)
+{
+    return uint32_t(b[i]) << 24 | uint32_t(b[i + 1]) << 16 | uint32_t(b[i + 2]) << 8 | b[i + 3];
+}
+
+// GIMP image hose: a name line, a parameter line ("10 ncells:10 cellwidth:27 ... step:100 placement:constant
+// sel0:random"), then one GIMP brush (.gbr) per cell. The cells go side by side, each centred in the
+// largest cell size.
+bool LoadGih(const std::string& file, Tube& out, bool withImage)
+{
+    std::ifstream in(file, std::ios::binary);
+    const std::vector<uint8_t> b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto nl1 = std::find(b.begin(), b.end(), uint8_t('\n'));
+    if (nl1 == b.end())
+        return false;
+    const auto nl2 = std::find(nl1 + 1, b.end(), uint8_t('\n'));
+    if (nl2 == b.end())
+        return false;
+    std::istringstream params(std::string(nl1 + 1, nl2));
+    int count = 0, stepPercent = 100;
+    std::string placement = "constant", selection = "random";
+    params >> count;
+    for (std::string word; params >> word;) {
+        const auto colon = word.find(':');
+        if (colon == std::string::npos)
+            continue;
+        const std::string key = word.substr(0, colon), value = word.substr(colon + 1);
+        if (key == "step")
+            stepPercent = std::atoi(value.c_str());
+        else if (key == "placement")
+            placement = value;
+        else if (key == "sel0")
+            selection = value;
+    }
+    if (count <= 0)
+        return false;
+    // The cells.
+    struct Cell {
+        int w, h, bytes;
+        size_t data;
+    };
+    std::vector<Cell> cells;
+    size_t p = size_t(nl2 - b.begin()) + 1;
+    int maxW = 1, maxH = 1;
+    bool grey = true;
+    for (int i = 0; i < count && p + 28 <= b.size(); ++i) {
+        const uint32_t header = BigEndian(b, p), w = BigEndian(b, p + 8), h = BigEndian(b, p + 12), bytes = BigEndian(b, p + 16);
+        if (header < 20 || w == 0 || h == 0 || (bytes != 1 && bytes != 4) || p + header + size_t(w) * h * bytes > b.size())
+            break;
+        cells.push_back({int(w), int(h), int(bytes), p + header});
+        maxW = std::max(maxW, int(w));
+        maxH = std::max(maxH, int(h));
+        grey = grey && bytes == 1;
+        p += header + size_t(w) * h * bytes;
+    }
+    if (cells.empty())
+        return false;
+    out.across = int(cells.size());
+    out.down = 1;
+    out.count = int(cells.size());
+    // GIMP's step is a percentage of the brush size.
+    out.step = std::max(1, maxW * stepPercent / 100);
+    out.placement = placement == "random" ? TubePlacement::Random : TubePlacement::Continuous;
+    out.selection = SelectionFrom(selection);
+    out.mask = grey;
+    if (!withImage)
+        return true;
+    out.sheet.width = maxW * int(cells.size());
+    out.sheet.height = maxH;
+    out.sheet.px.assign(size_t(out.sheet.width) * maxH, Rgba{0, 0, 0, 0});
+    for (size_t i = 0; i < cells.size(); ++i) {
+        const Cell& c = cells[i];
+        const int ox = int(i) * maxW + (maxW - c.w) / 2, oy = (maxH - c.h) / 2;
+        for (int y = 0; y < c.h; ++y)
+            for (int x = 0; x < c.w; ++x) {
+                const size_t s = c.data + (size_t(y) * c.w + x) * c.bytes;
+                // Greyscale brushes are coverage (0 nothing, 255 full paint).
+                const Rgba px = c.bytes == 4 ? Rgba{b[s], b[s + 1], b[s + 2], b[s + 3]} : Rgba{0, 0, 0, b[s]};
+                out.sheet.px[size_t(oy + y) * out.sheet.width + ox + x] = px;
+            }
+    }
+    return true;
+}
+
+} // namespace
+
+bool LoadTube(const std::string& file, Tube& out, bool withImage)
+{
+    const std::filesystem::path path(file);
+    out.name = path.stem().string();
+    if (path.extension() == ".gih") {
+        if (!LoadGih(file, out, withImage))
+            return false;
+        std::filesystem::path settings = path;
+        settings.replace_extension(".tube");
+        if (std::ifstream in(settings); in)
+            ReadSettings(in, out, false);
+        return true;
+    }
+    std::ifstream in(file);
+    if (!in)
+        return false;
+    ReadSettings(in, out, true);
     out.across = std::max(1, out.across);
     out.down = std::max(1, out.down);
     out.count = std::clamp(out.count, 1, out.across * out.down);
@@ -65,9 +175,10 @@ bool SaveTubeSettings(const std::string& tubeFile, const Tube& t)
     return bool(out);
 }
 
-TubeStroke::TubeStroke(Document& doc, const Tube& tube, int scale, int step, TubePlacement placement, TubeSelection selection, unsigned seed)
+TubeStroke::TubeStroke(Document& doc, const Tube& tube, int scale, int step, TubePlacement placement, TubeSelection selection, unsigned seed,
+    Rgba color)
     : doc_(doc), tube_(tube), scale_(std::clamp(scale, 10, 250)), step_(std::max(1, step)), placement_(placement), selection_(selection),
-      rng_(seed), area_(doc.EditArea())
+      color_(color), rng_(seed), area_(doc.EditArea())
 {
     cells_.resize(size_t(tube.count));
 }
@@ -129,7 +240,9 @@ void TubeStroke::Place(float x, float y, float dirX, float dirY, float speed)
     const int w = doc_.Width();
     for (int py = box.y0; py < box.y1; ++py)
         for (int px = box.x0; px < box.x1; ++px) {
-            const Rgba s = cell.px[size_t(py - top) * cell.width + (px - left)];
+            Rgba s = cell.px[size_t(py - top) * cell.width + (px - left)];
+            if (tube_.mask)
+                s = {color_.r, color_.g, color_.b, s.a};
             const float k = s.a / 255.f * (doc_.SelectionAt(px, py) / 255.f);
             if (k <= 0)
                 continue;

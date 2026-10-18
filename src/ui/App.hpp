@@ -139,6 +139,7 @@ private:
     std::map<std::string, std::unique_ptr<doc::Tube>> tubes_; // loaded picture tubes by name
     std::map<std::string, std::pair<std::string, int>> tubeThumbs_; // painter slot -> (what it shows, NanoVG image)
     std::string tubeDialogName_;
+    std::map<std::string, std::string> tubeFiles_; // tube name -> its .tube or .gih file
     bool refreshPending_ = false;  // RefreshImageState on the next frame
     double wheel_ = 0;             // wheel movement not yet turned into zoom steps (touchpads send fractions)
     int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)

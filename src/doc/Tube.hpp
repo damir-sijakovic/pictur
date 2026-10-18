@@ -23,20 +23,25 @@ struct Tube {
     int step = 100;
     TubePlacement placement = TubePlacement::Random;
     TubeSelection selection = TubeSelection::Random;
+    bool mask = false; // greyscale cells (GIMP brushes): painted in the foreground colour
 
     int CellWidth() const { return across > 0 ? sheet.width / across : sheet.width; }
     int CellHeight() const { return down > 0 ? sheet.height / down : sheet.height; }
 };
 
-// Reads "path.tube" and the image beside it. Only the settings when withImage is false.
-bool LoadTube(const std::string& tubeFile, Tube& out, bool withImage = true);
+// Reads a tube: "name.tube" with the image beside it, or a GIMP image hose "name.gih" (its own cells and
+// settings; a "name.tube" beside it overrides step, placement and selection). Only the settings when
+// withImage is false.
+bool LoadTube(const std::string& file, Tube& out, bool withImage = true);
 // Writes the settings to "path.tube" (the image is left as it is).
 bool SaveTubeSettings(const std::string& tubeFile, const Tube& tube);
 
 class TubeStroke {
 public:
     // scale: percent (10..250); step: pixels between cells at that scale.
-    TubeStroke(Document& doc, const Tube& tube, int scale, int step, TubePlacement placement, TubeSelection selection, unsigned seed);
+    // color: what greyscale (mask) tubes paint with.
+    TubeStroke(Document& doc, const Tube& tube, int scale, int step, TubePlacement placement, TubeSelection selection, unsigned seed,
+        Rgba color = {0, 0, 0, 255});
 
     void MoveTo(float x, float y, double time);
     void LineTo(float x, float y, double time);
@@ -52,6 +57,7 @@ private:
     int scale_, step_;
     TubePlacement placement_;
     TubeSelection selection_;
+    Rgba color_;
     std::vector<PatternImage> cells_; // scaled, made on first use
     std::minstd_rand rng_;
     float lastX_ = 0, lastY_ = 0, travelled_ = 0, gap_ = 0;

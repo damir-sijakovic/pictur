@@ -699,7 +699,7 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         d.BeginEdit();
         tube_ = std::make_unique<doc::TubeStroke>(d, *tube, ReadNum("opt-scale", 100), ReadNum("opt-step", tube->step),
             doc::TubePlacement(std::clamp(ReadSelect("opt-place", 0), 0, 1)), doc::TubeSelection(std::clamp(ReadSelect("opt-selmode", 0), 0, 4)),
-            unsigned(now_ * 1000));
+            unsigned(now_ * 1000), doc::Rgba::FromRgb(rightButton_ ? host_.background() : host_.foreground()));
         strokeName_ = tool.name;
         tube_->MoveTo(startImage_.x, startImage_.y, now_);
         action_ = Action::Stroke;

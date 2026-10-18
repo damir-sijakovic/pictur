@@ -86,13 +86,30 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         tubeDir_ = resourceDir + "/tubes";
         std::vector<TubeChoice> choices;
         std::error_code ec;
+        // A GIMP image hose (.gih) is a tube too; a .tube beside it only overrides its settings.
         for (const auto& it : std::filesystem::directory_iterator(tubeDir_, ec)) {
-            doc::Tube t;
-            if (it.path().extension() != ".tube" || !doc::LoadTube(it.path().string(), t, false))
-                continue;
-            choices.push_back({t.name, t.step, int(t.placement), int(t.selection)});
+            const std::string ext = it.path().extension().string();
+            const std::string stem = it.path().stem().string();
+            if (ext == ".gih" || (ext == ".tube" && !tubeFiles_.contains(stem)))
+                tubeFiles_[stem] = it.path().string();
         }
-        std::sort(choices.begin(), choices.end(), [](const TubeChoice& a, const TubeChoice& b) { return a.name < b.name; });
+        for (auto it = tubeFiles_.begin(); it != tubeFiles_.end();) {
+            std::filesystem::path gih = it->second;
+            gih.replace_extension(".gih");
+            if (it->second.ends_with(".tube") && std::filesystem::exists(gih))
+                it->second = gih.string();
+            doc::Tube t;
+            if (!doc::LoadTube(it->second, t, false)) {
+                it = tubeFiles_.erase(it);
+                continue;
+            }
+            choices.push_back({it->first, t.step, int(t.placement), int(t.selection)});
+            ++it;
+        }
+        std::sort(choices.begin(), choices.end(), [](const TubeChoice& a, const TubeChoice& b) {
+            return std::lexicographical_compare(a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
+                [](unsigned char x, unsigned char y) { return std::tolower(x) < std::tolower(y); });
+        });
         tools_->SetTubes(std::move(choices));
     }
     tools_->BuildToolStrip();
@@ -1185,7 +1202,8 @@ doc::Tube* App::GetTube(const std::string& name)
     auto& slot = tubes_[name];
     if (!slot) {
         slot = std::make_unique<doc::Tube>();
-        if (!doc::LoadTube(tubeDir_ + "/" + name + ".tube", *slot))
+        const auto file = tubeFiles_.find(name);
+        if (file == tubeFiles_.end() || !doc::LoadTube(file->second, *slot))
             slot->sheet = {};
     }
     return slot.get();
@@ -1209,7 +1227,7 @@ void App::ShowTubeOptions()
             el->SetInnerRML(Escape(v));
     };
     text("tb-name", tubeDialogName_);
-    text("tb-file", tubeDir_ + "/" + tubeDialogName_ + ".tube");
+    text("tb-file", tubeFiles_.contains(tubeDialogName_) ? tubeFiles_[tubeDialogName_] : tubeDir_ + "/" + tubeDialogName_ + ".tube");
     num("tb-across", t->across);
     num("tb-down", t->down);
     num("tb-total", t->count);
