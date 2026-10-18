@@ -172,6 +172,9 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     if (doc_->GetContext()->GetHoverElement() == el)
         DrawCursor(vg, image, r);
     nvgRestore(vg);
+    // Deform handles may lie outside the image (still inside the window).
+    if (deform_.image == image)
+        DrawDeform(vg, r, image->zoom);
 }
 
 void CanvasController::DrawCursor(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
@@ -297,6 +300,7 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
         action_ = Action::None;
         stroke_.reset();
         retouch_.reset();
+        tube_.reset();
         target_ = nullptr;
     }
     if (strokeEndImage_ == image)
@@ -307,6 +311,8 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
     }
     if (cursorCanvas_ && windows_.FindByElement(cursorCanvas_) == image)
         cursorCanvas_ = nullptr;
+    if (deform_.image == image)
+        deform_ = {};
     if (cropImage_ == image) {
         crop_ = {};
         cropImage_ = nullptr;
@@ -439,6 +445,10 @@ void CanvasController::UpdateHoverCursor(Rml::Vector2f mouse)
 
 bool CanvasController::Cancel()
 {
+    if (deform_.image) {
+        CancelDeform();
+        return true;
+    }
     if (!points_.empty()) {
         points_.clear();
         pointsImage_ = nullptr;
@@ -455,6 +465,12 @@ bool CanvasController::Cancel()
 
 void CanvasController::ToolChanged()
 {
+    if (tools_.Current().kind != ToolKind::Deform)
+        ApplyDeform();
+    else if (WindowManager::Image* image = windows_.Active(); image && !deform_.image && !image->doc->Current().background) {
+        // As in PSP, the handles appear as soon as the tool is chosen.
+        BeginDeform(image);
+    }
     points_.clear();
     pointsImage_ = nullptr;
     if (tools_.Current().kind != ToolKind::Crop) {
@@ -537,6 +553,26 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     doc::Document& d = *image->doc;
     const Tool& tool = tools_.Current();
     const std::string id = tool.id;
+
+    if (id == "deform") {
+        // Handles may lie outside the image, over the grey around it.
+        if (deform_.image && deform_.image != image)
+            ApplyDeform();
+        if (!deform_.image && !BeginDeform(image))
+            return true;
+        const Rml::Vector2f ip = windows_.ToImage(image, mouse);
+        deform_.handle = DeformHandleAt(ip, image->zoom);
+        if (deform_.handle < 0)
+            return true;
+        deform_.shift = event.GetParameter<int>("shift_key", 0) != 0;
+        deform_.ctrl = event.GetParameter<int>("ctrl_key", 0) != 0;
+        deform_.startQuad = deform_.quad;
+        deform_.startPivot = deform_.pivot;
+        deform_.startAngle = deform_.angle;
+        deform_.grabAngle = std::atan2(ip.y - deform_.pivot.y, ip.x - deform_.pivot.x);
+        action_ = Action::Deform;
+        return true;
+    }
 
     if (id == "arrow" || (id != "zoom" && id != "freehand" && target->IsClassSet("viewport"))) {
         // Drag to scroll (also the fallback when clicking the grey area around the image).
@@ -651,6 +687,24 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         lastDab_ = now_;
         return true;
     }
+    if (id == "tube") {
+        std::string name;
+        if (Rml::Element* box = doc_->GetElementById("opt-tube"))
+            name = box->GetAttribute<Rml::String>("value", "");
+        const doc::Tube* tube = name.empty() ? nullptr : host_.tube(name);
+        if (!tube || tube->sheet.Empty()) {
+            host_.status("No picture tube: add tubes to resources/tubes.");
+            return true;
+        }
+        d.BeginEdit();
+        tube_ = std::make_unique<doc::TubeStroke>(d, *tube, ReadNum("opt-scale", 100), ReadNum("opt-step", tube->step),
+            doc::TubePlacement(std::clamp(ReadSelect("opt-place", 0), 0, 1)), doc::TubeSelection(std::clamp(ReadSelect("opt-selmode", 0), 0, 4)),
+            unsigned(now_ * 1000));
+        strokeName_ = tool.name;
+        tube_->MoveTo(startImage_.x, startImage_.y, now_);
+        action_ = Action::Stroke;
+        return true;
+    }
     if (id == "retouch") {
         d.BeginEdit();
         retouch_ = std::make_unique<doc::RetouchStroke>(d, ReadBrush(), doc::RetouchMode(std::clamp(ReadSelect("opt-retouch", 0), 0, doc::kRetouchModeCount - 1)),
@@ -759,6 +813,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         UpdateCropOptions();
         break;
     }
+    case Action::Deform:
+        DragDeform(ip);
+        break;
     case Action::CropMove: {
         const int dx = std::clamp(int(std::lround(ip.x - startImage_.x)), -cropFrom_.x0, d.Width() - cropFrom_.x1);
         const int dy = std::clamp(int(std::lround(ip.y - startImage_.y)), -cropFrom_.y0, d.Height() - cropFrom_.y1);
@@ -775,6 +832,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
             stroke_->LineTo(ip.x, ip.y);
         if (retouch_)
             retouch_->LineTo(ip.x, ip.y);
+        if (tube_)
+            tube_->LineTo(ip.x, ip.y, now_);
         break;
     default:
         break;
@@ -785,12 +844,13 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 
 void CanvasController::OnMouseUp()
 {
-    if ((stroke_ || retouch_) && target_) {
+    if ((stroke_ || retouch_ || tube_) && target_) {
         strokeEndImage_ = target_;
         strokeEnd_ = lastImage_;
-        target_->doc->EndEdit(strokeName_, stroke_ ? stroke_->Changed() : retouch_->Changed());
+        target_->doc->EndEdit(strokeName_, stroke_ ? stroke_->Changed() : retouch_ ? retouch_->Changed() : tube_->Changed());
         stroke_.reset();
         retouch_.reset();
+        tube_.reset();
         host_.documentChanged();
     }
     const float dragged = std::hypot(lastMouse_.x - startMouse_.x, lastMouse_.y - startMouse_.y);
@@ -839,6 +899,245 @@ void CanvasController::Update(double now)
 
 // ---- commands --------------------------------------------------------------
 
+// ---- Deform tool ----------------------------------------------------------------
+
+bool CanvasController::BeginDeform(WindowManager::Image* image)
+{
+    doc::Document& d = *image->doc;
+    doc::Layer& layer = d.Current();
+    if (layer.background) {
+        // As in PSP, the Background layer cannot be deformed.
+        host_.status("The Deform tool works on layers: promote the background to a layer first (Layers > Promote to Layer).");
+        return false;
+    }
+    d.BeginEdit();
+    deform_ = {};
+    deform_.image = image;
+    deform_.layer = d.CurrentIndex();
+    deform_.original = layer.px;
+    deform_.from = doc::ContentBounds(layer.px, d.Width(), d.Height());
+    deform_.cleared = layer.px;
+    for (int y = deform_.from.y0; y < deform_.from.y1; ++y)
+        for (int x = deform_.from.x0; x < deform_.from.x1; ++x)
+            deform_.cleared[size_t(y) * d.Width() + x] = {0, 0, 0, 0};
+    deform_.quad = doc::QuadFromRect(deform_.from);
+    deform_.pivot = {(deform_.from.x0 + deform_.from.x1) / 2.f, (deform_.from.y0 + deform_.from.y1) / 2.f};
+    deform_.drawn = deform_.from;
+    return true;
+}
+
+void CanvasController::RenderDeform()
+{
+    if (!deform_.image)
+        return;
+    doc::Document& d = *deform_.image->doc;
+    if (deform_.layer >= d.LayerCount())
+        return;
+    doc::Layer& layer = d.Layers()[size_t(deform_.layer)];
+    float x0 = deform_.quad[0].x, x1 = x0, y0 = deform_.quad[0].y, y1 = y0;
+    for (const doc::PointF& q : deform_.quad) {
+        x0 = std::min(x0, q.x);
+        x1 = std::max(x1, q.x);
+        y0 = std::min(y0, q.y);
+        y1 = std::max(y1, q.y);
+    }
+    const doc::IRect now = doc::IRect{int(std::floor(x0)) - 1, int(std::floor(y0)) - 1, int(std::ceil(x1)) + 2, int(std::ceil(y1)) + 2}.Intersect(d.Bounds());
+    const doc::IRect area = now.Union(deform_.drawn).Intersect(d.Bounds());
+    // Put back the layer without the content, then draw the content onto the quad.
+    for (int y = area.y0; y < area.y1; ++y)
+        std::copy_n(&deform_.cleared[size_t(y) * d.Width() + area.x0], area.W(), &layer.px[size_t(y) * d.Width() + area.x0]);
+    doc::WarpInto(deform_.original, d.Width(), d.Height(), deform_.from, deform_.quad, layer.px, area);
+    deform_.drawn = now;
+    deform_.touched = deform_.touched.Union(area);
+    d.Invalidate(area);
+}
+
+int CanvasController::DeformHandleAt(Rml::Vector2f ip, float zoom) const
+{
+    const float tol = 5.f / zoom;
+    auto near = [&](doc::PointF p) { return std::abs(ip.x - p.x) <= tol && std::abs(ip.y - p.y) <= tol; };
+    const doc::Quad& q = deform_.quad;
+    const doc::PointF rot{deform_.pivot.x + std::cos(deform_.angle) * 50.f / zoom, deform_.pivot.y + std::sin(deform_.angle) * 50.f / zoom};
+    if (near(rot))
+        return 9;
+    for (int i = 0; i < 4; ++i)
+        if (near(q[size_t(i)]))
+            return i;
+    for (int i = 0; i < 4; ++i) {
+        const doc::PointF a = q[size_t(i)], b = q[size_t((i + 1) % 4)];
+        if (near({(a.x + b.x) / 2, (a.y + b.y) / 2}))
+            return 4 + i;
+    }
+    if (near(deform_.pivot))
+        return 10;
+    // Inside the quad (crossing test): move.
+    bool inside = false;
+    for (int i = 0, j = 3; i < 4; j = i++) {
+        const doc::PointF a = q[size_t(i)], b = q[size_t(j)];
+        if ((a.y > ip.y) != (b.y > ip.y) && ip.x < (b.x - a.x) * (ip.y - a.y) / (b.y - a.y) + a.x)
+            inside = !inside;
+    }
+    return inside ? 8 : -1;
+}
+
+void CanvasController::DragDeform(Rml::Vector2f ip)
+{
+    const doc::Quad& sq = deform_.startQuad;
+    doc::Quad q = sq;
+    const float dx = ip.x - startImage_.x, dy = ip.y - startImage_.y;
+    // The box's own axes: U along the top edge, V down the left edge; a movement split into those.
+    const doc::PointF U{sq[1].x - sq[0].x, sq[1].y - sq[0].y}, V{sq[3].x - sq[0].x, sq[3].y - sq[0].y};
+    const float det = U.x * V.y - U.y * V.x;
+    auto split = [&](float mx, float my, float& a, float& b) {
+        if (std::abs(det) < 1e-6f) {
+            a = b = 0;
+            return;
+        }
+        a = (mx * V.y - my * V.x) / det;
+        b = (U.x * my - U.y * mx) / det;
+    };
+    auto add = [](doc::PointF p, doc::PointF v, float k) { return doc::PointF{p.x + v.x * k, p.y + v.y * k}; };
+    const int h = deform_.handle;
+    if (h == 8) { // move
+        for (doc::PointF& p : q)
+            p = {p.x + dx, p.y + dy};
+        deform_.pivot = {deform_.startPivot.x + dx, deform_.startPivot.y + dy};
+    } else if (h == 10) { // pivot
+        deform_.pivot = {deform_.startPivot.x + dx, deform_.startPivot.y + dy};
+        return;
+    } else if (h == 9) { // rotate about the pivot
+        const float a = std::atan2(ip.y - deform_.pivot.y, ip.x - deform_.pivot.x) - deform_.grabAngle;
+        const float c = std::cos(a), sn = std::sin(a);
+        for (doc::PointF& p : q) {
+            const float px = p.x - deform_.pivot.x, py = p.y - deform_.pivot.y;
+            p = {deform_.pivot.x + c * px - sn * py, deform_.pivot.y + sn * px + c * py};
+        }
+        deform_.angle = deform_.startAngle + a;
+    } else if (h >= 0 && h < 4) {
+        float a, b;
+        split(dx, dy, a, b);
+        if (deform_.shift) { // free distort: only this corner
+            q[size_t(h)] = {sq[size_t(h)].x + dx, sq[size_t(h)].y + dy};
+        } else if (deform_.ctrl) {
+            // Perspective: slide the corner along one edge and its neighbour on that edge the other way.
+            const bool alongV = std::abs(b) * std::hypot(V.x, V.y) >= std::abs(a) * std::hypot(U.x, U.y);
+            const int partner = alongV ? (h == 0 ? 3 : h == 1 ? 2 : h == 2 ? 1 : 0) : (h == 0 ? 1 : h == 1 ? 0 : h == 2 ? 3 : 2);
+            const doc::PointF axis = alongV ? V : U;
+            const float k = alongV ? b : a;
+            q[size_t(h)] = add(sq[size_t(h)], axis, k);
+            q[size_t(partner)] = add(sq[size_t(partner)], axis, -k);
+        } else {
+            // Scale from the opposite corner along the box's axes.
+            const bool left = h == 0 || h == 3, top = h == 0 || h == 1;
+            const float au = left ? -a : a, bv = top ? -b : b;
+            for (int k = 0; k < 4; ++k) {
+                doc::PointF p = sq[size_t(k)];
+                const bool kl = k == 0 || k == 3, kt = k == 0 || k == 1;
+                if (kl == left)
+                    p = add(p, U, left ? -au : au);
+                if (kt == top)
+                    p = add(p, V, top ? -bv : bv);
+                q[size_t(k)] = p;
+            }
+        }
+    } else if (h >= 4 && h < 8) {
+        const int e = h - 4; // 0 top, 1 right, 2 bottom, 3 left
+        const int c0 = e, c1 = (e + 1) % 4;
+        float a, b;
+        split(dx, dy, a, b);
+        const bool horizontalEdge = e == 0 || e == 2;
+        if (deform_.shift) { // skew: the edge slides along itself
+            const doc::PointF axis = horizontalEdge ? U : V;
+            const float k = horizontalEdge ? a : b;
+            q[size_t(c0)] = add(sq[size_t(c0)], axis, k);
+            q[size_t(c1)] = add(sq[size_t(c1)], axis, k);
+        } else { // scale: the edge moves across
+            const doc::PointF axis = horizontalEdge ? V : U;
+            const float k = horizontalEdge ? b : a;
+            q[size_t(c0)] = add(sq[size_t(c0)], axis, k);
+            q[size_t(c1)] = add(sq[size_t(c1)], axis, k);
+        }
+    } else {
+        return;
+    }
+    deform_.quad = q;
+    if (h != 9 && h != 8) {
+        // Keep the pivot in the middle of the box after scaling or distorting.
+        deform_.pivot = {(q[0].x + q[1].x + q[2].x + q[3].x) / 4, (q[0].y + q[1].y + q[2].y + q[3].y) / 4};
+    }
+    RenderDeform();
+}
+
+void CanvasController::DrawDeform(NVGcontext* vg, const Rect& r, float zoom)
+{
+    auto screen = [&](doc::PointF p) { return doc::PointF{r.x + p.x * zoom, r.y + p.y * zoom}; };
+    const doc::Quad& q = deform_.quad;
+    nvgBeginPath(vg);
+    for (int i = 0; i < 4; ++i) {
+        const doc::PointF p = screen(q[size_t(i)]);
+        if (i == 0)
+            nvgMoveTo(vg, std::floor(p.x) + .5f, std::floor(p.y) + .5f);
+        else
+            nvgLineTo(vg, std::floor(p.x) + .5f, std::floor(p.y) + .5f);
+    }
+    nvgClosePath(vg);
+    const doc::PointF pv = screen(deform_.pivot);
+    const doc::PointF rh{pv.x + std::cos(deform_.angle) * 50.f, pv.y + std::sin(deform_.angle) * 50.f};
+    nvgMoveTo(vg, std::floor(pv.x) + .5f, std::floor(pv.y) + .5f);
+    nvgLineTo(vg, std::floor(rh.x) + .5f, std::floor(rh.y) + .5f);
+    nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+    nvgStrokeWidth(vg, 1);
+    nvgStroke(vg);
+    // Small hollow squares, as in PSP: corners, edge middles, the pivot and the rotation handle.
+    nvgBeginPath(vg);
+    auto handle = [&](doc::PointF p) { nvgRect(vg, std::floor(p.x) - 2.5f, std::floor(p.y) - 2.5f, 6, 6); };
+    for (int i = 0; i < 4; ++i) {
+        const doc::PointF a = q[size_t(i)], b = q[size_t((i + 1) % 4)];
+        handle(screen(a));
+        handle(screen({(a.x + b.x) / 2, (a.y + b.y) / 2}));
+    }
+    handle(pv);
+    handle(rh);
+    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    nvgFill(vg);
+    nvgStroke(vg);
+}
+
+void CanvasController::ApplyDeform()
+{
+    if (!deform_.image)
+        return;
+    doc::Document& d = *deform_.image->doc;
+    const doc::Quad start = doc::QuadFromRect(deform_.from);
+    bool moved = false;
+    for (size_t i = 0; i < 4; ++i)
+        moved = moved || deform_.quad[i].x != start[i].x || deform_.quad[i].y != start[i].y;
+    if (moved && !deform_.touched.Empty()) {
+        d.EndEdit("Deform", deform_.touched);
+    } else if (deform_.layer < d.LayerCount()) {
+        // Nothing was deformed: leave no undo step.
+        d.Layers()[size_t(deform_.layer)].px = deform_.original;
+        d.Invalidate(deform_.touched.Empty() ? deform_.from : deform_.touched);
+    }
+    deform_ = {};
+    action_ = Action::None;
+    host_.documentChanged();
+}
+
+void CanvasController::CancelDeform()
+{
+    if (!deform_.image)
+        return;
+    doc::Document& d = *deform_.image->doc;
+    if (deform_.layer < d.LayerCount()) {
+        d.Layers()[size_t(deform_.layer)].px = deform_.original;
+        d.Invalidate(d.Bounds());
+    }
+    deform_ = {};
+    action_ = Action::None;
+    host_.documentChanged();
+}
+
 void CanvasController::ApplyCrop()
 {
     if (!cropImage_ || crop_.Empty())
@@ -853,6 +1152,10 @@ void CanvasController::ApplyCrop()
 
 void CanvasController::Undo()
 {
+    if (deform_.image) { // undo while deforming drops the deformation
+        CancelDeform();
+        return;
+    }
     if (WindowManager::Image* im = windows_.Active(); im && im->doc->CanUndo() && !Busy()) {
         im->doc->Undo();
         host_.documentChanged();
@@ -861,6 +1164,7 @@ void CanvasController::Undo()
 
 void CanvasController::Redo()
 {
+    ApplyDeform();
     if (WindowManager::Image* im = windows_.Active(); im && im->doc->CanRedo() && !Busy()) {
         im->doc->Redo();
         host_.documentChanged();

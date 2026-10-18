@@ -475,11 +475,19 @@ void WindowManager::SaveState() const
     Db().Set("view.rulers", rulers_ ? "1" : "0");
 }
 
-void WindowManager::SetPaletteVisible(const std::string& id, bool visible)
+void WindowManager::SetPaletteVisible(const std::string& id, bool visible, bool placeAtTop)
 {
     Rml::Element* pal = doc_->GetElementById(id);
     if (!pal)
         return;
+    if (visible && placeAtTop && !IsPaletteVisible(id)) {
+        // Palettes are positioned in their parent's coordinates; the workspace starts below the toolbar.
+        const Rml::Vector2f ws = Pos(workspace_);
+        Rml::Element* parent = pal->GetParentNode();
+        const Rml::Vector2f origin = parent ? parent->GetAbsoluteOffset(Rml::BoxArea::Padding) : Rml::Vector2f{};
+        SetPx(pal, "left", ws.x - origin.x + 4);
+        SetPx(pal, "top", ws.y - origin.y + 4);
+    }
     pal->SetProperty("display", visible ? "block" : "none");
     if (onPaletteVisibility)
         onPaletteVisibility(id, visible);

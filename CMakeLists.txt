@@ -41,12 +41,14 @@ add_library(pictur_doc STATIC
     src/app/Config.cpp
     src/doc/Blend.cpp
     src/doc/Document.cpp
+    src/doc/Deform.cpp
     src/doc/Gradient.cpp
     src/doc/ImageFile.cpp
     src/doc/Paint.cpp
     src/doc/Pattern.cpp
     src/doc/Retouch.cpp
     src/doc/Texture.cpp
+    src/doc/Tube.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -69,6 +71,10 @@ target_include_directories(retouch_check SYSTEM PRIVATE vendor/stb)
 add_executable(texture_check tools/texture_check.cpp)
 target_link_libraries(texture_check PRIVATE pictur_doc)
 target_include_directories(texture_check SYSTEM PRIVATE vendor/stb)
+# Applies Deform warps to an image, to compare with PSP 7 screenshots.
+add_executable(deform_check tools/deform_check.cpp)
+target_link_libraries(deform_check PRIVATE pictur_doc)
+target_include_directories(deform_check SYSTEM PRIVATE vendor/stb)
 # Renders gradient fills, to compare with PSP 7 screenshots.
 add_executable(gradient_check tools/gradient_check.cpp)
 target_link_libraries(gradient_check PRIVATE pictur_doc)

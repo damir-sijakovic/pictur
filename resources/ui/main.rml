@@ -388,6 +388,30 @@
     </div>
 </div>
 
+<div class="dialog active" id="dlg-tube" style="width: 426px;">
+    <div class="caption"><div class="ctitle">Picture Tube Options</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="tb-body" style="position: relative; height: 254px; padding: 0;">
+        <div style="left: 12px; top: 14px;">Tube name:</div><div id="tb-name" style="left: 85px; top: 14px; width: 330px; white-space: nowrap; overflow: hidden;"></div>
+        <div style="left: 12px; top: 33px;">File name:</div><div id="tb-file" style="left: 85px; top: 33px; width: 330px; white-space: nowrap; overflow: hidden;"></div>
+        <fieldset style="left: 9px; top: 62px; width: 160px; height: 181px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Cell arrangement</div></fieldset>
+        <div style="left: 16px; top: 87px;">Cells across:</div><div style="left: 84px; top: 81px;"><div class="numedit" id="tb-across" value="1" min="1" max="1000" style="width: 75px;"/></div>
+        <div style="left: 16px; top: 118px;">Cells down:</div><div style="left: 84px; top: 112px;"><div class="numedit" id="tb-down" value="1" min="1" max="1000" style="width: 75px;"/></div>
+        <div style="left: 16px; top: 149px;">Total cells:</div><div style="left: 84px; top: 143px;"><div class="numedit" id="tb-total" value="1" min="1" max="10000" style="width: 75px;"/></div>
+        <div style="left: 16px; top: 184px;">Cell width:</div><div id="tb-cellw" style="left: 85px; top: 184px;"></div>
+        <div style="left: 16px; top: 215px;">Cell height:</div><div id="tb-cellh" style="left: 85px; top: 215px;"></div>
+        <fieldset style="left: 187px; top: 62px; width: 211px; height: 114px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Placement options</div></fieldset>
+        <div style="left: 198px; top: 89px;">Placement mode:</div>
+        <select id="tb-place" style="left: 300px; top: 82px; width: 92px;"><option value="0">Random</option><option value="1">Continuous</option></select>
+        <div style="left: 198px; top: 121px;">Step size:</div><div style="left: 290px; top: 114px;"><div class="numedit" id="tb-step" value="1" min="1" max="500" style="width: 60px;"/></div>
+        <div style="left: 198px; top: 152px;">Selection mode:</div>
+        <select id="tb-select" style="left: 300px; top: 145px; width: 92px;"><option value="0">Random</option><option value="1">Incremental</option><option value="2">Angular</option><option value="3">Pressure</option><option value="4">Velocity</option></select>
+        <div class="checkrow" style="left: 190px; top: 188px;"><input type="checkbox" class="checkbox" id="tb-default"/><span>Save as default for this Picture Tube</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 176px; top: 221px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 256px; top: 221px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 337px; top: 221px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-msg" style="min-width: 300px; max-width: 460px;">
     <div class="caption"><div class="ctitle" id="msg-title">Pictur</div><div class="cbtn close" cmd="msg.cancel" icon="x"/></div>
     <div class="dbody">
@@ -415,6 +439,9 @@
     <div class="fly-btn" kind="texture" icon="texture" tip="Texture"/>
     <div class="fly-btn" kind="none" icon="ban" tip="Null"/>
 </div>
+
+<!-- Picture tube picker, opened from the Tool Options preview -->
+<div id="tube-picker"></div>
 
 <div id="tooltip"></div>
 

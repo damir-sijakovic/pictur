@@ -10,6 +10,7 @@
 
 #include <GLFW/glfw3.h>
 #include <RmlUi/Core.h>
+#include <nanovgx.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
@@ -80,6 +81,20 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     windows_->onClosing = [this](WindowManager::Image* image) { canvas_->ReleaseTexture(renderer_->Vg(), image); };
 
     tools_ = std::make_unique<ToolOptions>(doc_);
+    {
+        // Picture tubes: "<name>.tube" settings beside their image in resources/tubes.
+        tubeDir_ = resourceDir + "/tubes";
+        std::vector<TubeChoice> choices;
+        std::error_code ec;
+        for (const auto& it : std::filesystem::directory_iterator(tubeDir_, ec)) {
+            doc::Tube t;
+            if (it.path().extension() != ".tube" || !doc::LoadTube(it.path().string(), t, false))
+                continue;
+            choices.push_back({t.name, t.step, int(t.placement), int(t.selection)});
+        }
+        std::sort(choices.begin(), choices.end(), [](const TubeChoice& a, const TubeChoice& b) { return a.name < b.name; });
+        tools_->SetTubes(std::move(choices));
+    }
     tools_->BuildToolStrip();
     tools_->Select("arrow");
     ToolOptions::BuildNumEdits(doc_);
@@ -94,6 +109,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     host.paint = [this](bool background, doc::Document& d) { return styles_->Source(background, d); };
     host.nullStyle = [this](bool background) { return styles_->Get(background).kind == StylePalette::Kind::None; };
     host.texture = [this](bool background) { return styles_->Texture(background); };
+    host.tube = [this](const std::string& name) -> const doc::Tube* { return GetTube(name); };
     host.status = [this](const std::string& s) { SetStatus(s); };
     host.documentChanged = [this] { RefreshImageState(); };
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
@@ -114,6 +130,54 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
             blend->Add(doc::BlendModeName(doc::BlendMode(i)), std::to_string(i));
 
     renderer.SetPainter("canvas", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) { canvas_->DrawCanvas(vg, el, r); });
+    // Picture tube preview and picker thumbnails: the tube's first cell, fitted and centred on white.
+    auto tubeThumb = [this](NVGcontext* vg, Rml::Element* el, const Rect& r, const std::string& name) {
+        nvgBeginPath(vg);
+        nvgRect(vg, r.x, r.y, r.w, r.h);
+        nvgFillColor(vg, nvgRGB(255, 255, 255));
+        nvgFill(vg);
+        const doc::Tube* t = name.empty() ? nullptr : GetTube(name);
+        if (!t || t->sheet.Empty() || r.w < 2 || r.h < 2)
+            return;
+        const int w = int(r.w), h = int(r.h);
+        const std::string key = std::format("{}/{}x{}/{}x{}", name, w, h, t->across, t->down);
+        auto& [made, image] = tubeThumbs_[Attr(el, "id") + "|" + name];
+        if (made != key) {
+            if (image)
+                nvgDeleteImage(vg, image);
+            doc::PatternImage cell;
+            // Very narrow cells (a tube drawn a column at a time, like Music) show a run of them.
+            cell.width = t->CellWidth() * 4 < t->CellHeight() ? std::min(t->sheet.width, t->CellHeight()) : t->CellWidth();
+            cell.height = t->CellHeight();
+            cell.px.resize(size_t(cell.width) * cell.height);
+            for (int y = 0; y < cell.height; ++y)
+                for (int x = 0; x < cell.width; ++x)
+                    cell.px[size_t(y) * cell.width + x] = t->sheet.px[size_t(y) * t->sheet.width + x];
+            const double fit = std::min({1.0, double(w) / cell.width, double(h) / cell.height});
+            if (fit < 1)
+                cell = doc::ScalePattern(cell, std::max(1, int(fit * 100)));
+            std::vector<unsigned char> px(size_t(w) * h * 4, 255);
+            const int ox = (w - cell.width) / 2, oy = (h - cell.height) / 2;
+            for (int y = 0; y < cell.height; ++y)
+                for (int x = 0; x < cell.width; ++x) {
+                    const int X = ox + x, Y = oy + y;
+                    if (X < 0 || Y < 0 || X >= w || Y >= h)
+                        continue;
+                    const doc::Rgba c = cell.px[size_t(y) * cell.width + x];
+                    unsigned char* p = &px[(size_t(Y) * w + X) * 4];
+                    for (int k = 0; k < 3; ++k)
+                        p[k] = uint8_t(((&c.r)[k] * c.a + 255 * (255 - c.a)) / 255);
+                }
+            image = nvgCreateImageRGBA(vg, w, h, 0, px.data());
+            made = key;
+        }
+        nvgBeginPath(vg);
+        nvgRect(vg, r.x, r.y, float(w), float(h));
+        nvgFillPaint(vg, nvgImagePattern(vg, r.x, r.y, float(w), float(h), 0, image, 1));
+        nvgFill(vg);
+    };
+    renderer.SetPainter("tube-preview", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "value")); });
+    renderer.SetPainter("tube-thumb", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "tube")); });
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
     renderer.SetPainter("color-wheel", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { colors_->DrawWheel(vg, r); });
@@ -235,6 +299,7 @@ void App::RefreshImageState()
     }
     layers_->Refresh();
     SetEnabled("layer.delete", d && d->LayerCount() > 1);
+    SetEnabled("layer.promote", d && d->Current().background);
     SetEnabled("merge.visible", d && d->LayerCount() > 1);
     SetEnabled("merge.all", d && d->LayerCount() > 1);
     RebuildLayerMenu(d);
@@ -341,7 +406,7 @@ void App::UpdateNewImageMemory()
 
 void App::TogglePalette(const std::string& paletteId)
 {
-    windows_->SetPaletteVisible(paletteId, !windows_->IsPaletteVisible(paletteId));
+    windows_->SetPaletteVisible(paletteId, !windows_->IsPaletteVisible(paletteId), true);
 }
 
 // ---- colours -----------------------------------------------------------------
@@ -659,6 +724,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             CloseDialog();
             colors_->Accept();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-tube") {
+            AcceptTubeOptions();
         } else if (cmd == "dialog.ok" && top == "dlg-texture") {
             styles_->AcceptTextureDialog();
             CloseDialog();
@@ -788,6 +855,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 windows_->Command("win.max", im->el);
             windows_->Activate(im);
         }
+    } else if (cmd == "tube.options") {
+        ShowTubeOptions();
+    } else if (cmd == "deform.apply") {
+        canvas_->ApplyDeform();
+    } else if (cmd == "deform.cancel") {
+        canvas_->CancelDeform();
     } else if (cmd == "texture.swap") {
         styles_->SwapTextures();
         SaveSettings();
@@ -907,6 +980,26 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "layer.props" || cmd == "layer.rename") {
         ShowLayerDialog(cur, false);
         return;
+    } else if (cmd == "layer.promote") {
+        // The Background layer becomes an ordinary layer (it can then be moved, deformed, made transparent).
+        doc::Layer& layer = d->Layers()[size_t(cur)];
+        if (!layer.background)
+            return;
+        d->PushStructureUndo("Promote to Layer");
+        layer.background = false;
+        if (layer.name == "Background") {
+            int n = 1;
+            auto taken = [&](const std::string& name) {
+                for (const doc::Layer& l : d->Layers())
+                    if (l.name == name)
+                        return true;
+                return false;
+            };
+            while (taken("Layer" + std::to_string(n)))
+                ++n;
+            layer.name = "Layer" + std::to_string(n);
+        }
+        d->LayersChanged();
     } else if (cmd == "layer.duplicate") {
         d->PushStructureUndo("Layer Duplicate");
         d->DuplicateLayer(cur);
@@ -1085,6 +1178,94 @@ void App::ShowTextureDialog(bool background)
 {
     styles_->PrepareTextureDialog(background);
     ShowDialog("dlg-texture");
+}
+
+doc::Tube* App::GetTube(const std::string& name)
+{
+    auto& slot = tubes_[name];
+    if (!slot) {
+        slot = std::make_unique<doc::Tube>();
+        if (!doc::LoadTube(tubeDir_ + "/" + name + ".tube", *slot))
+            slot->sheet = {};
+    }
+    return slot.get();
+}
+
+void App::ShowTubeOptions()
+{
+    Rml::Element* box = doc_->GetElementById("opt-tube");
+    tubeDialogName_ = box ? Attr(box, "value") : std::string();
+    doc::Tube* t = tubeDialogName_.empty() ? nullptr : GetTube(tubeDialogName_);
+    if (!t || t->sheet.Empty()) {
+        SetStatus("No picture tube: add tubes to resources/tubes.");
+        return;
+    }
+    auto num = [&](const char* id, int v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, v);
+    };
+    auto text = [&](const char* id, const std::string& v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            el->SetInnerRML(Escape(v));
+    };
+    text("tb-name", tubeDialogName_);
+    text("tb-file", tubeDir_ + "/" + tubeDialogName_ + ".tube");
+    num("tb-across", t->across);
+    num("tb-down", t->down);
+    num("tb-total", t->count);
+    // Placement options start from the Tool Options values, as in PSP.
+    auto select = [&](const char* from, const char* to) {
+        auto* a = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(from));
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(to));
+        if (a && b)
+            b->SetValue(a->GetValue());
+    };
+    select("opt-place", "tb-place");
+    select("opt-selmode", "tb-select");
+    if (Rml::Element* step = doc_->GetElementById("opt-step"))
+        num("tb-step", ToolOptions::NumEditValue(step));
+    if (Rml::Element* def = doc_->GetElementById("tb-default"))
+        def->RemoveAttribute("checked");
+    ShowDialog("dlg-tube");
+}
+
+void App::AcceptTubeOptions()
+{
+    doc::Tube* t = GetTube(tubeDialogName_);
+    auto num = [&](const char* id, int fallback) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? ToolOptions::NumEditValue(el) : fallback;
+    };
+    auto select = [&](const char* id) {
+        auto* s = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id));
+        return s ? std::atoi(s->GetValue().c_str()) : 0;
+    };
+    t->across = std::max(1, num("tb-across", t->across));
+    t->down = std::max(1, num("tb-down", t->down));
+    t->count = std::clamp(num("tb-total", t->count), 1, t->across * t->down);
+    const int step = num("tb-step", t->step), placement = std::clamp(select("tb-place"), 0, 1), selection = std::clamp(select("tb-select"), 0, 4);
+    // The Tool Options take the placement options.
+    if (Rml::Element* el = doc_->GetElementById("opt-step"))
+        ToolOptions::SetNumEditValue(el, step);
+    if (auto* s = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-place")))
+        s->SetValue(std::to_string(placement));
+    if (auto* s = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-selmode")))
+        s->SetValue(std::to_string(selection));
+    Rml::Element* def = doc_->GetElementById("tb-default");
+    if (def && def->HasAttribute("checked")) {
+        t->step = step;
+        t->placement = doc::TubePlacement(placement);
+        t->selection = doc::TubeSelection(selection);
+        if (!doc::SaveTubeSettings(tubeDir_ + "/" + tubeDialogName_ + ".tube", *t))
+            SetStatus("Could not save the picture tube's settings.");
+        std::vector<TubeChoice> list = tools_->Tubes();
+        for (TubeChoice& c : list)
+            if (c.name == tubeDialogName_)
+                c = {c.name, step, placement, selection};
+        tools_->SetTubes(std::move(list));
+    }
+    tubeThumbs_.clear(); // the first cell may have changed
+    CloseDialog();
 }
 
 void App::ShowGradientDialog(bool background)
@@ -1386,6 +1567,17 @@ void App::Update(double now)
         colors_->Update();
     if (TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture")
         styles_->Update();
+    if (TopDialog() == "dlg-tube") {
+        // Cell size follows the arrangement being edited.
+        const doc::Tube* t = GetTube(tubeDialogName_);
+        auto value = [&](const char* id) { Rml::Element* el = doc_->GetElementById(id); return el ? std::max(1, ToolOptions::NumEditValue(el)) : 1; };
+        auto set = [&](const char* id, int v) {
+            if (Rml::Element* el = doc_->GetElementById(id); el && el->GetInnerRML() != std::to_string(v))
+                el->SetInnerRML(std::to_string(v));
+        };
+        set("tb-cellw", t->sheet.width / value("tb-across"));
+        set("tb-cellh", t->sheet.height / value("tb-down"));
+    }
     menus_->Update(now);
     windows_->Update(now, mouse_);
     canvas_->Update(now);

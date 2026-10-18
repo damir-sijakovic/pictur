@@ -133,6 +133,9 @@ void ToolOptions::Select(const std::string& toolId)
         const auto saved = values_[tool->id].find("opt-retouch");
         retouchMode_ = saved != values_[tool->id].end() ? saved->second : "0";
         Restore();
+        if (Rml::Element* tube = doc_->GetElementById("opt-tube"))
+            if (Rml::Element* name = doc_->GetElementById("opt-tube-name"))
+                name->SetInnerRML(Escape(Attr(tube, "value")));
     }
     SyncPreview();
 }
@@ -183,6 +186,8 @@ void ToolOptions::Capture()
             saved[id] = sel->GetValue();
         else if (el->IsClassSet("checkbox"))
             saved[id] = el->HasAttribute("checked") ? "1" : "0";
+        else if (el->IsClassSet("valuebox"))
+            saved[id] = Attr(el, "value");
     }
 }
 
@@ -199,6 +204,8 @@ void ToolOptions::Restore()
             SetNumEditValue(el, ParseInt(value, NumEditValue(el)));
         else if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
             sel->SetValue(value);
+        else if (el->IsClassSet("valuebox"))
+            el->SetAttribute("value", value);
         else if (el->IsClassSet("checkbox")) {
             if (value == "1")
                 el->SetAttribute("checked", "");
@@ -263,7 +270,11 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
                R"(<div style="height: 56px;"/>)";
         break;
     case ToolKind::Deform:
-        page = Row(Check("opt-deform-merged", "Use merged", false)) + R"(<div style="height: 120px;"/>)";
+        // As in PSP: the deformation is kept with Apply (or by switching tools) and dropped with Cancel (or Esc).
+        page = R"(<div style="height: 44px;"/>)"
+               R"(<div class="optrow" style="justify-content: center;"><div class="button" cmd="deform.apply" style="width: 75px;">Apply</div></div>)"
+               R"(<div class="optrow" style="justify-content: center; margin-top: 12px;"><div class="button" cmd="deform.cancel" style="width: 75px;">Cancel</div></div>)"
+               R"(<div style="height: 50px;"/>)";
         break;
     case ToolKind::Crop:
         page = Row(Num("opt-left", "Left:", 0, 0, 9999) + Num("opt-top", "Top:", 0, 0, 9999)) +
@@ -312,11 +323,20 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         extra = R"(<div style="padding: 14px 0 0 30px;">)" + Check("opt-merged", "Sample merged", false) + R"(</div><div style="height: 120px;"/>)";
         break;
     }
-    case ToolKind::Tube:
-        page = Row(Combo("opt-tube", "Tube:", {"Coins", "Fall leaves", "Flowers", "Ladybugs", "Party favors", "Rain"}, 2, 166)) +
-            Row(Num("opt-scale", "Scale:", 100, 10, 250) + Num("opt-step", "Step:", 200, 1, 500) + R"(<div class="optcell"/>)") +
-            Row(Combo("opt-place", "Placement mode:", {"Continuous", "Random"}, 1, 80) + Combo("opt-selmode", "Selection mode:", {"Angular", "Incremental", "Pressure", "Random", "Velocity"}, 3, 80));
+    case ToolKind::Tube: {
+        // As in PSP: the tube (preview with a picker, name below) beside Scale and Step; the placement
+        // and selection modes and the Options dialog on the second tab.
+        const TubeChoice first = tubes_.empty() ? TubeChoice{} : tubes_.front();
+        page = Row(std::format(R"(<div style="width: 92px;"><div class="tube-box"><div id="opt-tube" class="valuebox tube-preview" paint="tube-preview" value="{}" tip="Click to choose a picture tube"/>)"
+                               R"(<div id="opt-tube-drop" icon="filled/caret-down" tip="Choose a picture tube"/></div><div id="opt-tube-name" class="tube-name">{}</div></div>)",
+                       Escape(first.name), Escape(first.name.empty() ? std::string("(no tubes)") : first.name)) +
+                   R"(<div style="display: flex; flex-direction: column;">)" + Num("opt-scale", "Scale:", 100, 10, 250) +
+                   R"(<div style="height: 8px;"/>)" + Num("opt-step", "Step:", first.step, 1, 500) + "</div>");
+        extra = Row(Combo("opt-place", "Placement mode:", {"Random", "Continuous"}, size_t(first.placement), 110)) +
+            Row(Combo("opt-selmode", "Selection mode:", {"Random", "Incremental", "Angular", "Pressure", "Velocity"}, size_t(first.selection), 110)) +
+            R"(<div class="optrow" style="justify-content: center; margin-top: 12px;"><div class="button" cmd="tube.options" style="width: 80px;">Options...</div></div>)";
         break;
+    }
     case ToolKind::Fill:
         page = Row(Combo("opt-match", "Match mode:", {"None", "RGB Value", "Hue", "Brightness", "Opacity"}, 1, 166)) +
             Row(Num("opt-tolerance", "Tolerance:", 10, 0, 200) + Num("opt-opacity", "Opacity:", 100, 1, 100) + R"(<div class="optcell"/>)") +
@@ -439,9 +459,69 @@ void ToolOptions::ShowTab(const std::string& tab)
         }
 }
 
+void ToolOptions::OpenTubePicker()
+{
+    Rml::Element* picker = doc_->GetElementById("tube-picker");
+    Rml::Element* box = doc_->GetElementById("opt-tube");
+    if (!picker || !box)
+        return;
+    const std::string current = Attr(box, "value");
+    std::string rml;
+    for (const TubeChoice& t : tubes_)
+        rml += std::format(R"(<div class="pp-item tube-item{}" tube="{}" tip="{}"><div class="pp-thumb" paint="tube-thumb" tube="{}"/><div class="pp-name">{}</div></div>)",
+            t.name == current ? " sel" : "", Escape(t.name), Escape(t.name), Escape(t.name), Escape(t.name));
+    picker->SetInnerRML(rml);
+    // Beside the preview, as in PSP.
+    const Rml::Vector2f p = Pos(box);
+    const float h = 4 * 84 + 4, w = 245;
+    const Rml::Vector2i dim = doc_->GetContext()->GetDimensions();
+    SetPx(picker, "left", std::clamp(p.x - 140, 0.f, float(dim.x) - w));
+    SetPx(picker, "top", std::clamp(p.y + Size(box).y, 0.f, float(dim.y) - h));
+    picker->SetClass("shown", true);
+}
+
+void ToolOptions::CloseTubePicker()
+{
+    if (Rml::Element* picker = doc_->GetElementById("tube-picker")) {
+        picker->SetClass("shown", false);
+        picker->SetInnerRML("");
+    }
+}
+
+void ToolOptions::ChooseTube(const std::string& name)
+{
+    // As in PSP, a tube comes with its own step, placement and selection mode.
+    for (const TubeChoice& t : tubes_)
+        if (t.name == name) {
+            if (Rml::Element* box = doc_->GetElementById("opt-tube"))
+                box->SetAttribute("value", name);
+            if (Rml::Element* label = doc_->GetElementById("opt-tube-name"))
+                label->SetInnerRML(Escape(name));
+            if (Rml::Element* step = doc_->GetElementById("opt-step"))
+                SetNumEditValue(step, t.step);
+            if (auto* place = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-place")))
+                place->SetValue(std::to_string(t.placement));
+            if (auto* mode = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-selmode")))
+                mode->SetValue(std::to_string(t.selection));
+        }
+}
+
 bool ToolOptions::OnClick(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    if (target->GetId() == "opt-tube" || target->GetId() == "opt-tube-drop") {
+        Rml::Element* picker = doc_->GetElementById("tube-picker");
+        if (picker && picker->IsClassSet("shown"))
+            CloseTubePicker();
+        else
+            OpenTubePicker();
+        return true;
+    }
+    if (Rml::Element* item = ClosestClass(target, "tube-item")) {
+        ChooseTube(Attr(item, "tube"));
+        CloseTubePicker();
+        return true;
+    }
     Rml::Element* body = doc_->GetElementById("tooloptions-body");
     if (target->GetTagName() == "tab" && target->HasAttribute("tab") && body && body->Contains(target)) {
         ShowTab(Attr(target, "tab"));
@@ -466,6 +546,9 @@ bool ToolOptions::OnClick(Rml::Event& event)
 bool ToolOptions::OnMouseDown(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    if (Rml::Element* picker = doc_->GetElementById("tube-picker"); picker && picker->IsClassSet("shown") && !IsInside(target, picker) &&
+        target->GetId() != "opt-tube" && target->GetId() != "opt-tube-drop")
+        CloseTubePicker();
     Rml::Element* ne = ClosestClass(target, "numedit");
     if (!ne || !(ClosestClass(target, "bar") || target->IsClassSet("drop")))
         return false;

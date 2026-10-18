@@ -1,0 +1,63 @@
+#pragma once
+// Picture tubes, as in Paint Shop Pro 7: an image sheet of cells (left to right, top to bottom) that the
+// Picture Tube tool stamps along a stroke. A tube is a ".tube" settings file with an image beside it
+// (same name, any image format LoadImageFile reads).
+
+#include "doc/Document.hpp"
+#include "doc/Pattern.hpp"
+
+#include <random>
+#include <string>
+#include <vector>
+
+namespace pictur::doc {
+
+// Orders as in PSP's Placement mode and Selection mode lists (and its .tub files, counting from 1).
+enum class TubePlacement { Random, Continuous };
+enum class TubeSelection { Random, Incremental, Angular, Pressure, Velocity };
+
+struct Tube {
+    std::string name;
+    PatternImage sheet;
+    int across = 1, down = 1, count = 1;
+    int step = 100;
+    TubePlacement placement = TubePlacement::Random;
+    TubeSelection selection = TubeSelection::Random;
+
+    int CellWidth() const { return across > 0 ? sheet.width / across : sheet.width; }
+    int CellHeight() const { return down > 0 ? sheet.height / down : sheet.height; }
+};
+
+// Reads "path.tube" and the image beside it. Only the settings when withImage is false.
+bool LoadTube(const std::string& tubeFile, Tube& out, bool withImage = true);
+// Writes the settings to "path.tube" (the image is left as it is).
+bool SaveTubeSettings(const std::string& tubeFile, const Tube& tube);
+
+class TubeStroke {
+public:
+    // scale: percent (10..250); step: pixels between cells at that scale.
+    TubeStroke(Document& doc, const Tube& tube, int scale, int step, TubePlacement placement, TubeSelection selection, unsigned seed);
+
+    void MoveTo(float x, float y, double time);
+    void LineTo(float x, float y, double time);
+    IRect Changed() const { return changed_; }
+
+private:
+    void Place(float x, float y, float dirX, float dirY, float speed);
+    const PatternImage& Cell(int index);
+    float NextGap();
+
+    Document& doc_;
+    const Tube& tube_;
+    int scale_, step_;
+    TubePlacement placement_;
+    TubeSelection selection_;
+    std::vector<PatternImage> cells_; // scaled, made on first use
+    std::minstd_rand rng_;
+    float lastX_ = 0, lastY_ = 0, travelled_ = 0, gap_ = 0;
+    double lastTime_ = 0;
+    int next_ = 0; // Incremental selection
+    IRect area_, changed_;
+};
+
+} // namespace pictur::doc

@@ -14,6 +14,7 @@
 #include <RmlUi/Core/EventListener.h>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -116,6 +117,10 @@ private:
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
     void ShowTextureDialog(bool background);
+    // Picture tubes: loaded on first use from resources/tubes; the Picture Tube Options dialog.
+    doc::Tube* GetTube(const std::string& name);
+    void ShowTubeOptions();
+    void AcceptTubeOptions();
     void AskNumber(const std::string& title, const std::string& label, int value, int min, int max, std::function<void(int)> action);
 
     GLFWwindow* window_;
@@ -130,6 +135,10 @@ private:
     std::unique_ptr<LayerPalette> layers_;
     std::unique_ptr<ColorDialog> colors_;
     std::unique_ptr<StylePalette> styles_;
+    std::string tubeDir_;
+    std::map<std::string, std::unique_ptr<doc::Tube>> tubes_; // loaded picture tubes by name
+    std::map<std::string, std::pair<std::string, int>> tubeThumbs_; // painter slot -> (what it shows, NanoVG image)
+    std::string tubeDialogName_;
     bool refreshPending_ = false;  // RefreshImageState on the next frame
     double wheel_ = 0;             // wheel movement not yet turned into zoom steps (touchpads send fractions)
     int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)

@@ -561,3 +561,13 @@ input.checkbox[disabled] { background-color: #d4d0c8; }
 #td-drop:active { bevel: pressed; }
 #td-picker { display: none; left: 108px; top: -183px; width: 245px; height: 421px; overflow-y: scroll; background-color: #ffffff; bevel: frame; padding: 1px; z-index: 1800; }
 #td-picker.shown { display: block; }
+
+/* ---- Picture Tube tool options ------------------------------------------------- */
+.tube-box { display: flex; flex-direction: row; width: 92px; height: 88px; bevel: sunken; padding: 2px; box-sizing: border-box; }
+.tube-preview { width: 71px; height: 84px; background-color: #ffffff; }
+#opt-tube-drop { width: 15px; height: 84px; bevel: raised; icon-size: 10; }
+#opt-tube-drop:active { bevel: pressed; }
+.tube-name { margin-top: 6px; white-space: nowrap; overflow: hidden; }
+#tube-picker { position: absolute; display: none; width: 245px; height: 340px; overflow-y: scroll; background-color: #ffffff; bevel: frame; padding: 1px; z-index: 1800; }
+#tube-picker.shown { display: block; }
+#tb-body > div, #tb-body > select, #tb-body > fieldset { position: absolute; }

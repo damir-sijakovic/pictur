@@ -1,8 +1,10 @@
 #pragma once
 // Draws image windows' canvases and runs the painting and selection tools on them.
 
+#include "doc/Deform.hpp"
 #include "doc/Paint.hpp"
 #include "doc/Retouch.hpp"
+#include "doc/Tube.hpp"
 #include "doc/Selection.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
@@ -42,6 +44,7 @@ public:
         std::function<bool(bool background)> nullStyle; // the null style paints nothing
         // Texture the foreground (false) or background (true) paints through, or null.
         std::function<std::shared_ptr<const doc::TextureMask>(bool background)> texture;
+        std::function<const doc::Tube*(const std::string& name)> tube; // a picture tube, loaded on first use
         std::function<void(const std::string&)> status;
         std::function<void()> documentChanged; // pixels, undo state, layers or selection changed
     };
@@ -73,9 +76,12 @@ public:
     void ZoomBy(int steps);
     void SetZoom(float zoom);
     void ApplyCrop(); // Crop tool: crop to the crop rectangle
+    // Deform tool: keep the deformation (one undo step) or put the layer back.
+    void ApplyDeform();
+    void CancelDeform();
 
 private:
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform };
 
     doc::BrushSettings ReadBrush() const;
     int ReadNum(const char* id, int fallback) const;
@@ -93,6 +99,13 @@ private:
     bool StartMove(doc::Document& d, bool floatSelection, const char* undoName);
     bool OverSelection(WindowManager::Image* image, Rml::Vector2f window) const;
     void UpdateHoverCursor(Rml::Vector2f mouse);
+    bool BeginDeform(WindowManager::Image* image);
+    void RenderDeform();
+    // Deform handle under the mouse: 0-3 corners, 4-7 edges (top, right, bottom, left), 8 inside (move),
+    // 9 rotation handle, 10 pivot; -1 none.
+    int DeformHandleAt(Rml::Vector2f imagePoint, float zoom) const;
+    void DragDeform(Rml::Vector2f imagePoint);
+    void DrawDeform(NVGcontext* vg, const Rect& r, float zoom);
     // Brush outline and precise crosshair under the mouse, drawn by inverting the screen.
     void DrawCursor(NVGcontext* vg, WindowManager::Image* image, const Rect& r);
 
@@ -105,6 +118,7 @@ private:
     WindowManager::Image* target_ = nullptr;
     std::unique_ptr<doc::Stroke> stroke_;
     std::unique_ptr<doc::RetouchStroke> retouch_;
+    std::unique_ptr<doc::TubeStroke> tube_;
     std::string strokeName_;
     // Where the last brush stroke ended: Shift+click paints a straight line from there.
     WindowManager::Image* strokeEndImage_ = nullptr;
@@ -130,6 +144,22 @@ private:
     WindowManager::Image* cropImage_ = nullptr;
     doc::IRect cropFrom_;
 
+    // Deform tool: the layer content being deformed onto a quad until Apply or Cancel.
+    struct DeformState {
+        WindowManager::Image* image = nullptr;
+        int layer = -1;
+        std::vector<doc::Rgba> original; // the layer when deforming started
+        std::vector<doc::Rgba> cleared;  // the layer without the deformed content
+        doc::IRect from;                 // the content's rectangle
+        doc::Quad quad{}, startQuad{};
+        doc::PointF pivot{}, startPivot{};
+        float angle = 0, startAngle = 0; // rotation so far (radians, clockwise), for the rotation handle
+        float grabAngle = 0;
+        doc::IRect drawn;                // area the current preview occupies
+        doc::IRect touched;              // everything changed since deforming started
+        int handle = -1;
+        bool shift = false, ctrl = false;
+    } deform_;
     Rml::Element* cursorCanvas_ = nullptr; // canvas whose cursor is changed: "move" over the selection, "none" for precise cursors
     std::string cursorName_;
     Rml::Vector2f mouse_{};                 // last mouse position (window coordinates)

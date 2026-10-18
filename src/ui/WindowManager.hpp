@@ -81,7 +81,9 @@ public:
     void SaveState() const;
 
     // Palettes.
-    void SetPaletteVisible(const std::string& id, bool visible);
+    // placeAtTop: a palette being reopened goes to the workspace's top-left corner, just below the
+    // toolbar, so one dragged off screen can be brought back by closing and reopening it.
+    void SetPaletteVisible(const std::string& id, bool visible, bool placeAtTop = false);
     bool IsPaletteVisible(const std::string& id) const;
     std::function<void(const std::string& id, bool visible)> onPaletteVisibility;
 

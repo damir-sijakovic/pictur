@@ -527,7 +527,8 @@ bool StylePalette::OnClick(Rml::Event& event)
         ShowGradientState();
         return true;
     }
-    if (Rml::Element* item = ClosestClass(target, "pp-item")) {
+    // Pattern picker items (the tube and texture pickers use the same look, their own classes).
+    if (Rml::Element* item = ClosestClass(target, "pp-item"); item && IsInside(item, doc_->GetElementById("pd-picker"))) {
         SelectPattern(size_t(ParseInt(Attr(item, "entry"), 0)));
         ClosePicker();
         return true;

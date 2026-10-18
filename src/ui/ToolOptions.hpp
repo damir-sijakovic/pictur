@@ -31,6 +31,14 @@ struct CursorOptions {
     bool varyOpacity = false, varyColor = false, varyWidth = false; // pressure sensitive tablet (not used yet)
 };
 
+// A picture tube offered in the Tube list, with the settings it starts with.
+struct TubeChoice {
+    std::string name;
+    int step = 100;
+    int placement = 0; // index in the Placement mode list (Random, Continuous)
+    int selection = 0; // index in the Selection mode list (Random, Incremental, Angular, Pressure, Velocity)
+};
+
 class ToolOptions {
 public:
     explicit ToolOptions(Rml::ElementDocument* doc);
@@ -39,6 +47,13 @@ public:
     void Select(const std::string& toolId);
     const Tool& Current() const { return *current_; }
     const CursorOptions& Cursor() const { return cursor_; }
+    // The tubes in resources/tubes (set by App before the options are built).
+    void SetTubes(std::vector<TubeChoice> tubes) { tubes_ = std::move(tubes); }
+    const std::vector<TubeChoice>& Tubes() const { return tubes_; }
+    // Tube picker (a popup beside the Tool Options preview).
+    void OpenTubePicker();
+    void CloseTubePicker();
+    void ChooseTube(const std::string& name);
 
     // Each tool keeps its own option values (while switching tools, and in pictur.db between sessions).
     void Capture(); // remember the values shown for the current tool
@@ -70,6 +85,7 @@ private:
     std::map<std::string, std::map<std::string, std::string>> values_; // tool id -> option id -> value
     Rml::Element* barDrag_ = nullptr;
     CursorOptions cursor_;
+    std::vector<TubeChoice> tubes_;
     std::string retouchMode_ = "0"; // retouch mode whose brush the options show
     std::string tab_ = "main"; // shown Tool Options page ("main", "extra", "cursor"), kept when switching tools
 };
