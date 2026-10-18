@@ -41,6 +41,7 @@ add_library(pictur_doc STATIC
     src/app/Config.cpp
     src/doc/Blend.cpp
     src/doc/Document.cpp
+    src/doc/Gradient.cpp
     src/doc/Paint.cpp
     src/doc/Pattern.cpp
     src/doc/Retouch.cpp
@@ -61,6 +62,10 @@ target_link_libraries(brush_tip_dump PRIVATE pictur_doc)
 add_executable(retouch_check tools/retouch_check.cpp)
 target_link_libraries(retouch_check PRIVATE pictur_doc)
 target_include_directories(retouch_check SYSTEM PRIVATE vendor/stb)
+# Renders gradient fills, to compare with PSP 7 screenshots.
+add_executable(gradient_check tools/gradient_check.cpp)
+target_link_libraries(gradient_check PRIVATE pictur_doc)
+target_include_directories(gradient_check SYSTEM PRIVATE vendor/stb)
 
 # --- app ------------------------------------------------------------------------
 add_executable(pictur

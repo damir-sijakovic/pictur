@@ -2,6 +2,7 @@
 // The Styles swatches of the colour palette: solid colour, gradient, pattern or null for the foreground
 // (stroke) and background (fill), the style flyout, and the Pattern dialog with its pattern picker.
 
+#include "doc/Gradient.hpp"
 #include "doc/Pattern.hpp"
 
 #include <functional>
@@ -34,13 +35,18 @@ public:
         int scale = 100;                           // percent, 10..250
         int angle = 0;                             // degrees clockwise, 0..359
         std::shared_ptr<const doc::PatternImage> image;
+        std::string gradient = "#1 Foreground-Background"; // gradient name
+        doc::GradientSettings gradientSettings;
     };
     struct OpenImage {
         std::string title;
         std::shared_ptr<const doc::PatternImage> image;
     };
 
-    StylePalette(Rml::ElementDocument* doc, std::string patternDir);
+    // patternDir: pattern images; gradientFile: gradient definitions (see doc::ParseGradients).
+    // colors gives the current foreground and background colours (for the colour gradients).
+    StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile,
+        std::function<std::pair<unsigned, unsigned>()> colors);
     ~StylePalette();
 
     void RegisterPainters(NvgRenderer& renderer);
@@ -49,8 +55,9 @@ public:
 
     const Style& Get(bool background) const { return background ? bg_ : fg_; }
     void Swap();
-    // What a painting tool paints with: null when the style is a solid colour.
-    std::shared_ptr<const doc::PatternFill> Fill(bool background, int docWidth, int docHeight) const;
+    // What a painting tool paints with on a document: null when the style is a solid colour.
+    // Gradients span the selection's bounds, or the whole image.
+    std::shared_ptr<const doc::PaintSource> Source(bool background, doc::Document& doc) const;
 
     // Mouse and form events; true when handled.
     bool OnMouseDown(Rml::Event& event, float x, float y);
@@ -63,6 +70,9 @@ public:
     // Fills #dlg-pattern for one swatch; App then shows the dialog. Open images are offered as patterns too.
     void PrepareDialog(bool background, std::vector<OpenImage> openImages);
     void AcceptDialog();
+    // Fills #dlg-gradient for one swatch; App then shows it.
+    void PrepareGradientDialog(bool background);
+    void AcceptGradientDialog();
     void CloseFlyout();
     void ClosePicker();
 
@@ -82,6 +92,12 @@ private:
     void SetAngle(int angle);
     void ShowDialogState();
     void AngleFromMouse(float x, float y);
+    std::vector<doc::Gradient> Gradients() const; // the colour gradients first, then the file's
+    doc::Gradient FindGradient(const std::string& name) const;
+    void ShowGradientState();
+    void OpenGradientPicker();
+    void GradientFromMouse(float x, float y);
+    int GradientThumbnail(NVGcontext* vg, const doc::Gradient& gradient, const doc::GradientSettings& settings, int w, int h);
     // Thumbnail texture: the pattern tiled twice across, optionally at a scale and angle.
     int Thumbnail(NVGcontext* vg, const doc::PatternImage& image, int w, int h, int scale, int angle);
 
@@ -98,6 +114,12 @@ private:
     Style edit_;
     std::vector<OpenImage> openImages_;
     bool draggingDial_ = false;
+    bool draggingGradient_ = false;
+    bool gradientDialog_ = false;
+
+    std::string gradientFile_;
+    std::vector<doc::Gradient> fileGradients_;
+    std::function<std::pair<unsigned, unsigned>()> colors_;
 
     // NanoVG thumbnails: entry id (or "swatch-fg"...) with the settings they were made for.
     struct Thumb {

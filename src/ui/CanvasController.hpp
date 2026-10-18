@@ -36,8 +36,9 @@ public:
     struct Host {
         std::function<unsigned()> foreground, background;
         std::function<void(unsigned rgb, bool background)> setColor;
-        // Pattern style for the foreground (false) or background (true) at a document size; null for colours.
-        std::function<std::shared_ptr<const doc::PatternFill>(bool background, int width, int height)> pattern;
+        // What the foreground (false) or background (true) style paints on a document: a pattern or
+        // gradient, or null for a solid colour.
+        std::function<std::shared_ptr<const doc::PaintSource>(bool background, doc::Document& doc)> paint;
         std::function<bool(bool background)> nullStyle; // the null style paints nothing
         std::function<void(const std::string&)> status;
         std::function<void()> documentChanged; // pixels, undo state, layers or selection changed

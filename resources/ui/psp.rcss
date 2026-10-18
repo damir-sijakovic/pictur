@@ -532,3 +532,16 @@ input.checkbox[disabled] { background-color: #d4d0c8; }
 .pp-thumb { width: 72px; height: 68px; margin: 1px 2px 0 2px; }
 .pp-name { height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
 .button[disabled] { text-emboss: disabled; }
+
+/* ---- Gradient dialog --------------------------------------------------------- */
+#gd-body > div, #gd-body > fieldset { position: absolute; }
+#gd-box { display: flex; flex-direction: row; bevel: sunken; padding: 2px; box-sizing: border-box; }
+#gd-preview { width: 72px; height: 82px; cursor: cross; }
+#gd-drop { width: 15px; height: 82px; bevel: raised; icon-size: 10; }
+#gd-drop:active { bevel: pressed; }
+.gd-style { left: 278px; width: 32px; height: 32px; bevel: raised; }
+.gd-style.sel { bevel: sunken; }
+#gd-picker { display: none; left: 108px; top: -183px; width: 245px; height: 421px; overflow-y: scroll; background-color: #ffffff; bevel: frame; padding: 1px; z-index: 1800; }
+#gd-picker.shown { display: block; }
+.numedit.off { pointer-events: none; opacity: 0.5; }
+.cd-flabel.off { text-emboss: disabled; }

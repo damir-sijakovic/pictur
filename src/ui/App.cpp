@@ -91,14 +91,15 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         (background ? bg_ : fg_) = rgb;
         UpdateColors();
     };
-    host.pattern = [this](bool background, int w, int h) { return styles_->Fill(background, w, h); };
+    host.paint = [this](bool background, doc::Document& d) { return styles_->Source(background, d); };
     host.nullStyle = [this](bool background) { return styles_->Get(background).kind == StylePalette::Kind::None; };
     host.status = [this](const std::string& s) { SetStatus(s); };
     host.documentChanged = [this] { RefreshImageState(); };
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
     colors_ = std::make_unique<ColorDialog>(doc_);
-    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns");
+    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt",
+        [this] { return std::pair{fg_, bg_}; });
     styles_->RegisterPainters(renderer);
 
     LayerPalette::Host layerHost;
@@ -657,6 +658,10 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             CloseDialog();
             colors_->Accept();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-gradient") {
+            styles_->AcceptGradientDialog();
+            CloseDialog();
+            SaveSettings();
         } else if (cmd == "dialog.ok" && top == "dlg-pattern") {
             styles_->AcceptDialog();
             CloseDialog();
@@ -1068,6 +1073,12 @@ void App::SelectionCommand(const std::string& cmd)
     done();
 }
 
+void App::ShowGradientDialog(bool background)
+{
+    styles_->PrepareGradientDialog(background);
+    ShowDialog("dlg-gradient");
+}
+
 void App::ShowPatternDialog(bool background)
 {
     // Open images can be used as patterns too, as in PSP.
@@ -1106,7 +1117,7 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern") && styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
     }
@@ -1133,7 +1144,7 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern") && styles_->OnClick(event)) {
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnClick(event)) {
         event.StopPropagation();
         return;
     }
@@ -1157,6 +1168,8 @@ void App::OnClick(Rml::Event& event)
                 const auto kind = styles_->Get(background).kind;
                 if (id.ends_with("-style") && kind == StylePalette::Kind::Pattern)
                     ShowPatternDialog(background);
+                else if (id.ends_with("-style") && kind == StylePalette::Kind::Gradient)
+                    ShowGradientDialog(background);
                 else if (!id.ends_with("-style") || kind == StylePalette::Kind::Color)
                     ShowColorDialog(background);
                 event.StopPropagation();
@@ -1239,7 +1252,7 @@ void App::OnChange(Rml::Event& event)
         return;
     if (TopDialog() == "dlg-color" && colors_->OnChange(event))
         return;
-    if (TopDialog() == "dlg-pattern" && styles_->OnChange(event))
+    if ((TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnChange(event))
         return;
     Rml::Element* target = event.GetTargetElement();
     if (target->GetId() == "opt-zoom") {
@@ -1349,7 +1362,7 @@ void App::Update(double now)
     layers_->Update();
     if (TopDialog() == "dlg-color")
         colors_->Update();
-    if (TopDialog() == "dlg-pattern")
+    if (TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient")
         styles_->Update();
     menus_->Update(now);
     windows_->Update(now, mouse_);

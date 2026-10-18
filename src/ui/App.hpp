@@ -114,6 +114,7 @@ private:
     void SelectionCommand(const std::string& cmd);
     void ShowColorDialog(bool background);
     void ShowPatternDialog(bool background);
+    void ShowGradientDialog(bool background);
     void AskNumber(const std::string& title, const std::string& label, int value, int min, int max, std::function<void(int)> action);
 
     GLFWwindow* window_;

@@ -618,10 +618,10 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             return true;
         const int x = int(std::floor(startImage_.x)), y = int(std::floor(startImage_.y));
         const unsigned rgb = rightButton_ ? host_.background() : host_.foreground();
-        const auto pattern = host_.pattern(rightButton_, d.Width(), d.Height());
+        const auto source = host_.paint(rightButton_, d);
         d.BeginEdit();
         const doc::IRect changed = doc::FloodFill(d, x, y, doc::Rgba::FromRgb(rgb), doc::MatchMode(ReadSelect("opt-match", 1)),
-            ReadNum("opt-tolerance", 10), ReadNum("opt-opacity", 100), ReadCheck("opt-merged", false), pattern.get());
+            ReadNum("opt-tolerance", 10), ReadNum("opt-opacity", 100), ReadCheck("opt-merged", false), source.get());
         d.EndEdit("Flood Fill", changed);
         host_.documentChanged();
         return true;
@@ -636,7 +636,7 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         d.BeginEdit();
         stroke_ = std::make_unique<doc::Stroke>(d, ReadBrush(), erase ? doc::BrushMode::Erase : doc::BrushMode::Paint, doc::Rgba::FromRgb(rgb));
         if (!erase)
-            stroke_->SetPattern(host_.pattern(rightButton_, d.Width(), d.Height()));
+            stroke_->SetSource(host_.paint(rightButton_, d));
         strokeName_ = tool.name;
         if (shift && strokeEndImage_ == image) {
             // Shift+click: a straight line from the end of the previous stroke, as in PSP.

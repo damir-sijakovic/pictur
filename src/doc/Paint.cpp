@@ -143,7 +143,7 @@ void Stroke::Apply(int x, int y, float k)
         if (!layer.lockAlpha)
             layer.px[i] = {base.r, base.g, base.b, uint8_t(std::lround(base.a * (1.f - amount)))};
     } else {
-        layer.px[i] = PaintPixel(layer, base, pattern_ ? pattern_->At(x, y) : color_, amount);
+        layer.px[i] = PaintPixel(layer, base, source_ ? source_->At(x, y) : color_, amount);
     }
 }
 
@@ -197,7 +197,7 @@ void Stroke::LineTo(float x, float y)
 }
 
 IRect FloodFill(Document& doc, int sx, int sy, Rgba color, MatchMode mode, int tolerance, int opacity, bool sampleMerged,
-    const PatternFill* pattern)
+    const PaintSource* source)
 {
     const IRect area = doc.EditArea();
     if (!area.Contains(sx, sy))
@@ -260,7 +260,7 @@ IRect FloodFill(Document& doc, int sx, int sy, Rgba color, MatchMode mode, int t
     for (int y = changed.y0; y < changed.y1; ++y)
         for (int x = changed.x0; x < changed.x1; ++x)
             if (fill[size_t(y) * w + x])
-                layer.px[size_t(y) * w + x] = PaintPixel(layer, layer.px[size_t(y) * w + x], pattern ? pattern->At(x, y) : color,
+                layer.px[size_t(y) * w + x] = PaintPixel(layer, layer.px[size_t(y) * w + x], source ? source->At(x, y) : color,
                     k * doc.SelectionAt(x, y) / 255.f);
     doc.Invalidate(changed);
     return changed;

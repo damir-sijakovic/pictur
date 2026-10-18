@@ -3,7 +3,7 @@
 // Measured on PSP 7: the tile is anchored at the image's top-left corner; scaling enlarges with nearest
 // neighbour and shrinks by averaging (exact at 50%); the angle turns the pattern clockwise.
 
-#include "doc/Document.hpp"
+#include "doc/PaintSource.hpp"
 
 #include <vector>
 
@@ -16,12 +16,12 @@ struct PatternImage {
 };
 
 // The pattern prepared for one document: scaled once, then sampled per pixel.
-class PatternFill {
+class PatternFill final : public PaintSource {
 public:
     // scale: percent (10..250); angle: degrees clockwise; the rotation turns about the document's centre.
     PatternFill(const PatternImage& source, int scale, int angle, int docWidth, int docHeight);
 
-    Rgba At(int x, int y) const;
+    Rgba At(int x, int y) const override;
     bool Empty() const { return tile_.Empty(); }
 
 private:

@@ -3,7 +3,7 @@
 // and report the changed area; the caller wraps them in Document::BeginEdit/EndEdit.
 
 #include "doc/Document.hpp"
-#include "doc/Pattern.hpp"
+#include "doc/PaintSource.hpp"
 
 #include <memory>
 
@@ -46,8 +46,8 @@ class Stroke {
 public:
     // color is the paint colour; for Erase on a Background layer it is the background colour.
     Stroke(Document& doc, const BrushSettings& brush, BrushMode mode, Rgba color);
-    // Paints the pattern instead of the colour (Pattern style).
-    void SetPattern(std::shared_ptr<const PatternFill> pattern) { pattern_ = std::move(pattern); }
+    // Paints a pattern or gradient instead of the colour.
+    void SetSource(std::shared_ptr<const PaintSource> source) { source_ = std::move(source); }
 
     void MoveTo(float x, float y);
     void LineTo(float x, float y);
@@ -62,7 +62,7 @@ private:
     BrushSettings brush_;
     BrushMode mode_;
     Rgba color_;
-    std::shared_ptr<const PatternFill> pattern_;
+    std::shared_ptr<const PaintSource> source_;
     BrushTip tip_;
     IRect area_;
     IRect changed_;
@@ -75,9 +75,9 @@ private:
 enum class MatchMode { None, Rgb, Hue, Brightness, Opacity };
 
 // Fills the area of similar colour around (x, y). Returns the changed area.
-// With a pattern, the filled pixels take the pattern's colours instead of color.
+// With a source (pattern, gradient), the filled pixels take its colours instead of color.
 IRect FloodFill(Document& doc, int x, int y, Rgba color, MatchMode mode, int tolerance, int opacity, bool sampleMerged,
-    const PatternFill* pattern = nullptr);
+    const PaintSource* source = nullptr);
 
 // Clears the edit area: transparent, or the background colour on a Background layer.
 IRect ClearArea(Document& doc, Rgba background);

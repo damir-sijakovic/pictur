@@ -14,6 +14,8 @@
 #include <cstring>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <format>
 #include <numbers>
 
@@ -64,7 +66,34 @@ int ParseInt(const std::string& s, int fallback)
 
 } // namespace
 
-StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir) : doc_(doc), patternDir_(std::move(patternDir)) {}
+StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile,
+    std::function<std::pair<unsigned, unsigned>()> colors)
+    : doc_(doc), patternDir_(std::move(patternDir)), gradientFile_(std::move(gradientFile)), colors_(std::move(colors))
+{
+    std::ifstream in(gradientFile_);
+    std::stringstream text;
+    text << in.rdbuf();
+    fileGradients_ = doc::ParseGradients(text.str());
+}
+
+std::vector<doc::Gradient> StylePalette::Gradients() const
+{
+    const auto [fg, bg] = colors_();
+    std::vector<doc::Gradient> list;
+    for (int i = 0; i < 3; ++i)
+        list.push_back(doc::ColorGradient(i, doc::Rgba::FromRgb(fg), doc::Rgba::FromRgb(bg)));
+    list.insert(list.end(), fileGradients_.begin(), fileGradients_.end());
+    return list;
+}
+
+doc::Gradient StylePalette::FindGradient(const std::string& name) const
+{
+    std::vector<doc::Gradient> list = Gradients();
+    for (doc::Gradient& g : list)
+        if (g.name == name)
+            return g;
+    return list.front();
+}
 
 StylePalette::~StylePalette() = default;
 
@@ -118,8 +147,14 @@ void StylePalette::LoadState()
         Style& s = background ? bg_ : fg_;
         const std::string key = background ? "style.bg." : "style.fg.";
         s.kind = KindFrom(Db().Get(key + "kind", "color"));
-        if (s.kind == Kind::Gradient)
-            s.kind = Kind::Color; // gradients are not available yet
+        s.gradient = Db().Get(key + "gradient", s.gradient);
+        auto& g = s.gradientSettings;
+        g.style = doc::GradientStyle(std::clamp(ParseInt(Db().Get(key + "gradient.style", "0"), 0), 0, 3));
+        g.angle = std::clamp(ParseInt(Db().Get(key + "gradient.angle", "0"), 0), 0, 359);
+        g.repeats = std::clamp(ParseInt(Db().Get(key + "gradient.repeats", "0"), 0), 0, 999);
+        g.centerX = std::clamp(ParseInt(Db().Get(key + "gradient.cx", "50"), 50), 0, 100);
+        g.centerY = std::clamp(ParseInt(Db().Get(key + "gradient.cy", "50"), 50), 0, 100);
+        g.invert = Db().Get(key + "gradient.invert", "0") == "1";
         s.pattern = Db().Get(key + "pattern", "");
         s.scale = std::clamp(ParseInt(Db().Get(key + "scale", "100"), 100), 10, 250);
         s.angle = std::clamp(ParseInt(Db().Get(key + "angle", "0"), 0), 0, 359);
@@ -150,6 +185,14 @@ void StylePalette::SaveState() const
             Db().Set(key + "pattern", s.pattern);
         Db().Set(key + "scale", std::to_string(s.scale));
         Db().Set(key + "angle", std::to_string(s.angle));
+        const auto& g = s.gradientSettings;
+        Db().Set(key + "gradient", s.gradient);
+        Db().Set(key + "gradient.style", std::to_string(int(g.style)));
+        Db().Set(key + "gradient.angle", std::to_string(g.angle));
+        Db().Set(key + "gradient.repeats", std::to_string(g.repeats));
+        Db().Set(key + "gradient.cx", std::to_string(g.centerX));
+        Db().Set(key + "gradient.cy", std::to_string(g.centerY));
+        Db().Set(key + "gradient.invert", g.invert ? "1" : "0");
     }
 }
 
@@ -158,12 +201,14 @@ void StylePalette::Swap()
     std::swap(fg_, bg_);
 }
 
-std::shared_ptr<const doc::PatternFill> StylePalette::Fill(bool background, int docWidth, int docHeight) const
+std::shared_ptr<const doc::PaintSource> StylePalette::Source(bool background, doc::Document& doc) const
 {
     const Style& s = Get(background);
+    if (s.kind == Kind::Gradient)
+        return std::make_shared<doc::GradientFill>(FindGradient(s.gradient), s.gradientSettings, doc.HasSelection() ? doc.EditArea() : doc.Bounds());
     if (s.kind != Kind::Pattern || !s.image || s.image->Empty())
         return nullptr;
-    return std::make_shared<doc::PatternFill>(*s.image, s.scale, s.angle, docWidth, docHeight);
+    return std::make_shared<doc::PatternFill>(*s.image, s.scale, s.angle, doc.Width(), doc.Height());
 }
 
 // ---- flyout ----------------------------------------------------------------------
@@ -199,8 +244,6 @@ void StylePalette::CloseFlyout()
 void StylePalette::SetKind(Kind kind)
 {
     Style& s = flyoutBackground_ ? bg_ : fg_;
-    if (kind == Kind::Gradient)
-        return; // not available yet
     s.kind = kind;
     if (kind == Kind::Pattern && (!s.image || s.image->Empty())) {
         ScanPatterns();
@@ -236,6 +279,14 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
         AngleFromMouse(x, y);
         return true;
     }
+    if (target->GetId() == "gd-preview") {
+        draggingGradient_ = true;
+        GradientFromMouse(x, y);
+        return true;
+    }
+    if (Rml::Element* picker = doc_->GetElementById("gd-picker");
+        picker && picker->IsClassSet("shown") && !IsInside(target, picker) && target->GetId() != "gd-drop")
+        ClosePicker();
     if (Rml::Element* picker = doc_->GetElementById("pd-picker");
         picker && picker->IsClassSet("shown") && !IsInside(target, picker) && target->GetId() != "pd-drop" && target->GetId() != "pd-preview")
         ClosePicker();
@@ -246,11 +297,14 @@ void StylePalette::OnMouseMove(float x, float y)
 {
     if (draggingDial_)
         AngleFromMouse(x, y);
+    if (draggingGradient_)
+        GradientFromMouse(x, y);
 }
 
 void StylePalette::OnMouseUp()
 {
     draggingDial_ = false;
+    draggingGradient_ = false;
     // Press on the arrow, drag onto a style and release: picks it, like PSP's flyout.
     if (flyoutOpen_)
         if (Rml::Element* hover = doc_->GetContext()->GetHoverElement())
@@ -273,6 +327,28 @@ bool StylePalette::OnClick(Rml::Event& event)
             OpenPicker();
         return true;
     }
+    if (target->GetId() == "gd-drop") {
+        Rml::Element* picker = doc_->GetElementById("gd-picker");
+        if (picker && picker->IsClassSet("shown"))
+            ClosePicker();
+        else
+            OpenGradientPicker();
+        return true;
+    }
+    if (Rml::Element* item = ClosestClass(target, "gp-item")) {
+        const std::vector<doc::Gradient> list = Gradients();
+        const size_t i = size_t(ParseInt(Attr(item, "entry"), 0));
+        if (i < list.size())
+            edit_.gradient = list[i].name;
+        ClosePicker();
+        ShowGradientState();
+        return true;
+    }
+    if (Rml::Element* btn = ClosestClass(target, "gd-style")) {
+        edit_.gradientSettings.style = doc::GradientStyle(std::clamp(ParseInt(Attr(btn, "gstyle"), 0), 0, 3));
+        ShowGradientState();
+        return true;
+    }
     if (Rml::Element* item = ClosestClass(target, "pp-item")) {
         SelectPattern(size_t(ParseInt(Attr(item, "entry"), 0)));
         ClosePicker();
@@ -284,6 +360,10 @@ bool StylePalette::OnClick(Rml::Event& event)
 bool StylePalette::OnChange(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    if (target->GetId() == "gd-invert") {
+        edit_.gradientSettings.invert = target->HasAttribute("checked");
+        return true;
+    }
     if (target->GetId() == "pd-angle") {
         if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(target)) {
             const std::string v = input->GetValue();
@@ -297,8 +377,140 @@ bool StylePalette::OnChange(Rml::Event& event)
 
 void StylePalette::Update()
 {
+    if (gradientDialog_) {
+        auto& g = edit_.gradientSettings;
+        auto read = [&](const char* id, int& value, int lo, int hi) {
+            if (Rml::Element* el = doc_->GetElementById(id))
+                value = std::clamp(ToolOptions::NumEditValue(el), lo, hi);
+        };
+        read("gd-h", g.centerX, 0, 100);
+        read("gd-v", g.centerY, 0, 100);
+        read("gd-angle", g.angle, 0, 359);
+        read("gd-repeats", g.repeats, 0, 999);
+        return;
+    }
     if (Rml::Element* scale = doc_->GetElementById("pd-scale"))
         edit_.scale = std::clamp(ToolOptions::NumEditValue(scale), 10, 250);
+}
+
+// ---- Gradient dialog ------------------------------------------------------------------
+
+void StylePalette::PrepareGradientDialog(bool background)
+{
+    gradientDialog_ = true;
+    dialogBackground_ = background;
+    edit_ = Get(background);
+    edit_.gradient = FindGradient(edit_.gradient).name;
+    const auto& g = edit_.gradientSettings;
+    auto set = [&](const char* id, int value) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, value);
+    };
+    set("gd-h", g.centerX);
+    set("gd-v", g.centerY);
+    set("gd-angle", g.angle);
+    set("gd-repeats", g.repeats);
+    if (Rml::Element* invert = doc_->GetElementById("gd-invert")) {
+        if (g.invert)
+            invert->SetAttribute("checked", "");
+        else
+            invert->RemoveAttribute("checked");
+    }
+    ClosePicker();
+    ShowGradientState();
+}
+
+void StylePalette::AcceptGradientDialog()
+{
+    Update();
+    Style& s = dialogBackground_ ? bg_ : fg_;
+    s.gradient = edit_.gradient;
+    s.gradientSettings = edit_.gradientSettings;
+    s.kind = Kind::Gradient;
+    gradientDialog_ = false;
+    ClosePicker();
+}
+
+void StylePalette::ShowGradientState()
+{
+    if (Rml::Element* name = doc_->GetElementById("gd-name"))
+        name->SetInnerRML(Escape(edit_.gradient));
+    const auto style = edit_.gradientSettings.style;
+    Rml::ElementList buttons;
+    if (Rml::Element* dlg = doc_->GetElementById("dlg-gradient"))
+        dlg->GetElementsByClassName(buttons, "gd-style");
+    for (Rml::Element* b : buttons)
+        b->SetClass("sel", ParseInt(Attr(b, "gstyle"), -1) == int(style));
+    // As in PSP: Linear has an angle but no centre; the others a centre but no angle.
+    const bool linear = style == doc::GradientStyle::Linear;
+    for (const char* id : {"gd-h", "gd-v"})
+        if (Rml::Element* el = doc_->GetElementById(id))
+            el->SetClass("off", linear);
+    if (Rml::Element* el = doc_->GetElementById("gd-angle"))
+        el->SetClass("off", !linear);
+    for (const char* id : {"gd-h-label", "gd-v-label"})
+        if (Rml::Element* el = doc_->GetElementById(id))
+            el->SetClass("off", linear);
+    if (Rml::Element* el = doc_->GetElementById("gd-angle-label"))
+        el->SetClass("off", !linear);
+}
+
+void StylePalette::OpenGradientPicker()
+{
+    Rml::Element* picker = doc_->GetElementById("gd-picker");
+    if (!picker)
+        return;
+    const std::vector<doc::Gradient> list = Gradients();
+    std::string rml;
+    for (size_t i = 0; i < list.size(); ++i)
+        rml += std::format(R"(<div class="pp-item gp-item{}" entry="{}" tip="{}"><div class="pp-thumb" paint="gradient-thumb" entry="{}"/><div class="pp-name">{}</div></div>)",
+            list[i].name == edit_.gradient ? " sel" : "", i, Escape(list[i].name), i, Escape(list[i].name));
+    picker->SetInnerRML(rml);
+    picker->SetClass("shown", true);
+}
+
+void StylePalette::GradientFromMouse(float x, float y)
+{
+    Rml::Element* preview = doc_->GetElementById("gd-preview");
+    if (!preview)
+        return;
+    const Rml::Vector2f p = Pos(preview), s = Size(preview);
+    auto& g = edit_.gradientSettings;
+    if (g.style == doc::GradientStyle::Linear) {
+        // The handle points from the centre to where the last colour ends up.
+        const float dx = x - (p.x + s.x / 2), dy = y - (p.y + s.y / 2);
+        if (dx * dx + dy * dy < 4)
+            return;
+        int a = int(std::lround(std::atan2(dx, -dy) * 180 / std::numbers::pi));
+        g.angle = (a + 360) % 360;
+        if (Rml::Element* el = doc_->GetElementById("gd-angle"))
+            ToolOptions::SetNumEditValue(el, g.angle);
+    } else {
+        g.centerX = std::clamp(int(std::lround((x - p.x) / std::max(1.f, s.x) * 100)), 0, 100);
+        g.centerY = std::clamp(int(std::lround((y - p.y) / std::max(1.f, s.y) * 100)), 0, 100);
+        if (Rml::Element* el = doc_->GetElementById("gd-h"))
+            ToolOptions::SetNumEditValue(el, g.centerX);
+        if (Rml::Element* el = doc_->GetElementById("gd-v"))
+            ToolOptions::SetNumEditValue(el, g.centerY);
+    }
+}
+
+int StylePalette::GradientThumbnail(NVGcontext* vg, const doc::Gradient& gradient, const doc::GradientSettings& settings, int w, int h)
+{
+    const doc::GradientFill fill(gradient, settings, {0, 0, w, h});
+    std::vector<unsigned char> px(size_t(w) * h * 4);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const doc::Rgba c = fill.At(x, y);
+            // Transparent parts show over a checkerboard, as in PSP's thumbnails.
+            const int check = ((x / 8 + y / 8) % 2) ? 0xC0 : 0xFF;
+            unsigned char* p = &px[(size_t(y) * w + x) * 4];
+            p[0] = uint8_t((c.r * c.a + check * (255 - c.a)) / 255);
+            p[1] = uint8_t((c.g * c.a + check * (255 - c.a)) / 255);
+            p[2] = uint8_t((c.b * c.a + check * (255 - c.a)) / 255);
+            p[3] = 255;
+        }
+    return nvgCreateImageRGBA(vg, w, h, 0, px.data());
 }
 
 // ---- Pattern dialog ------------------------------------------------------------------
@@ -313,6 +525,7 @@ void StylePalette::PrepareDialog(bool background, std::vector<OpenImage> openIma
         images.push_back({"image:" + o.title, o.title, "", o.image});
     entries_.insert(entries_.begin(), images.begin(), images.end());
 
+    gradientDialog_ = false;
     dialogBackground_ = background;
     edit_ = Get(background);
     if (!Find(edit_.pattern) && !entries_.empty()) {
@@ -383,10 +596,11 @@ void StylePalette::OpenPicker()
 
 void StylePalette::ClosePicker()
 {
-    if (Rml::Element* picker = doc_->GetElementById("pd-picker")) {
-        picker->SetClass("shown", false);
-        picker->SetInnerRML("");
-    }
+    for (const char* id : {"pd-picker", "gd-picker"})
+        if (Rml::Element* picker = doc_->GetElementById(id)) {
+            picker->SetClass("shown", false);
+            picker->SetInnerRML("");
+        }
 }
 
 void StylePalette::SelectPattern(size_t index)
@@ -448,12 +662,37 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
         nvgFill(vg);
     };
 
+    auto drawGradient = [this](NVGcontext* vg, const std::string& slot, const doc::Gradient& gradient, const doc::GradientSettings& g,
+                            const Rect& r, const std::string& extra) {
+        if (r.w < 1 || r.h < 1)
+            return;
+        vg_ = vg;
+        const int w = int(std::lround(r.w)), h = int(std::lround(r.h));
+        const std::string key = std::format("g/{}/{}x{}/{}/{}/{}/{}/{}/{}/{}", gradient.name, w, h, int(g.style), g.angle, g.repeats,
+            g.centerX, g.centerY, g.invert, extra);
+        Thumb& t = thumbs_[slot];
+        if (t.key != key || !t.image) {
+            if (t.image)
+                nvgDeleteImage(vg, t.image);
+            t.image = GradientThumbnail(vg, gradient, g, w, h);
+            t.key = key;
+        }
+        nvgBeginPath(vg);
+        nvgRect(vg, std::round(r.x), std::round(r.y), float(w), float(h));
+        nvgFillPaint(vg, nvgImagePattern(vg, std::round(r.x), std::round(r.y), float(w), float(h), 0, t.image, 1));
+        nvgFill(vg);
+    };
+
     // The Styles swatches: the colour comes from the element's background; patterns and null draw over it.
-    renderer.SetPainter("style-swatch", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+    renderer.SetPainter("style-swatch", [this, drawThumb, drawGradient](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         const bool background = Attr(el, "which") == "bg";
         const Style& s = Get(background);
         if (s.kind == Kind::Pattern) {
             drawThumb(vg, background ? "swatch-bg" : "swatch-fg", s.image, r, 100, 0);
+        } else if (s.kind == Kind::Gradient) {
+            const auto [fg, bg] = colors_();
+            drawGradient(vg, background ? "swatch-bg" : "swatch-fg", FindGradient(s.gradient), s.gradientSettings, r,
+                std::format("{:06x}{:06x}", fg, bg));
         } else if (s.kind == Kind::None) {
             nvgBeginPath(vg);
             nvgRect(vg, r.x, r.y, r.w, r.h);
@@ -480,6 +719,54 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
 
     renderer.SetPainter("pattern-preview", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         drawThumb(vg, "preview", edit_.image, r, edit_.scale, edit_.angle);
+    });
+
+    renderer.SetPainter("gradient-thumb", [this, drawGradient](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const std::vector<doc::Gradient> list = Gradients();
+        const size_t i = size_t(ParseInt(Attr(el, "entry"), -1));
+        if (i >= list.size())
+            return;
+        const auto [fg, bg] = colors_();
+        drawGradient(vg, "gthumb:" + list[i].name, list[i], doc::GradientSettings{}, r, std::format("{:06x}{:06x}", fg, bg));
+    });
+
+    // Gradient dialog preview, with PSP's handle: the angle line (Linear) or a crosshair at the centre.
+    renderer.SetPainter("gradient-preview", [this, drawGradient](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const auto [fg, bg] = colors_();
+        const auto& g = edit_.gradientSettings;
+        drawGradient(vg, "gpreview", FindGradient(edit_.gradient), g, r, std::format("{:06x}{:06x}", fg, bg));
+        nvgStrokeColor(vg, nvgRGB(255, 255, 255));
+        nvgStrokeWidth(vg, 1);
+        if (g.style == doc::GradientStyle::Linear) {
+            const float cx = std::round(r.x + r.w / 2) + .5f, cy = std::round(r.y + r.h / 2) + .5f;
+            const double a = g.angle * std::numbers::pi / 180;
+            const float len = std::min(r.w, r.h) / 2 - 4;
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx, cy);
+            nvgLineTo(vg, cx + float(std::sin(a)) * len, cy - float(std::cos(a)) * len);
+            nvgStroke(vg);
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx, cy, 2.5f);
+            nvgFillColor(vg, nvgRGB(255, 255, 255));
+            nvgFill(vg);
+        } else {
+            const float cx = std::round(r.x + r.w * g.centerX / 100.f) + .5f, cy = std::round(r.y + r.h * g.centerY / 100.f) + .5f;
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, cx - 7, cy);
+            nvgLineTo(vg, cx + 8, cy);
+            nvgMoveTo(vg, cx, cy - 7);
+            nvgLineTo(vg, cx, cy + 8);
+            nvgStroke(vg);
+        }
+    });
+
+    // Gradient style buttons: a small black-to-white sample of each style.
+    renderer.SetPainter("gradient-style", [this, drawGradient](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        doc::GradientSettings g;
+        g.style = doc::GradientStyle(std::clamp(ParseInt(Attr(el, "gstyle"), 0), 0, 3));
+        const doc::Gradient bw{"bw", {{0, {0, 0, 0, 255}}, {1, {255, 255, 255, 255}}}};
+        const float size = std::min(r.w, r.h) - 4;
+        drawGradient(vg, "gstyle" + Attr(el, "gstyle"), bw, g, {std::round(r.x + (r.w - size) / 2), std::round(r.y + (r.h - size) / 2), size, size}, "");
     });
 
     // Angle dial: etched circle, a dot in the middle and a hand pointing clockwise from straight up.
