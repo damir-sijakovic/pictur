@@ -414,16 +414,26 @@ mi[disabled]:hover .mi-icon, mi[disabled].hot .mi-icon { text-emboss: disabled; 
 
 /* ---- layer palette --------------------------------------------------------- */
 .layers-split { display: flex; flex-direction: row; height: 152px; }
-.layer-row { display: flex; flex-direction: row; align-items: center; height: 18px; }
+.layer-row { display: flex; flex-direction: row; align-items: center; height: 18px; border-top: 1px transparent; border-bottom: 1px transparent; }
+.layer-row.drop-above { border-top-color: #000000; }
+.layer-row.drop-below { border-bottom-color: #000000; }
 .layer-row .ltree { width: 10px; height: 1px; margin: 0 1px 0 4px; border-top: 1px #808080; }
 .layer-row .ldots { width: 16px; height: 16px; }
-.layer-row .lname { flex: 1; background-color: #0a246a; color: #ffffff; padding: 1px 3px; margin-left: 2px; white-space: nowrap; }
+.layer-row .lname { flex: 1; padding: 1px 3px; margin-left: 2px; white-space: nowrap; overflow: hidden; }
+.layer-row.sel .lname { background-color: #0a246a; color: #ffffff; }
+.layer-row .ltree { border-left: 1px #808080; height: 18px; }
+.layer-row .ltree.last { height: 9px; margin-bottom: 9px; }
+.layer-row .leye { position: relative; }
+.layer-row .leye .lx { display: none; position: absolute; left: 3px; top: 1px; width: 14px; height: 14px; icon-size: 14; icon-weight: 1.6; color: #e00000; }
+.layer-row .leye.hidden .lx { display: block; }
 .layer-row .leye { width: 20px; height: 16px; icon-size: 14; }
-.lprops-row { display: flex; flex-direction: row; align-items: center; height: 18px; }
+.lprops-row, .lprop-row { display: flex; flex-direction: row; align-items: center; height: 18px; border-top: 1px transparent; border-bottom: 1px transparent; }
 .lopacity { width: 100px; height: 16px; bevel: thin-sunken; padding: 1px; }
 .lblend { width: 75px; height: 16px; background-color: #ffffff; text-align: center; margin-left: 3px; bevel: thin-sunken; padding-top: 1px; }
 .lblend-arrow { width: 10px; height: 16px; background-color: #d4d0c8; bevel: raised; icon: filled/caret-right; icon-size: 8; }
 .llock { width: 18px; height: 16px; icon-size: 14; color: #c00000; margin-left: 2px; }
+.llock.on { color: #000000; }
+.lblend-arrow:active { bevel: pressed; }
 
 /* ---- scrollbars (classic) -------------------------------------------------- */
 scrollbarvertical { width: 16px; }
@@ -465,3 +475,10 @@ scrollbarcorner { background-color: #d4d0c8; }
 #fd-info { margin-top: 6px; text-align: center; }
 #msg-buttons .button { margin: 0 4px; }
 selectvalue .indent { display: none; }
+
+/* Compact popups (blend modes, context menus): no icon column, like PSP's */
+.menu.compact mi .mi-icon { width: 8px; icon: none; }
+.menu.compact mi[checked] .mi-icon { width: 14px; }
+mi.current { font-weight: bold; }
+.dlg-tabs tab.text { width: auto; padding: 2px 8px 0 8px; }
+tab[disabled] { text-emboss: disabled; }

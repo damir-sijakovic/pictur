@@ -1,4 +1,5 @@
 #include "ui/App.hpp"
+#include "app/Config.hpp"
 
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
@@ -23,8 +24,8 @@ namespace pictur::ui {
 
 namespace {
 
-constexpr double kTooltipDelay = 0.5;
-constexpr double kTooltipDuration = 6.0;
+double TooltipDelay() { return Conf().Number("ui.tooltip_delay", 0.5); }
+double TooltipDuration() { return Conf().Number("ui.tooltip_duration", 6.0); }
 constexpr size_t kMaxRecent = 6;
 
 void ForEachElement(Rml::Element* root, const std::function<void(Rml::Element*)>& fn)
@@ -100,6 +101,16 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     host.documentChanged = [this] { RefreshImageState(); };
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
+
+    LayerPalette::Host layerHost;
+    layerHost.document = [this] { return ActiveDocument(); };
+    layerHost.changed = [this] { refreshPending_ = true; };
+    layerHost.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
+    layerHost.properties = [this](int layer) { ShowLayerDialog(layer, false); };
+    layers_ = std::make_unique<LayerPalette>(doc_, std::move(layerHost));
+    if (auto* blend = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ld-blend")))
+        for (int i = 0; i < doc::kBlendModeCount; ++i)
+            blend->Add(doc::BlendModeName(doc::BlendMode(i)), std::to_string(i));
 
     renderer.SetPainter("canvas", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) { canvas_->DrawCanvas(vg, el, r); });
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
@@ -204,24 +215,16 @@ void App::RefreshImageState()
     glfwSetWindowTitle(window_, active ? std::format("Pictur - {}", active->name).c_str() : "Pictur");
 
     const std::string layer = d ? d->Current().name : std::string();
-    if (Rml::Element* title = doc_->GetElementById("layers-title"))
-        title->SetInnerRML(d ? "Layer Palette - " + Escape(layer) : "Layer Palette");
-    if (Rml::Element* list = doc_->GetElementById("layer-list")) {
-        const std::string rml = d ? std::format(R"(<div class="layer-row"><div class="ltree"/><div class="ldots" paint="layer-raster"/>)"
-                                                R"(<div class="lname">{}</div><div class="leye" icon="eyeglass" tip="Toggle Layer Visibility"/></div>)",
-                                        Escape(layer))
-                                  : "";
-        if (list->GetInnerRML() != rml)
-            list->SetInnerRML(rml);
+    if (Rml::Element* title = doc_->GetElementById("layers-title")) {
+        const std::string t = d ? "Layer Palette - " + Escape(layer) : "Layer Palette";
+        if (title->GetInnerRML() != t)
+            title->SetInnerRML(t);
     }
-    if (Rml::Element* props = doc_->GetElementById("layer-props")) {
-        const std::string rml = d ? R"(<div class="lprops-row"><div class="lopacity" paint="opacity-ramp" value="100" tip="Layer Opacity"/>)"
-                                    R"(<div class="lblend" tip="Blend Mode">Normal</div><div class="lblend-arrow"/>)"
-                                    R"(<div class="llock" icon="lock-open-off" tip="Lock Transparency"/></div>)"
-                                  : "";
-        if (props->GetInnerRML() != rml)
-            props->SetInnerRML(rml);
-    }
+    layers_->Refresh();
+    SetEnabled("layer.delete", d && d->LayerCount() > 1);
+    SetEnabled("merge.visible", d && d->LayerCount() > 1);
+    SetEnabled("merge.all", d && d->LayerCount() > 1);
+    RebuildLayerMenu(d);
     // Tool Options zoom box follows the active image.
     if (auto* zoom = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-zoom")); zoom && active) {
         const std::string v = std::format("{}", active->zoom);
@@ -454,7 +457,9 @@ bool App::OpenFile(const std::string& path)
 
 void App::ShowOpenDialog()
 {
-    const std::string dir = lastDir_.empty() ? (std::getenv("HOME") ? std::getenv("HOME") : "/") : lastDir_;
+    std::string dir = lastDir_.empty() ? Conf().String("files.start_dir", "") : lastDir_;
+    if (dir.empty())
+        dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
     files_->Prepare(FileDialog::Mode::Open, "Open", dir, "", [this](const std::string& path) { OpenFile(path); });
     ShowDialog("dlg-file");
 }
@@ -465,7 +470,7 @@ bool App::WriteImage(WindowManager::Image* image, const std::string& path, bool 
     const std::string oldPath = d.path;
     const bool oldModified = d.modified;
     std::string error;
-    if (!d.Save(path, error)) {
+    if (!d.Save(path, error, std::clamp(Conf().Int("files.jpeg_quality", 90), 1, 100))) {
         MessageBox("Pictur", std::format("Unable to save {}:<br/>{}", Escape(FileName(path)), Escape(error)), "error", {"OK"}, {});
         return false;
     }
@@ -504,6 +509,8 @@ void App::SaveAs(WindowManager::Image* image, bool copy, std::function<void()> t
     }
     if (!doc::Document::CanSave(name))
         name = fs::path(name).replace_extension("png").string();
+    if (dir.empty())
+        dir = Conf().String("files.start_dir", "");
     if (dir.empty())
         dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
     files_->Prepare(FileDialog::Mode::Save, copy ? "Save Copy As" : "Save As", dir, name,
@@ -602,6 +609,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const unsigned color = bg == "white" ? 0xFFFFFF : bg == "black" ? 0x000000 : bg == "fg" ? fg_ : bg == "bg" ? bg_ : 0xFFFFFF;
             CloseDialog();
             windows_->CreateImage(std::make_unique<doc::Document>(w, h, bg == "transparent", color));
+        } else if (cmd == "dialog.ok" && top == "dlg-layer") {
+            ApplyLayerDialog();
         } else if (cmd == "dialog.ok" && top == "dlg-file") {
             std::string path;
             switch (files_->Accept(path)) {
@@ -657,6 +666,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage("Flip", [](doc::Document& d) { return doc::FlipArea(d, true); });
     } else if (cmd == "image.mirror") {
         EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
+    } else if (cmd.starts_with("layer.") || cmd.starts_with("arrange.") || cmd.starts_with("lview.") || cmd.starts_with("merge.")) {
+        LayerCommand(cmd, source);
     } else if (cmd == "sel.all") {
         canvas_->SelectAll();
     } else if (cmd == "sel.none") {
@@ -717,6 +728,162 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     }
 }
 
+// ---- layers ------------------------------------------------------------------
+
+doc::Document* App::ActiveDocument() const
+{
+    WindowManager::Image* image = windows_->Active();
+    return image ? image->doc.get() : nullptr;
+}
+
+void App::RebuildLayerMenu(doc::Document* d)
+{
+    Rml::Element* list = doc_->GetElementById("layer-menu-list");
+    if (!list)
+        return;
+    std::string rml;
+    if (d)
+        for (int i = 0; i < d->LayerCount(); ++i)
+            rml += std::format(R"(<mi cmd="layer.select" index="{}"{}{}>Layer <u>{}</u> - "{}"</mi>)", i, i == d->CurrentIndex() ? R"( checked="1")" : "",
+                i < 9 ? std::format(R"( key="Ctrl+{}")", i + 1) : "", i + 1, Escape(d->Layers()[size_t(i)].name));
+    if (list->GetAttribute<Rml::String>("built", "") != rml) {
+        list->SetInnerRML(rml);
+        list->SetAttribute("built", rml);
+        menus_->Refresh();
+    }
+}
+
+void App::ShowLayerDialog(int layer, bool create)
+{
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    layerDialogLayer_ = create ? -1 : layer;
+    const doc::Layer* l = create ? nullptr : &d->Layers()[size_t(layer)];
+    if (auto* name = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ld-name")))
+        name->SetValue(create ? d->NextLayerName() : l->name);
+    if (auto* blend = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ld-blend")))
+        blend->SetSelection(create ? 0 : int(l->blend));
+    ToolOptions::BuildNumEdits(doc_->GetElementById("dlg-layer"));
+    ToolOptions::SetNumEditValue(doc_->GetElementById("ld-opacity"), create ? 100 : int(std::lround(l->opacity * 100)));
+    ToolOptions::SetNumEditValue(doc_->GetElementById("ld-group"), create ? 0 : l->group);
+    auto check = [&](const char* id, bool on) {
+        if (Rml::Element* e = doc_->GetElementById(id)) {
+            if (on)
+                e->SetAttribute("checked", "");
+            else
+                e->RemoveAttribute("checked");
+        }
+    };
+    check("ld-visible", create || l->visible);
+    check("ld-lock", !create && l->lockAlpha);
+    ShowDialog("dlg-layer");
+    if (auto* name = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ld-name"))) {
+        name->Focus();
+        name->SetSelectionRange(0, int(name->GetValue().size()));
+    }
+}
+
+void App::ApplyLayerDialog()
+{
+    doc::Document* d = ActiveDocument();
+    if (!d) {
+        CloseDialog();
+        return;
+    }
+    std::string name = "Layer";
+    if (auto* n = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ld-name")))
+        name = n->GetValue();
+    int blend = 0;
+    if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ld-blend")))
+        blend = std::clamp(b->GetSelection(), 0, doc::kBlendModeCount - 1);
+    const int opacity = ToolOptions::NumEditValue(doc_->GetElementById("ld-opacity"));
+    const int group = ToolOptions::NumEditValue(doc_->GetElementById("ld-group"));
+    const bool visible = doc_->GetElementById("ld-visible")->HasAttribute("checked");
+    const bool lock = doc_->GetElementById("ld-lock")->HasAttribute("checked");
+    CloseDialog();
+
+    int index = layerDialogLayer_;
+    if (index < 0) {
+        d->PushStructureUndo("Layer Add");
+        index = d->AddLayer(name);
+    } else {
+        d->PushPropertiesUndo("Layer Properties");
+    }
+    doc::Layer& l = d->Layers()[size_t(index)];
+    l.name = name.empty() ? l.name : name;
+    l.blend = doc::BlendMode(blend);
+    l.opacity = float(opacity) / 100.f;
+    l.group = group;
+    l.visible = visible;
+    l.lockAlpha = lock;
+    d->LayersChanged();
+    d->modified = true;
+    RefreshImageState();
+}
+
+void App::LayerCommand(const std::string& cmd, Rml::Element* source)
+{
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    const int cur = d->CurrentIndex();
+    bool changed = true;
+    if (cmd == "layer.newraster") {
+        ShowLayerDialog(-1, true);
+        return;
+    } else if (cmd == "layer.props" || cmd == "layer.rename") {
+        ShowLayerDialog(cur, false);
+        return;
+    } else if (cmd == "layer.duplicate") {
+        d->PushStructureUndo("Layer Duplicate");
+        d->DuplicateLayer(cur);
+    } else if (cmd == "layer.delete") {
+        if (d->LayerCount() <= 1)
+            return;
+        MessageBox("Pictur", "Are you sure you want to delete the current layer?", "question", {"Yes", "No"}, [this, d](int button) {
+            if (button != 0 || ActiveDocument() != d)
+                return;
+            d->PushStructureUndo("Layer Delete");
+            d->DeleteLayer(d->CurrentIndex());
+            RefreshImageState();
+        });
+        return;
+    } else if (cmd == "layer.select") {
+        d->SetCurrent(source ? source->GetAttribute<int>("index", cur) : cur);
+    } else if (cmd == "layer.setblend") {
+        const int layer = layers_->PopupLayer() >= 0 && layers_->PopupLayer() < d->LayerCount() ? layers_->PopupLayer() : cur;
+        const int mode = source ? source->GetAttribute<int>("mode", 0) : 0;
+        d->PushPropertiesUndo("Layer Blend Mode");
+        d->Layers()[size_t(layer)].blend = doc::BlendMode(std::clamp(mode, 0, doc::kBlendModeCount - 1));
+        d->LayersChanged();
+    } else if (cmd == "arrange.top" || cmd == "arrange.up" || cmd == "arrange.down" || cmd == "arrange.bottom") {
+        const int to = cmd == "arrange.top" ? d->LayerCount() - 1 : cmd == "arrange.up" ? cur + 1 : cmd == "arrange.down" ? cur - 1 : 0;
+        d->PushStructureUndo("Change Layer Order");
+        d->MoveLayer(cur, to);
+    } else if (cmd.starts_with("lview.")) {
+        d->PushPropertiesUndo("Layer View");
+        for (int i = 0; i < d->LayerCount(); ++i) {
+            doc::Layer& l = d->Layers()[size_t(i)];
+            l.visible = cmd == "lview.all" ? true : cmd == "lview.none" ? false : cmd == "lview.current" ? i == cur : !l.visible;
+        }
+        d->LayersChanged();
+    } else if (cmd == "merge.visible") {
+        d->PushStructureUndo("Merge Visible");
+        d->MergeVisible();
+    } else if (cmd == "merge.all") {
+        d->PushStructureUndo("Merge All");
+        d->MergeAll(bg_);
+    } else {
+        changed = false;
+        SetStatus(std::format("\"{}\" is not available yet.", cmd));
+    }
+    if (changed) {
+        d->modified = true;
+        RefreshImageState();
+    }
+}
+
 // ---- events ------------------------------------------------------------------
 
 void App::OnMouseDown(Rml::Event& event)
@@ -727,7 +894,8 @@ void App::OnMouseDown(Rml::Event& event)
         doc_->GetElementById("tooltip")->SetClass("shown", false);
         tipShown_ = false;
     }
-    if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event) || windows_->OnMouseDown(event, mouse_) || canvas_->OnMouseDown(event, mouse_)) {
+    if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event) || layers_->OnMouseDown(event, mouse_) || windows_->OnMouseDown(event, mouse_) ||
+        canvas_->OnMouseDown(event, mouse_)) {
         event.StopPropagation();
         return;
     }
@@ -773,7 +941,7 @@ void App::OnClick(Rml::Event& event)
 
 void App::OnDoubleClick(Rml::Event& event)
 {
-    if (windows_->OnDoubleClick(event)) {
+    if (windows_->OnDoubleClick(event) || layers_->OnDoubleClick(event)) {
         event.StopPropagation();
         return;
     }
@@ -818,7 +986,7 @@ void App::OnMouseOver(Rml::Event& event)
             doc_->GetElementById("tooltip")->SetClass("shown", false);
             tipShown_ = false;
             // Moving between toolbar buttons keeps tooltips coming without the delay.
-            tipSince_ = now_ - kTooltipDelay + 0.05;
+            tipSince_ = now_ - TooltipDelay() + 0.05;
         }
     }
 }
@@ -859,6 +1027,7 @@ void App::OnRawMouseMove(float x, float y)
     windows_->OnMouseMove(mouse_);
     tools_->OnMouseMove(x);
     canvas_->OnMouseMove(mouse_);
+    layers_->OnMouseMove(mouse_);
 }
 
 void App::OnRawMouseUp()
@@ -866,6 +1035,7 @@ void App::OnRawMouseUp()
     windows_->OnMouseUp();
     tools_->OnMouseUp();
     canvas_->OnMouseUp();
+    layers_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)
@@ -878,7 +1048,7 @@ void App::UpdateTooltip(double now)
         }
         return;
     }
-    if (!tipShown_ && now - tipSince_ > kTooltipDelay && now - tipSince_ < kTooltipDuration) {
+    if (!tipShown_ && now - tipSince_ > TooltipDelay() && now - tipSince_ < TooltipDuration()) {
         tooltip->SetInnerRML(Escape(Attr(tipTarget_, "tip")));
         SetPx(tooltip, "left", mouse_.x);
         SetPx(tooltip, "top", mouse_.y + 20);
@@ -892,7 +1062,7 @@ void App::UpdateTooltip(double now)
         if (mouse_.y + 20 + s.y > float(dim.y))
             SetPx(tooltip, "top", mouse_.y - s.y - 4);
         tipShown_ = true;
-    } else if (tipShown_ && now - tipSince_ > kTooltipDuration) {
+    } else if (tipShown_ && now - tipSince_ > TooltipDuration()) {
         tooltip->SetClass("shown", false);
         tipShown_ = false;
     }
@@ -901,6 +1071,11 @@ void App::UpdateTooltip(double now)
 void App::Update(double now)
 {
     now_ = now;
+    if (refreshPending_) {
+        refreshPending_ = false;
+        RefreshImageState();
+    }
+    layers_->Update();
     menus_->Update(now);
     windows_->Update(now, mouse_);
     canvas_->Update(now);
@@ -996,6 +1171,14 @@ bool App::OnKey(int key, int action, int mods)
         {true, false, false, GLFW_KEY_W, "win.fit", true},
         {false, true, false, GLFW_KEY_W, "win.new", true},
     };
+    if (ctrl && !shift && !alt && key >= GLFW_KEY_1 && key <= GLFW_KEY_9 && image) {
+        doc::Document* d = ActiveDocument();
+        if (key - GLFW_KEY_1 < d->LayerCount()) {
+            d->SetCurrent(key - GLFW_KEY_1);
+            RefreshImageState();
+        }
+        return true;
+    }
     for (const Accel& a : accels)
         if (a.key == key && a.ctrl == ctrl && a.shift == shift && a.alt == alt && (!a.needsImage || image)) {
             Execute(a.cmd);

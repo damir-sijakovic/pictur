@@ -2,6 +2,8 @@
 // An image being edited: raster layers, the composite shown on screen, selection and undo.
 // Pixels are 8-bit RGBA, straight (not premultiplied) alpha, rows top to bottom.
 
+#include "doc/Blend.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -32,6 +34,9 @@ struct Layer {
     bool visible = true;
     float opacity = 1.f;
     bool background = false; // the opaque Background layer: erasing paints the background colour
+    BlendMode blend = BlendMode::Normal;
+    bool lockAlpha = false;  // Lock transparency: painting keeps each pixel's alpha
+    int group = 0;           // layer group number (0 = none)
 };
 
 class Document {
@@ -47,9 +52,23 @@ public:
     int Height() const { return height_; }
     IRect Bounds() const { return {0, 0, width_, height_}; }
 
+    // Layers, bottom (index 0) to top.
     std::vector<Layer>& Layers() { return layers_; }
+    int LayerCount() const { return int(layers_.size()); }
     Layer& Current() { return layers_[size_t(current_)]; }
     int CurrentIndex() const { return current_; }
+    void SetCurrent(int index);
+
+    // Layer structure. Call PushStructureUndo() first to make the change undoable.
+    int AddLayer(const std::string& name); // a transparent raster layer above the current one; becomes current
+    void DeleteLayer(int index);
+    int DuplicateLayer(int index);
+    void MoveLayer(int from, int to);
+    void MergeVisible();
+    void MergeAll(unsigned background); // flatten into an opaque Background layer
+    std::string NextLayerName();        // "Layer2", "Layer3", ...
+    // Call after changing a layer's visibility, opacity or blend mode.
+    void LayersChanged() { Invalidate(Bounds()); }
 
     // Composite of the visible layers; recomputed lazily for the dirty area.
     const std::vector<Rgba>& Composite();
@@ -72,22 +91,40 @@ public:
     std::string RedoName() const { return CanRedo() ? undo_[undoPos_].name : std::string(); }
     void Undo();
     void Redo();
+    // Snapshots the whole layer stack (structure changes) or just the layer properties (name,
+    // visibility, opacity, blend mode, lock, group), so the next change can be undone.
+    void PushStructureUndo(const std::string& name);
+    void PushPropertiesUndo(const std::string& name);
 
     std::string path;   // file it was loaded from or saved to; empty for new images
     bool modified = false;
 
 private:
-    struct UndoStep {
+    struct LayerProps {
         std::string name;
-        int layer;
+        bool visible;
+        float opacity;
+        BlendMode blend;
+        bool lockAlpha;
+        int group;
+    };
+    struct UndoStep {
+        enum class Kind { Pixels, Structure, Properties } kind = Kind::Pixels;
+        std::string name;
+        int layer = 0;
         IRect rect;
-        std::vector<Rgba> pixels; // the other state of rect; applying the step swaps it in
+        std::vector<Rgba> pixels;      // Pixels: the other state of rect; applying the step swaps it in
+        std::vector<Layer> layers;     // Structure: the other layer stack
+        int current = 0;
+        std::vector<LayerProps> props; // Properties: the other layer properties
     };
     void Swap(UndoStep& step);
+    void PushUndo(UndoStep step);
 
     int width_, height_;
     std::vector<Layer> layers_;
     int current_ = 0;
+    int layerCounter_ = 0;
     std::vector<Rgba> composite_;
     IRect compositeDirty_;
     IRect displayDirty_;

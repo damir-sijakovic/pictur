@@ -29,6 +29,8 @@ public:
     void Refresh();
 
     bool IsOpen() const { return !stack_.empty(); }
+    // Opens a menu as a free-standing popup (context menus, drop-down buttons) at window position x, y.
+    void OpenPopup(const std::string& menuId, float x, float y);
     void CloseAll();
 
     // Event hooks called by App; each returns true when it handled the event.

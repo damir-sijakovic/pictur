@@ -3,6 +3,7 @@
 
 #include "ui/CanvasController.hpp"
 #include "ui/FileDialog.hpp"
+#include "ui/LayerPalette.hpp"
 #include "ui/MenuController.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
@@ -95,6 +96,13 @@ private:
     void SaveSettings() const;
     void EditImage(const char* name, const std::function<doc::IRect(doc::Document&)>& op);
 
+    // Layers.
+    doc::Document* ActiveDocument() const;
+    void ShowLayerDialog(int layer, bool create);
+    void ApplyLayerDialog();
+    void LayerCommand(const std::string& cmd, Rml::Element* source);
+    void RebuildLayerMenu(doc::Document* d);
+
     GLFWwindow* window_;
     Rml::Context* context_;
     Rml::ElementDocument* doc_ = nullptr;
@@ -104,6 +112,9 @@ private:
     std::unique_ptr<ToolOptions> tools_;
     std::unique_ptr<CanvasController> canvas_;
     std::unique_ptr<FileDialog> files_;
+    std::unique_ptr<LayerPalette> layers_;
+    bool refreshPending_ = false;  // RefreshImageState on the next frame
+    int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)
 
     std::string defaultStatus_ = "For Help, press F1";
     unsigned fg_ = 0x0099FF, bg_ = 0x00CC00;

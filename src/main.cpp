@@ -14,6 +14,7 @@
 #include <RmlUi_Platform_GLFW.h>
 
 #include "gfx/NvgFontEngine.hpp"
+#include "app/Config.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/SvgIcons.hpp"
@@ -21,6 +22,7 @@
 
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -222,6 +224,8 @@ int main(int argc, char** argv)
     size_t scriptPos = 0;
     int scriptWait = 2;
 
+    pictur::Conf().Load();
+
     if (!glfwInit()) {
         std::fprintf(stderr, "glfwInit failed\n");
         return 1;
@@ -240,7 +244,9 @@ int main(int argc, char** argv)
         return 1;
     }
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+    const bool vsync = pictur::Conf().Bool("performance.vsync", true);
+    glfwSwapInterval(vsync ? 1 : 0);
+    const double frameTime = 1.0 / std::max(1.0, pictur::Conf().Number("performance.frame_rate", 60));
 
     NVGcontext* vg = nvgCreateGLES3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
     if (!vg) {
@@ -302,14 +308,23 @@ int main(int argc, char** argv)
         });
 
         int frames = 0;
+        struct Perf {
+            bool enabled;
+            double update, rml, draw;
+            int frames;
+            double since;
+        } perf{std::getenv("PICTUR_PERF") != nullptr || pictur::Conf().Bool("performance.show_frame_times", false), 0, 0, 0, 0, glfwGetTime()};
         while (!glfwWindowShouldClose(window)) {
-            glfwWaitEventsTimeout(1.0 / 60.0);
+            glfwWaitEventsTimeout(frameTime);
 
-            app->Update(glfwGetTime());
+            const double t0 = glfwGetTime();
+            app->Update(t0);
             g.context->Update();
+            const double t1 = glfwGetTime();
             // Runs RmlUi's render-time layout (drop-down values, text geometry) through the null
             // render interface; the visible drawing is done by NvgRenderer below.
             g.context->Render();
+            const double t2 = glfwGetTime();
 
             int fbw, fbh;
             glfwGetFramebufferSize(window, &fbw, &fbh);
@@ -322,6 +337,18 @@ int main(int argc, char** argv)
             nvgBeginFrame(vg, float(ww), float(wh), ww > 0 ? float(fbw) / float(ww) : 1.f);
             renderer.Render(g.context);
             nvgEndFrame(vg);
+            glFinish(); // so the timing includes the GPU work
+            if (perf.enabled) {
+                const double t3 = glfwGetTime();
+                perf.update += t1 - t0;
+                perf.rml += t2 - t1;
+                perf.draw += t3 - t2;
+                if (++perf.frames >= 60 || t3 - perf.since >= 1.0) {
+                    std::fprintf(stderr, "frame: update %.2f ms, rml render %.2f ms, draw %.2f ms (%d frames)\n", 1000 * perf.update / perf.frames,
+                        1000 * perf.rml / perf.frames, 1000 * perf.draw / perf.frames, perf.frames);
+                    perf = {true, 0, 0, 0, 0, t3};
+                }
+            }
 
             if (!screenshot.empty() && ++frames == 3) {
                 SaveScreenshot(screenshot, fbw, fbh);

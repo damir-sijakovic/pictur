@@ -1,4 +1,5 @@
 #include "ui/WindowManager.hpp"
+#include "app/Config.hpp"
 
 #include "ui/UiUtil.hpp"
 
@@ -18,7 +19,6 @@ constexpr float kCaption = 19;    // caption height including the gap below it
 constexpr float kRuler = 16;
 constexpr float kEdgeGrab = 5;    // resize border width
 constexpr float kMinimizedW = 160, kMinimizedH = 27;
-constexpr double kRollUpDelay = 0.35;
 
 } // namespace
 
@@ -583,7 +583,7 @@ void WindowManager::Update(double now, Rml::Vector2f mouse)
             p.lastInside = now;
             if (p.el->IsClassSet("rolled"))
                 p.el->SetClass("rolled", false);
-        } else if (!p.el->IsClassSet("rolled") && now - p.lastInside > kRollUpDelay) {
+        } else if (!p.el->IsClassSet("rolled") && now - p.lastInside > Conf().Number("ui.rollup_delay", 0.35)) {
             // Keep it open while one of its drop-down lists is open.
             Rml::Element* focus = doc_->GetContext()->GetFocusElement();
             if (!(focus && IsInside(focus, p.el) && focus->GetTagName() == "select"))

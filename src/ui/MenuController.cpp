@@ -1,4 +1,5 @@
 #include "ui/MenuController.hpp"
+#include "app/Config.hpp"
 
 #include "ui/UiUtil.hpp"
 
@@ -16,7 +17,8 @@ namespace pictur::ui {
 
 namespace {
 
-constexpr double kSubmenuDelay = 0.25; // seconds of hovering before a submenu opens or closes
+// Seconds of hovering before a submenu opens or closes.
+double SubmenuDelay() { return Conf().Number("ui.submenu_delay", 0.25); }
 
 bool IsDisabled(Rml::Element* item)
 {
@@ -122,8 +124,8 @@ void MenuController::SizeMenu(Rml::Element* menu)
         SetPx(l, "width", labelW);
     for (Rml::Element* k : keys)
         SetPx(k, "width", keyW);
-    // 6 padding, 22 icon column, 14 arrow column.
-    SetPx(menu, "width", 6 + 22 + labelW + keyW + 14);
+    // 6 padding, icon column (22, or 10 in compact menus), 14 arrow column.
+    SetPx(menu, "width", 6 + (menu->IsClassSet("compact") ? 10 : 22) + labelW + keyW + 14);
     menu->SetAttribute("sized", "1");
 }
 
@@ -220,6 +222,27 @@ void MenuController::OpenBarMenu(Rml::Element* barItem, bool selectFirst)
                 break;
             }
     }
+}
+
+void MenuController::OpenPopup(const std::string& menuId, float x, float y)
+{
+    Rml::Element* menu = doc_->GetElementById(menuId);
+    if (!menu)
+        return;
+    CloseAll();
+    DecorateItems();
+    SizeMenu(menu);
+    SetPx(menu, "left", x);
+    SetPx(menu, "top", y);
+    menu->SetClass("shown", true);
+    doc_->UpdateDocument();
+    const Rml::Vector2i dim = doc_->GetContext()->GetDimensions();
+    const Rml::Vector2f ms = Size(menu);
+    if (x + ms.x > float(dim.x))
+        SetPx(menu, "left", std::max(0.f, x - ms.x));
+    if (y + ms.y > float(dim.y))
+        SetPx(menu, "top", std::max(0.f, y - ms.y));
+    stack_.push_back({menu, nullptr, nullptr});
 }
 
 void MenuController::OpenSubmenu(Rml::Element* item, bool selectFirst)
@@ -432,7 +455,7 @@ bool MenuController::OnClick(Rml::Event& event)
 void MenuController::Update(double now)
 {
     now_ = now;
-    if (!pendingSub_ || now - pendingSince_ < kSubmenuDelay)
+    if (!pendingSub_ || now - pendingSince_ < SubmenuDelay())
         return;
     Rml::Element* item = pendingSub_;
     pendingSub_ = nullptr;

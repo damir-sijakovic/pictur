@@ -32,6 +32,8 @@ add_subdirectory(vendor/pugixml-master EXCLUDE_FROM_ALL)
 # --- app ------------------------------------------------------------------------
 add_executable(pictur
     src/main.cpp
+    src/app/Config.cpp
+    src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Paint.cpp
     src/doc/StbImpl.cpp
@@ -45,6 +47,7 @@ add_executable(pictur
     src/ui/ToolOptions.cpp
     src/ui/CanvasController.cpp
     src/ui/FileDialog.cpp
+    src/ui/LayerPalette.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)

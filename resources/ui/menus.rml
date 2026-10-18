@@ -352,7 +352,7 @@
     <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
     <sep/>
     <mi cmd="layer.duplicate" icon="copy"><u>D</u>uplicate</mi>
-    <mi cmd="layer.delete" icon="trash" disabled="1">D<u>e</u>lete</mi>
+    <mi cmd="layer.delete" icon="trash">D<u>e</u>lete</mi>
     <mi cmd="layer.props" icon="adjustments"><u>P</u>roperties...</mi>
     <mi sub="m-layer-matting"><u>M</u>atting</mi>
     <sep/>
@@ -363,8 +363,44 @@
     <mi cmd="layer.toraster" icon="photo" disabled="1">Convert to Ra<u>s</u>ter Layer</mi>
     <mi cmd="layer.promote" icon="stack-push" disabled="1">Promote to <u>L</u>ayer</mi>
     <sep/>
-    <mi cmd="layer.select1" key="Ctrl+1" checked="1">Layer <u>1</u> - "Layer1"</mi>
+    <div id="layer-menu-list"></div>
 </div>
+<!-- Layer palette popups -->
+<div class="menu compact" id="m-layer-context">
+    <mi cmd="layer.newraster">New <u>R</u>aster Layer...</mi>
+    <mi cmd="layer.newvector" disabled="1">New <u>V</u>ector Layer...</mi>
+    <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
+    <sep/>
+    <mi cmd="layer.duplicate"><u>D</u>uplicate</mi>
+    <mi cmd="layer.delete" id="ctx-layer-delete">D<u>e</u>lete</mi>
+    <mi cmd="layer.rename">Re<u>n</u>ame</mi>
+    <mi cmd="layer.props"><u>P</u>roperties...</mi>
+    <sep/>
+    <mi sub="m-layer-view"><u>V</u>iew</mi>
+    <mi sub="m-layer-merge"><u>M</u>erge</mi>
+    <sep/>
+    <mi cmd="layer.toraster" disabled="1">Convert to Ra<u>s</u>ter Layer</mi>
+</div>
+<div class="menu compact" id="m-blend">
+    <mi cmd="layer.setblend" mode="0">Normal</mi>
+    <mi cmd="layer.setblend" mode="1">Darken</mi>
+    <mi cmd="layer.setblend" mode="2">Lighten</mi>
+    <mi cmd="layer.setblend" mode="3">Hue</mi>
+    <mi cmd="layer.setblend" mode="4">Saturation</mi>
+    <mi cmd="layer.setblend" mode="5">Color</mi>
+    <mi cmd="layer.setblend" mode="6">Luminance</mi>
+    <mi cmd="layer.setblend" mode="7">Multiply</mi>
+    <mi cmd="layer.setblend" mode="8">Screen</mi>
+    <mi cmd="layer.setblend" mode="9">Dissolve</mi>
+    <mi cmd="layer.setblend" mode="10">Overlay</mi>
+    <mi cmd="layer.setblend" mode="11">Hard Light</mi>
+    <mi cmd="layer.setblend" mode="12">Soft Light</mi>
+    <mi cmd="layer.setblend" mode="13">Difference</mi>
+    <mi cmd="layer.setblend" mode="14">Dodge</mi>
+    <mi cmd="layer.setblend" mode="15">Burn</mi>
+    <mi cmd="layer.setblend" mode="16">Exclusion</mi>
+</div>
+
 <div class="menu" id="m-layer-adjust">
     <mi cmd="adjlayer.brightness"><u>B</u>rightness/Contrast...</mi>
     <mi cmd="adjlayer.mixer">C<u>h</u>annel Mixer...</mi>
@@ -381,10 +417,10 @@
     <mi cmd="matte.white">Remove <u>W</u>hite Matte</mi>
 </div>
 <div class="menu" id="m-layer-arrange">
-    <mi cmd="arrange.top" disabled="1">Bring To <u>T</u>op</mi>
-    <mi cmd="arrange.up" disabled="1">Move <u>U</u>p</mi>
-    <mi cmd="arrange.down" disabled="1">Move <u>D</u>own</mi>
-    <mi cmd="arrange.bottom" disabled="1">Send To <u>B</u>ottom</mi>
+    <mi cmd="arrange.top">Bring To <u>T</u>op</mi>
+    <mi cmd="arrange.up">Move <u>U</u>p</mi>
+    <mi cmd="arrange.down">Move <u>D</u>own</mi>
+    <mi cmd="arrange.bottom">Send To <u>B</u>ottom</mi>
 </div>
 <div class="menu" id="m-layer-view">
     <mi cmd="lview.all"><u>A</u>ll</mi>

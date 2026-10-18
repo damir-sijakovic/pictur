@@ -117,12 +117,12 @@
     <div class="pbody" id="layers-body"><div class="layers-split">
         <div style="width: 214px; display: flex; flex-direction: column;">
             <div style="height: 20px; display: flex; flex-direction: row; align-items: center; padding-left: 4px;">
-                <btn icon="copy" tip="Create layer" status="Create a new raster layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
-                <btn icon="trash" tip="Delete layer" status="Delete the current layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;" disabled="1"/>
+                <btn cmd="layer.newraster" icon="copy" tip="Add New Layer" status="Create a new raster layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
+                <btn cmd="layer.delete" id="pal-layer-delete" icon="trash" tip="Delete Layer" status="Delete the current layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
                 <div style="width: 14px;"/>
                 <btn icon="mask" tip="Mask" status="Edit the layer mask." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
             </div>
-            <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; background-color: #d4d0c8;"></div>
+            <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; background-color: #d4d0c8; overflow: auto;"></div>
         </div>
         <div style="width: 4px;"/>
         <div style="flex: 1; display: flex; flex-direction: column;">
@@ -132,7 +132,7 @@
                 <tab icon="layers-linked" tip="Group links"/>
                 <div class="fill"/>
             </div>
-            <div id="layer-props" style="flex: 1; bevel: sunken; padding: 2px;"></div>
+            <div id="layer-props" style="flex: 1; bevel: sunken; padding: 2px; overflow: hidden;"></div>
         </div>
     </div></div>
 </div>
@@ -245,6 +245,34 @@
             <select id="fd-type" style="flex: 1;"></select>
             <div style="width: 10px;"/>
             <div class="button" cmd="dialog.cancel">Cancel</div>
+        </div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-layer" style="width: 360px;">
+    <div class="caption"><div class="ctitle">Layer Properties</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div class="tabs dlg-tabs"><tab class="sel text">General</tab><tab class="text" disabled="1">Blend Ranges</tab><div class="fill"/></div>
+        <div class="tabpage" style="padding: 8px 10px 10px 10px;">
+            <fieldset>
+                <div class="legend">Layer</div>
+                <div class="form-row"><div class="lbl" style="width: 80px;"><u>N</u>ame:</div><input type="text" class="text" id="ld-name" style="flex: 1;"/></div>
+                <div class="form-row"><div class="lbl" style="width: 80px;"><u>B</u>lend mode:</div><select id="ld-blend" style="width: 120px;"></select></div>
+                <div class="form-row"><div class="lbl" style="width: 80px;"><u>O</u>pacity:</div><div class="numedit" id="ld-opacity" value="100" min="0" max="100"/></div>
+                <div class="form-row"><div class="lbl" style="width: 80px;"><u>G</u>roup:</div><div class="numedit" id="ld-group" value="0" min="0" max="99"/></div>
+                <div class="checkrow"><input type="checkbox" class="checkbox" id="ld-visible" checked=""/><span>Layer is <u>v</u>isible</span></div>
+                <div class="checkrow"><input type="checkbox" class="checkbox" id="ld-lock"/><span>Lock <u>t</u>ransparency</span></div>
+            </fieldset>
+            <fieldset style="margin-top: 14px; text-emboss: disabled;">
+                <div class="legend">Mask</div>
+                <div class="checkrow"><input type="checkbox" class="checkbox" disabled="" checked=""/><span><u>M</u>ask is enabled for this layer</span></div>
+                <div class="checkrow"><input type="checkbox" class="checkbox" disabled="" checked=""/><span>Ma<u>s</u>k is locked with layer</span></div>
+            </fieldset>
+        </div>
+        <div class="buttons">
+            <div class="button default" cmd="dialog.ok">OK</div>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+            <div class="button" cmd="dialog.help">Help</div>
         </div>
     </div>
 </div>

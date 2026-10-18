@@ -19,6 +19,23 @@ Rgba Over(Rgba d, Rgba c, float k)
     return {ch(c.r, d.r), ch(c.g, d.g), ch(c.b, d.b), uint8_t(std::lround(oa * 255))};
 }
 
+// Paints colour c with coverage k onto pixel d of a layer, honouring Background and Lock transparency.
+Rgba PaintPixel(const Layer& layer, Rgba d, Rgba c, float k)
+{
+    if (layer.lockAlpha) {
+        // Only the colour changes; transparent pixels stay transparent.
+        if (d.a == 0)
+            return d;
+        k *= c.a / 255.f;
+        auto ch = [&](uint8_t s, uint8_t t) { return uint8_t(std::lround(t + (s - t) * k)); };
+        return {ch(c.r, d.r), ch(c.g, d.g), ch(c.b, d.b), d.a};
+    }
+    Rgba out = Over(d, c, k);
+    if (layer.background)
+        out.a = 255;
+    return out;
+}
+
 void RgbToHsv(Rgba c, float& h, float& s, float& v)
 {
     const float r = c.r / 255.f, g = c.g / 255.f, b = c.b / 255.f;
@@ -75,12 +92,10 @@ void Stroke::Apply(int x, int y, float k)
     }
 
     if (mode_ == BrushMode::Erase && !layer.background) {
-        layer.px[i] = {base.r, base.g, base.b, uint8_t(std::lround(base.a * (1.f - amount)))};
+        if (!layer.lockAlpha)
+            layer.px[i] = {base.r, base.g, base.b, uint8_t(std::lround(base.a * (1.f - amount)))};
     } else {
-        Rgba out = Over(base, color_, amount);
-        if (layer.background)
-            out.a = 255;
-        layer.px[i] = out;
+        layer.px[i] = PaintPixel(layer, base, color_, amount);
     }
 }
 
@@ -193,12 +208,8 @@ IRect FloodFill(Document& doc, int sx, int sy, Rgba color, MatchMode mode, int t
     const float k = opacity / 100.f;
     for (int y = changed.y0; y < changed.y1; ++y)
         for (int x = changed.x0; x < changed.x1; ++x)
-            if (fill[size_t(y) * w + x]) {
-                Rgba out = Over(layer.px[size_t(y) * w + x], color, k);
-                if (layer.background)
-                    out.a = 255;
-                layer.px[size_t(y) * w + x] = out;
-            }
+            if (fill[size_t(y) * w + x])
+                layer.px[size_t(y) * w + x] = PaintPixel(layer, layer.px[size_t(y) * w + x], color, k);
     doc.Invalidate(changed);
     return changed;
 }
@@ -209,7 +220,10 @@ IRect ClearArea(Document& doc, Rgba background)
     Layer& layer = doc.Current();
     const Rgba value = layer.background ? background : Rgba{255, 255, 255, 0};
     for (int y = r.y0; y < r.y1; ++y)
-        std::fill_n(&layer.px[size_t(y) * doc.Width() + r.x0], r.W(), value);
+        for (int x = r.x0; x < r.x1; ++x) {
+            Rgba& p = layer.px[size_t(y) * doc.Width() + x];
+            p = layer.lockAlpha ? Rgba{value.r, value.g, value.b, p.a} : value;
+        }
     doc.Invalidate(r);
     return r;
 }

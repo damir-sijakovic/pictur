@@ -1,6 +1,7 @@
 #include "ui/FileDialog.hpp"
 
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
 
 #include <GLFW/glfw3.h>
@@ -333,15 +334,7 @@ void FileDialog::DrawPreview(NVGcontext* vg, const Rect& r)
         return;
     const float x = std::round(r.x + (r.w - float(previewW_)) / 2), y = std::round(r.y + (r.h - float(previewH_)) / 2);
     // Checkerboard behind transparent images.
-    nvgSave(vg);
-    nvgIntersectScissor(vg, x, y, float(previewW_), float(previewH_));
-    nvgBeginPath(vg);
-    for (float cy = 0; cy < float(previewH_); cy += 4)
-        for (float cx = (int(cy / 4) & 1) ? 4.f : 0.f; cx < float(previewW_); cx += 8)
-            nvgRect(vg, x + cx, y + cy, 4, 4);
-    nvgFillColor(vg, nvgRGB(192, 192, 192));
-    nvgFill(vg);
-    nvgRestore(vg);
+    FillChecker(vg, x, y, float(previewW_), float(previewH_), 4, x, y);
     nvgBeginPath(vg);
     nvgRect(vg, x, y, float(previewW_), float(previewH_));
     nvgFillPaint(vg, nvgImagePattern(vg, x, y, float(previewW_), float(previewH_), 0, previewTex_, 1));

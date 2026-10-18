@@ -1,6 +1,8 @@
 #include "ui/CanvasController.hpp"
+#include "app/Config.hpp"
 
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/Painters.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/UiUtil.hpp"
 
@@ -18,14 +20,6 @@ namespace pictur::ui {
 namespace {
 
 constexpr double kAirbrushRate = 1.0 / 30.0; // seconds between airbrush dabs while the mouse is still
-
-void Fill(NVGcontext* vg, float x, float y, float w, float h, NVGcolor c)
-{
-    nvgBeginPath(vg);
-    nvgRect(vg, x, y, w, h);
-    nvgFillColor(vg, c);
-    nvgFill(vg);
-}
 
 // Marching ants: a black and white dashed rectangle whose dashes crawl over time.
 void MarchingAnts(NVGcontext* vg, float x0, float y0, float x1, float y1, double time)
@@ -85,7 +79,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     // Keep the textures in sync, uploading only the changed rectangle. Zoomed-out views sample a
     // linear-filtered copy so they don't shimmer; 1:1 and closer show crisp pixels.
     const auto* bytes = reinterpret_cast<const unsigned char*>(px.data());
-    const bool smooth = image->zoom < 1.f;
+    const bool smooth = image->zoom < 1.f && Conf().Bool("canvas.smooth_zoom_out", true);
     int& wanted = smooth ? image->smoothTexture : image->texture;
     const doc::IRect dirty = d.TakeDisplayDirty();
     NVGparams* params = nvgInternalParams(vg);
@@ -97,17 +91,8 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     const int texture = wanted;
 
     const float w = float(d.Width()) * image->zoom, h = float(d.Height()) * image->zoom;
-    // Transparency checkerboard (fixed 8 px squares on screen, as in PSP).
-    nvgSave(vg);
-    nvgIntersectScissor(vg, r.x, r.y, w, h);
-    Fill(vg, r.x, r.y, w, h, nvgRGB(255, 255, 255));
-    nvgBeginPath(vg);
-    for (float y = 0; y < h; y += 8)
-        for (float x = (int(y / 8) & 1) ? 8.f : 0.f; x < w; x += 16)
-            nvgRect(vg, r.x + x, r.y + y, 8, 8);
-    nvgFillColor(vg, nvgRGB(192, 192, 192));
-    nvgFill(vg);
-    nvgRestore(vg);
+    // Transparency checkerboard (fixed 8 px squares on screen, as in PSP), one textured quad.
+    FillChecker(vg, r.x, r.y, w, h, float(std::max(1, Conf().Int("canvas.checker_size", 8))), r.x, r.y);
 
     nvgBeginPath(vg);
     nvgRect(vg, r.x, r.y, w, h);

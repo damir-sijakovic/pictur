@@ -1,4 +1,5 @@
 #include "gfx/Painters.hpp"
+#include "app/Config.hpp"
 
 #include "gfx/NvgRenderer.hpp"
 
@@ -94,6 +95,25 @@ void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, flo
 
 } // namespace
 
+void FillChecker(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY)
+{
+    // A 2x2 texel checker, repeated and scaled with nearest filtering: any size costs one quad.
+    static NVGcontext* owner = nullptr;
+    static int texture = -1;
+    if (owner != vg || texture < 0) {
+        const unsigned l = Conf().Color("canvas.checker_light", 0xFFFFFF), d = Conf().Color("canvas.checker_dark", 0xC0C0C0);
+        auto rgb = [](unsigned c, int i) { return (unsigned char)((c >> (16 - 8 * i)) & 255); };
+        const unsigned char px[16] = {rgb(l, 0), rgb(l, 1), rgb(l, 2), 255, rgb(d, 0), rgb(d, 1), rgb(d, 2), 255,
+            rgb(d, 0), rgb(d, 1), rgb(d, 2), 255, rgb(l, 0), rgb(l, 1), rgb(l, 2), 255};
+        texture = nvgCreateImageRGBA(vg, 2, 2, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_NEAREST, px);
+        owner = vg;
+    }
+    nvgBeginPath(vg);
+    nvgRect(vg, x, y, w, h);
+    nvgFillPaint(vg, nvgImagePattern(vg, originX, originY, cell * 2, cell * 2, 0, texture, 1));
+    nvgFill(vg);
+}
+
 void HslFieldColor(float u, float v, unsigned char rgb[3])
 {
     const float h = std::clamp(v, 0.f, 1.f) * 6.f;
@@ -135,14 +155,7 @@ void RegisterPainters(NvgRenderer& renderer)
     });
 
     renderer.SetPainter("checker", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
-        const float cell = Attr(el, "cell", 8.f);
-        FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
-        nvgBeginPath(vg);
-        for (int j = 0; j * cell < r.h; ++j)
-            for (int i = (j & 1); i * cell < r.w; i += 2)
-                nvgRect(vg, r.x + i * cell, r.y + j * cell, std::min(cell, r.w - i * cell), std::min(cell, r.h - j * cell));
-        nvgFillColor(vg, Hex(0xC0C0C0));
-        nvgFill(vg);
+        FillChecker(vg, r.x, r.y, r.w, r.h, Attr(el, "cell", 8.f), r.x, r.y);
     });
 
     renderer.SetPainter("ruler-h", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
@@ -201,9 +214,25 @@ void RegisterPainters(NvgRenderer& renderer)
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         nvgFillColor(vg, nvgRGB(255, 255, 255));
         nvgText(vg, std::round(r.x + 8), std::round(r.y + r.h / 2), std::to_string(int(value)).c_str(), nullptr);
-        // Small marker for the value.
-        const float mx = std::round(r.x + r.w * value / 100.f) - 1;
-        FillRect(vg, mx, r.y, 1, r.h, Hex(0x000000));
+        // Value marker: small triangles on the top and bottom edges, as in PSP.
+        const float mx = std::round(r.x + (r.w - 1) * value / 100.f) + .5f;
+        auto tri = [&](float y, float dir) {
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, mx - 3.5f, y);
+            nvgLineTo(vg, mx + 3.5f, y);
+            nvgLineTo(vg, mx, y + dir * 4);
+            nvgClosePath(vg);
+            nvgFillColor(vg, nvgRGB(255, 255, 255));
+            nvgFill(vg);
+            nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+            nvgStrokeWidth(vg, 1);
+            nvgStroke(vg);
+        };
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x - 4, r.y, r.w + 8, r.h);
+        tri(r.y + .5f, 1);
+        tri(r.Bottom() - .5f, -1);
+        nvgRestore(vg);
     });
 
     // Raster layer icon: red, green and blue dots.
