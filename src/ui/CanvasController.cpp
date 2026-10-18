@@ -169,6 +169,87 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         nvgFill(vg);
         DrawAntsPolygon(vg, r, image->zoom, box, true);
     }
+    if (doc_->GetContext()->GetHoverElement() == el)
+        DrawCursor(vg, image, r);
+    nvgRestore(vg);
+}
+
+void CanvasController::DrawCursor(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
+{
+    const CursorOptions& options = tools_.Cursor();
+    const ToolKind kind = tools_.Current().kind;
+    const bool outline = options.outline && (kind == ToolKind::Brush || kind == ToolKind::Eraser || kind == ToolKind::Retouch);
+    if (!outline && !options.precise)
+        return;
+
+    nvgSave(vg);
+    nvgShapeAntiAlias(vg, 0);
+    nvgBeginPath(vg);
+    const float zoom = image->zoom;
+    if (outline) {
+        // As in PSP: the edge pixels of the brush's hard footprint, at the pixels a dab would cover.
+        doc::BrushSettings hard = ReadBrush();
+        hard.hardness = 100;
+        const bool screenPixels = zoom <= 1.f; // footprint rebuilt at screen size; else image pixels scaled up
+        if (screenPixels)
+            hard.size = std::max(1, int(std::lround(float(hard.size) * zoom)));
+        const doc::BrushTip tip = doc::MakeBrushTip(hard);
+        auto inside = [&](int x, int y) {
+            return x >= 0 && y >= 0 && x < tip.width && y < tip.height && tip.coverage[size_t(y) * tip.width + x] > 0;
+        };
+        if (screenPixels) {
+            const float left = std::floor(mouse_.x) + float(tip.offsetX), top = std::floor(mouse_.y) + float(tip.offsetY);
+            for (int y = 0; y < tip.height; ++y)
+                for (int x = 0; x < tip.width; ++x) {
+                    if (!inside(x, y))
+                        continue;
+                    bool edge = false;
+                    for (int dy = -1; dy <= 1 && !edge; ++dy)
+                        for (int dx = -1; dx <= 1 && !edge; ++dx)
+                            edge = !inside(x + dx, y + dy);
+                    if (edge)
+                        nvgRect(vg, left + float(x), top + float(y), 1, 1);
+                }
+        } else {
+            // Zoomed in: a one pixel line just inside each edge between covered and uncovered pixels.
+            const float left = r.x + std::floor((mouse_.x - r.x) / zoom + float(tip.offsetX)) * zoom;
+            const float top = r.y + std::floor((mouse_.y - r.y) / zoom + float(tip.offsetY)) * zoom;
+            for (int y = 0; y < tip.height; ++y)
+                for (int x = 0; x < tip.width; ++x) {
+                    if (!inside(x, y))
+                        continue;
+                    const float px = std::round(left + float(x) * zoom), py = std::round(top + float(y) * zoom);
+                    const float pw = std::round(left + float(x + 1) * zoom) - px, ph = std::round(top + float(y + 1) * zoom) - py;
+                    if (!inside(x, y - 1))
+                        nvgRect(vg, px, py, pw, 1);
+                    if (!inside(x, y + 1))
+                        nvgRect(vg, px, py + ph - 1, pw, 1);
+                    if (!inside(x - 1, y))
+                        nvgRect(vg, px, py, 1, ph);
+                    if (!inside(x + 1, y))
+                        nvgRect(vg, px + pw - 1, py, 1, ph);
+                }
+        }
+    }
+    if (options.precise) {
+        // Dotted crosshair with a small ring, like PSP's precise cursor.
+        const float cx = std::floor(mouse_.x), cy = std::floor(mouse_.y);
+        nvgRect(vg, cx, cy, 1, 1);
+        for (int d : {7, 8, 11, 12, 13})
+            for (int sign : {-1, 1}) {
+                nvgRect(vg, cx + float(sign * d), cy, 1, 1);
+                nvgRect(vg, cx, cy + float(sign * d), 1, 1);
+            }
+        for (auto [dx, dy] : {std::pair{3, 4}, std::pair{4, 3}})
+            for (int sx : {-1, 1})
+                for (int sy : {-1, 1})
+                    nvgRect(vg, cx + float(sx * dx), cy + float(sy * dy), 1, 1);
+    }
+    // Invert what is underneath (PSP XORs), keeping the window's alpha. Overlapping rectangles in one
+    // path are filled once.
+    nvgGlobalCompositeBlendFuncSeparate(vg, NVG_ONE_MINUS_DST_COLOR, NVG_ZERO, NVG_ZERO, NVG_ONE);
+    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    nvgFill(vg);
     nvgRestore(vg);
 }
 
@@ -335,19 +416,22 @@ bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const ch
 void CanvasController::UpdateHoverCursor(Rml::Vector2f mouse)
 {
     // Selection tools show the move cursor over the selection: dragging there moves the selected pixels.
+    // With precise cursors the system cursor is hidden over images and DrawCursor draws a crosshair.
     Rml::Element* hover = doc_->GetContext()->GetHoverElement();
     Rml::Element* canvas = hover && hover->IsClassSet("canvas") ? hover : nullptr;
     const ToolKind kind = tools_.Current().kind;
     const bool selectTool = kind == ToolKind::Selection || kind == ToolKind::Freehand || kind == ToolKind::MagicWand;
     const bool over = canvas && selectTool && points_.empty() && OverSelection(windows_.FindByElement(canvas), mouse);
-    Rml::Element* want = over ? canvas : nullptr;
-    if (want == cursorCanvas_)
+    const std::string name = over ? "move" : canvas && tools_.Cursor().precise ? "none" : "";
+    Rml::Element* want = name.empty() ? nullptr : canvas;
+    if (want == cursorCanvas_ && name == cursorName_)
         return;
     if (cursorCanvas_)
         cursorCanvas_->RemoveProperty("cursor");
     if (want)
-        want->SetProperty("cursor", "move");
+        want->SetProperty("cursor", name);
     cursorCanvas_ = want;
+    cursorName_ = name;
 }
 
 bool CanvasController::Cancel()
@@ -583,6 +667,7 @@ bool CanvasController::OnDoubleClick(Rml::Event& event, Rml::Vector2f mouse)
 
 void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 {
+    mouse_ = mouse;
     if (action_ == Action::None)
         UpdateHoverCursor(mouse);
     // Point-to-point selections: the last point follows the mouse between clicks.

@@ -33,10 +33,10 @@ std::string Combo(const char* id, const char* label, std::initializer_list<const
     return s + "</select></div>";
 }
 
-std::string Check(const char* id, const char* label, bool checked)
+std::string Check(const char* id, const char* label, bool checked, bool enabled = true)
 {
-    return std::format(R"(<div class="checkrow"><input type="checkbox" class="checkbox" id="{}"{}/><span>{}</span></div>)", id,
-        checked ? R"( checked="")" : "", label);
+    return std::format(R"(<div class="checkrow{}"><input type="checkbox" class="checkbox" id="{}"{}{}/><span>{}</span></div>)",
+        enabled ? "" : " disabled", id, checked ? R"( checked="")" : "", enabled ? "" : R"( disabled="")", label);
 }
 
 std::string Row(const std::string& content)
@@ -44,10 +44,11 @@ std::string Row(const std::string& content)
     return R"(<div class="optrow">)" + content + "</div>";
 }
 
-std::string Tabs(const char* icon, const char* second = "brush-off")
+std::string Tabs(const char* icon, const char* second, int selected)
 {
-    return std::format(R"(<div class="tabs"><tab class="sel" icon="{}"/><tab icon="{}"/><div class="fill"/><div class="help" tip="Help" status="Show help for this tool."/></div>)",
-        icon, second);
+    return std::format(R"(<div class="tabs"><tab class="{}" tab="0" icon="{}" tip="Tool options"/><tab class="{}" tab="1" icon="{}" tip="Cursor and tablet options"/>)"
+                       R"(<div class="fill"/><div class="help" tip="Help" status="Show help for this tool."/></div>)",
+        selected == 0 ? "sel" : "", icon, selected == 1 ? "sel" : "", second);
 }
 
 int ParseInt(const std::string& s, int fallback)
@@ -180,6 +181,11 @@ void ToolOptions::LoadState()
         if (dot != std::string::npos)
             values_[key.substr(5, dot - 5)][key.substr(dot + 1)] = value;
     }
+    cursor_.precise = Db().Get("cursor.precise", "0") == "1";
+    cursor_.outline = Db().Get("cursor.outline", "0") == "1";
+    cursor_.varyOpacity = Db().Get("tablet.opacity", "0") == "1";
+    cursor_.varyColor = Db().Get("tablet.color", "0") == "1";
+    cursor_.varyWidth = Db().Get("tablet.width", "0") == "1";
     const std::string current = Db().Get("tools.current", "arrow");
     current_ = nullptr;
     Select(current);
@@ -195,6 +201,11 @@ void ToolOptions::SaveState()
             Db().Set("tool." + tool + "." + id, value);
     if (current_)
         Db().Set("tools.current", current_->id);
+    Db().Set("cursor.precise", cursor_.precise ? "1" : "0");
+    Db().Set("cursor.outline", cursor_.outline ? "1" : "0");
+    Db().Set("tablet.opacity", cursor_.varyOpacity ? "1" : "0");
+    Db().Set("tablet.color", cursor_.varyColor ? "1" : "0");
+    Db().Set("tablet.width", cursor_.varyWidth ? "1" : "0");
 }
 
 std::string ToolOptions::OptionsRml(const Tool& t) const
@@ -284,8 +295,17 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Check("opt-aa", "Antialias", true)) + Row(Check("opt-vector", "Create as vector", true));
         break;
     }
-    return Tabs(t.icon, t.kind == ToolKind::Brush || t.kind == ToolKind::Eraser || t.kind == ToolKind::Retouch ? "brush-off" : "settings") +
-        R"(<div class="tabpage">)" + page + "</div>";
+    // Second tab: cursor and tablet options, shared by all tools; the tablet only affects painting tools.
+    const bool painting = t.kind == ToolKind::Brush || t.kind == ToolKind::Eraser || t.kind == ToolKind::Retouch ||
+        t.kind == ToolKind::Tube;
+    const std::string cursorPage = R"(<fieldset style="margin-top: 6px;"><div class="legend">Cursors</div>)" +
+        Check("cur-precise", "Use precise cursors", cursor_.precise) + Check("cur-outline", "Show brush outlines", cursor_.outline) +
+        R"(</fieldset><fieldset style="margin-top: 12px;"><div class="legend">Pressure sensitive tablet</div>)" +
+        Check("tab-opacity", "Vary opacity", cursor_.varyOpacity, painting) + Check("tab-color", "Vary color", cursor_.varyColor, painting) +
+        Check("tab-width", "Vary width", cursor_.varyWidth, painting) + "</fieldset>";
+    return Tabs(t.icon, painting ? "brush-off" : "settings", tab_) +
+        std::format(R"(<div class="tabpage" id="tabpage-0"{}>)", tab_ == 0 ? "" : R"( style="display: none;")") + page + "</div>" +
+        std::format(R"(<div class="tabpage" id="tabpage-1"{}>)", tab_ == 1 ? "" : R"( style="display: none;")") + cursorPage + "</div>";
 }
 
 void ToolOptions::BuildNumEdits(Rml::Element* root)
@@ -350,9 +370,31 @@ void ToolOptions::SyncPreview()
     }
 }
 
+void ToolOptions::ShowTab(int tab)
+{
+    tab_ = tab;
+    Rml::ElementList tabs;
+    if (Rml::Element* body = doc_->GetElementById("tooloptions-body"))
+        body->QuerySelectorAll(tabs, ".tabs tab");
+    for (Rml::Element* t : tabs)
+        t->SetClass("sel", ParseInt(Attr(t, "tab", "0"), 0) == tab);
+    for (int i = 0; i < 2; ++i)
+        if (Rml::Element* page = doc_->GetElementById("tabpage-" + std::to_string(i))) {
+            if (i == tab)
+                page->RemoveProperty("display");
+            else
+                page->SetProperty("display", "none");
+        }
+}
+
 bool ToolOptions::OnClick(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    Rml::Element* body = doc_->GetElementById("tooloptions-body");
+    if (target->GetTagName() == "tab" && target->HasAttribute("tab") && body && body->Contains(target)) {
+        ShowTab(ParseInt(Attr(target, "tab", "0"), 0));
+        return true;
+    }
     Rml::Element* ne = ClosestClass(target, "numedit");
     if (!ne)
         return false;
@@ -418,6 +460,14 @@ bool ToolOptions::OnChange(Rml::Event& event)
     }
     if (target->GetId() == "opt-shape") {
         SyncPreview();
+        return true;
+    }
+    const std::string id = target->GetId();
+    if (bool* flag = id == "cur-precise" ? &cursor_.precise : id == "cur-outline" ? &cursor_.outline : id == "tab-opacity" ? &cursor_.varyOpacity
+                     : id == "tab-color"                    ? &cursor_.varyColor
+                     : id == "tab-width"                    ? &cursor_.varyWidth
+                                                            : nullptr) {
+        *flag = target->HasAttribute("checked");
         return true;
     }
     return false;

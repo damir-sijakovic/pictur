@@ -501,3 +501,7 @@ tab[disabled] { text-emboss: disabled; }
 .numedit.hue .bar .fill { background-color: #ff0000; }
 .numedit.light .bar .fill { background-color: #000000; }
 #cd-wheel { cursor: cross; }
+
+/* disabled check boxes (Tool Options tablet options for non-painting tools) */
+input.checkbox[disabled] { background-color: #d4d0c8; }
+.checkrow.disabled span { text-emboss: disabled; }

@@ -24,6 +24,13 @@ struct Tool {
     const char* color; // icon colour, to echo PSP's coloured tool glyphs
 };
 
+// The Cursor and Tablet tab. Shared by all tools, as in PSP.
+struct CursorOptions {
+    bool precise = false;  // crosshair instead of the tool cursor
+    bool outline = false;  // brush outline around the mouse on the image
+    bool varyOpacity = false, varyColor = false, varyWidth = false; // pressure sensitive tablet (not used yet)
+};
+
 class ToolOptions {
 public:
     explicit ToolOptions(Rml::ElementDocument* doc);
@@ -31,6 +38,7 @@ public:
     void BuildToolStrip();
     void Select(const std::string& toolId);
     const Tool& Current() const { return *current_; }
+    const CursorOptions& Cursor() const { return cursor_; }
 
     // Each tool keeps its own option values (while switching tools, and in pictur.db between sessions).
     void Capture(); // remember the values shown for the current tool
@@ -52,6 +60,7 @@ public:
 
 private:
     std::string OptionsRml(const Tool& tool) const;
+    void ShowTab(int tab);
     void SyncPreview();
     void Restore(); // apply remembered values to the options just built
 
@@ -59,6 +68,8 @@ private:
     const Tool* current_ = nullptr;
     std::map<std::string, std::map<std::string, std::string>> values_; // tool id -> option id -> value
     Rml::Element* barDrag_ = nullptr;
+    CursorOptions cursor_;
+    int tab_ = 0; // shown Tool Options tab, kept when switching tools
 };
 
 } // namespace pictur::ui

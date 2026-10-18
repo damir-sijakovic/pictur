@@ -43,13 +43,24 @@ Globals g;
 
 class LoggingSystemInterface final : public SystemInterface_GLFW {
 public:
-    using SystemInterface_GLFW::SystemInterface_GLFW;
+    explicit LoggingSystemInterface(GLFWwindow* window) : SystemInterface_GLFW(window), window_(window) {}
+
+    // "none" hides the cursor (precise cursors over images are drawn by the canvas).
+    void SetMouseCursor(const Rml::String& cursor_name) override
+    {
+        glfwSetInputMode(window_, GLFW_CURSOR, cursor_name == "none" ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
+        SystemInterface_GLFW::SetMouseCursor(cursor_name);
+    }
+
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
         static const char* names[] = {"always", "error", "assert", "warning", "info", "debug"};
         std::fprintf(stderr, "[rmlui %s] %s\n", names[std::min<int>(type, 5)], message.c_str());
         return true;
     }
+
+private:
+    GLFWwindow* window_;
 };
 
 void OnKey(GLFWwindow*, int key, int, int action, int mods)

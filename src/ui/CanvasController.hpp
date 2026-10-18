@@ -86,6 +86,8 @@ private:
     bool StartMove(doc::Document& d, bool floatSelection, const char* undoName);
     bool OverSelection(WindowManager::Image* image, Rml::Vector2f window) const;
     void UpdateHoverCursor(Rml::Vector2f mouse);
+    // Brush outline and precise crosshair under the mouse, drawn by inverting the screen.
+    void DrawCursor(NVGcontext* vg, WindowManager::Image* image, const Rect& r);
 
     Rml::ElementDocument* doc_;
     WindowManager& windows_;
@@ -117,7 +119,9 @@ private:
     WindowManager::Image* cropImage_ = nullptr;
     doc::IRect cropFrom_;
 
-    Rml::Element* cursorCanvas_ = nullptr; // canvas whose cursor is set to "move" while over the selection
+    Rml::Element* cursorCanvas_ = nullptr; // canvas whose cursor is changed: "move" over the selection, "none" for precise cursors
+    std::string cursorName_;
+    Rml::Vector2f mouse_{};                 // last mouse position (window coordinates)
 };
 
 } // namespace pictur::ui
