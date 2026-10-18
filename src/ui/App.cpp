@@ -91,11 +91,15 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         (background ? bg_ : fg_) = rgb;
         UpdateColors();
     };
+    host.pattern = [this](bool background, int w, int h) { return styles_->Fill(background, w, h); };
+    host.nullStyle = [this](bool background) { return styles_->Get(background).kind == StylePalette::Kind::None; };
     host.status = [this](const std::string& s) { SetStatus(s); };
     host.documentChanged = [this] { RefreshImageState(); };
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
     colors_ = std::make_unique<ColorDialog>(doc_);
+    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns");
+    styles_->RegisterPainters(renderer);
 
     LayerPalette::Host layerHost;
     layerHost.document = [this] { return ActiveDocument(); };
@@ -410,6 +414,7 @@ void App::LoadSettings()
     windows_->LoadState();
     menus_->SetChecked("view.rulers", windows_->Rulers());
     tools_->LoadState();
+    styles_->LoadState();
     for (const char* panel : {"toolstrip", "colorpanel"})
         if (auto shown = db.Get(std::string("ui.") + panel + ".visible"); shown && *shown == "0") {
             doc_->GetElementById(panel)->SetProperty("display", "none");
@@ -432,6 +437,7 @@ void App::SaveSettings() const
     SettingsDb& db = Db();
     db.Begin();
     db.Set("files.last_dir", lastDir_);
+    styles_->SaveState();
     db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
     db.Set("colors.bg", std::format("{:06x}", bg_ & 0xFFFFFF));
     std::string custom;
@@ -651,6 +657,10 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             CloseDialog();
             colors_->Accept();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-pattern") {
+            styles_->AcceptDialog();
+            CloseDialog();
+            SaveSettings();
         } else if (cmd == "dialog.ok" && top == "dlg-number") {
             const int value = ToolOptions::NumEditValue(doc_->GetElementById("num-value"));
             auto action = std::move(numberAction_);
@@ -770,6 +780,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
     } else if (cmd == "color.swap") {
         std::swap(fg_, bg_);
+        styles_->Swap();
         UpdateColors();
     } else {
         SetStatus(std::format("\"{}\" is not available yet.", source ? Attr(source, "tip", cmd) : cmd));
@@ -1057,6 +1068,21 @@ void App::SelectionCommand(const std::string& cmd)
     done();
 }
 
+void App::ShowPatternDialog(bool background)
+{
+    // Open images can be used as patterns too, as in PSP.
+    std::vector<StylePalette::OpenImage> images;
+    for (const auto& image : windows_->Images()) {
+        auto pattern = std::make_shared<doc::PatternImage>();
+        pattern->width = image->doc->Width();
+        pattern->height = image->doc->Height();
+        pattern->px = image->doc->Composite();
+        images.push_back({image->name, std::move(pattern)});
+    }
+    styles_->PrepareDialog(background, std::move(images));
+    ShowDialog("dlg-pattern");
+}
+
 void App::ShowColorDialog(bool background)
 {
     colors_->Prepare("Color", background ? bg_ : fg_, [this, background](unsigned rgb) {
@@ -1077,6 +1103,10 @@ void App::OnMouseDown(Rml::Event& event)
         tipShown_ = false;
     }
     if (TopDialog() == "dlg-color" && colors_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+        event.StopPropagation();
+        return;
+    }
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern") && styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
     }
@@ -1103,6 +1133,10 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern") && styles_->OnClick(event)) {
+        event.StopPropagation();
+        return;
+    }
     if (tools_->OnClick(event)) {
         event.StopPropagation();
         if (TopDialog() == "dlg-new")
@@ -1118,7 +1152,13 @@ void App::OnClick(Rml::Event& event)
         for (Rml::Element* e = target; e; e = e->GetParentNode()) {
             const std::string id = e->GetId();
             if (id == "cp-fg-style" || id == "cp-fg-small" || id == "cp-bg-style" || id == "cp-bg-small") {
-                ShowColorDialog(id == "cp-bg-style" || id == "cp-bg-small");
+                // The Styles swatches edit their style (colour or pattern); the small swatches always the colour.
+                const bool background = id == "cp-bg-style" || id == "cp-bg-small";
+                const auto kind = styles_->Get(background).kind;
+                if (id.ends_with("-style") && kind == StylePalette::Kind::Pattern)
+                    ShowPatternDialog(background);
+                else if (!id.ends_with("-style") || kind == StylePalette::Kind::Color)
+                    ShowColorDialog(background);
                 event.StopPropagation();
                 return;
             }
@@ -1199,6 +1239,8 @@ void App::OnChange(Rml::Event& event)
         return;
     if (TopDialog() == "dlg-color" && colors_->OnChange(event))
         return;
+    if (TopDialog() == "dlg-pattern" && styles_->OnChange(event))
+        return;
     Rml::Element* target = event.GetTargetElement();
     if (target->GetId() == "opt-zoom") {
         if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target)) {
@@ -1233,6 +1275,7 @@ void App::OnRawMouseMove(float x, float y)
     canvas_->OnMouseMove(mouse_);
     layers_->OnMouseMove(mouse_);
     colors_->OnMouseMove(x, y);
+    styles_->OnMouseMove(x, y);
 }
 
 bool App::OnWheel(double steps)
@@ -1263,6 +1306,7 @@ void App::OnRawMouseUp()
     canvas_->OnMouseUp();
     layers_->OnMouseUp();
     colors_->OnMouseUp();
+    styles_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)
@@ -1305,6 +1349,8 @@ void App::Update(double now)
     layers_->Update();
     if (TopDialog() == "dlg-color")
         colors_->Update();
+    if (TopDialog() == "dlg-pattern")
+        styles_->Update();
     menus_->Update(now);
     windows_->Update(now, mouse_);
     canvas_->Update(now);

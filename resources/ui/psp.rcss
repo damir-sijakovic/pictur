@@ -455,7 +455,7 @@ scrollbarvertical sliderarrowdec:active, scrollbarvertical sliderarrowinc:active
 scrollbarhorizontal sliderarrowdec:active, scrollbarhorizontal sliderarrowinc:active { bevel: thin-sunken; }
 scrollbarcorner { background-color: #d4d0c8; }
 .mdi .viewport scrollbarcorner { cursor: resize; }
-.mdi .viewport { overflow: auto; background-color: #808080; }
+.mdi .viewport { overflow: auto; background-color: #ffffff; pattern: wire; }
 .mdi .canvas { position: static; }
 
 /* ---- file dialog ----------------------------------------------------------- */
@@ -509,3 +509,26 @@ tab[disabled] { text-emboss: disabled; }
 /* disabled check boxes (Tool Options tablet options for non-painting tools) */
 input.checkbox[disabled] { background-color: #d4d0c8; }
 .checkrow.disabled span { text-emboss: disabled; }
+
+/* ---- Styles flyout ---------------------------------------------------------- */
+#style-flyout { position: absolute; display: none; flex-direction: row; bevel: raised; background-color: #d4d0c8; padding: 2px; z-index: 1700; }
+#style-flyout.shown { display: flex; }
+#style-flyout .fly-btn { width: 24px; height: 24px; icon-size: 18; }
+#style-flyout .fly-btn:hover { bevel: raised; }
+#style-flyout .fly-btn.sel { bevel: thin-sunken; pattern: dither; }
+#style-flyout .fly-btn[disabled] { opacity: 0.45; }
+
+/* ---- Pattern dialog --------------------------------------------------------- */
+#pd-body > div, #pd-body > input { position: absolute; }
+#pd-box { display: flex; flex-direction: row; bevel: sunken; padding: 2px; box-sizing: border-box; }
+#pd-preview { width: 72px; height: 81px; background-color: #ffffff; }
+#pd-drop { width: 15px; height: 81px; bevel: raised; icon-size: 10; margin-left: 0; }
+#pd-drop:active { bevel: pressed; }
+#pd-picker { display: none; left: 108px; top: -183px; width: 245px; height: 421px; overflow-y: scroll; background-color: #ffffff; bevel: frame; padding: 1px; z-index: 1800; }
+#pd-picker.shown { display: block; }
+.pp-item { display: inline-block; width: 76px; height: 84px; margin: 0; text-align: center; }
+.pp-item.sel { background-color: #0a246a; color: #ffffff; }
+.pp-item:hover .pp-name { color: #0a246a; }
+.pp-thumb { width: 72px; height: 68px; margin: 1px 2px 0 2px; }
+.pp-name { height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.button[disabled] { text-emboss: disabled; }

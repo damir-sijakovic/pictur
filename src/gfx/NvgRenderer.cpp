@@ -32,7 +32,7 @@ enum Bevel {
     BevelField,
     BevelFrame,
 };
-enum Pattern { PatternNone, PatternDither, PatternChecker };
+enum Pattern { PatternNone, PatternDither, PatternChecker, PatternWire };
 enum Emboss { EmbossNone, EmbossDisabled };
 
 Rml::PropertyId g_bevel, g_gradientTo, g_pattern, g_textEmboss, g_icon, g_iconSize, g_iconWeight;
@@ -75,7 +75,7 @@ void NvgRenderer::RegisterProperties()
                       "grip-h, field, frame")
                   .GetId();
     g_gradientTo = Spec::RegisterProperty("gradient-to", "transparent", false).AddParser("color").GetId();
-    g_pattern = Spec::RegisterProperty("pattern", "none", false).AddParser("keyword", "none, dither, checker").GetId();
+    g_pattern = Spec::RegisterProperty("pattern", "none", false).AddParser("keyword", "none, dither, checker, wire").GetId();
     g_textEmboss = Spec::RegisterProperty("text-emboss", "none", true).AddParser("keyword", "none, disabled").GetId();
     g_icon = Spec::RegisterProperty("icon", "", false).AddParser("string").GetId();
     g_iconSize = Spec::RegisterProperty("icon-size", "0", false).AddParser("number").GetId();
@@ -235,9 +235,30 @@ void NvgRenderer::DrawBox(Rml::Element* el, const Rect& b, float alpha)
         nvgFill(vg_);
     }
 
-    // Patterns: classic 50% dither (checked toolbar buttons) or transparency checkerboard.
+    // Patterns: classic 50% dither (checked toolbar buttons), transparency checkerboard or wire mesh.
     const int pattern = PropertyOr<int>(el, g_pattern, PatternNone);
-    if (pattern != PatternNone) {
+    if (pattern == PatternWire) {
+        // PSP's background around an image: light grey diagonal wires on white, as one textured quad.
+        static NVGcontext* owner = nullptr;
+        static int texture = 0;
+        if (owner != vg_ || !texture) {
+            unsigned char px[8 * 8 * 4];
+            for (int y = 0; y < 8; ++y)
+                for (int x = 0; x < 8; ++x) {
+                    const bool wire = (x - y + 8) % 8 == 0 || (x + y) % 8 == 0;
+                    unsigned char* p = px + (y * 8 + x) * 4;
+                    p[0] = p[1] = p[2] = wire ? 0xC0 : 0xFF;
+                    p[3] = 255;
+                }
+            texture = nvgCreateImageRGBA(vg_, 8, 8, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_NEAREST, px);
+            owner = vg_;
+        }
+        const Rect inner{b.x + bl, b.y + bt, b.w - bl - br, b.h - bt - bb};
+        nvgBeginPath(vg_);
+        nvgRect(vg_, inner.x, inner.y, inner.w, inner.h);
+        nvgFillPaint(vg_, nvgImagePattern(vg_, std::round(inner.x), std::round(inner.y), 8, 8, 0, texture, alpha));
+        nvgFill(vg_);
+    } else if (pattern != PatternNone) {
         const Rect inner{b.x + bl, b.y + bt, b.w - bl - br, b.h - bt - bb};
         nvgSave(vg_);
         nvgIntersectScissor(vg_, inner.x, inner.y, inner.w, inner.h);

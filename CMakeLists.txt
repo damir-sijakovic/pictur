@@ -42,6 +42,7 @@ add_library(pictur_doc STATIC
     src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Paint.cpp
+    src/doc/Pattern.cpp
     src/doc/Retouch.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
@@ -77,6 +78,7 @@ add_executable(pictur
     src/ui/FileDialog.cpp
     src/ui/LayerPalette.cpp
     src/ui/ColorDialog.cpp
+    src/ui/StylePalette.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)

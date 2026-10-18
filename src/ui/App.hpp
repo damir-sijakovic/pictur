@@ -7,6 +7,7 @@
 #include "ui/FileDialog.hpp"
 #include "ui/LayerPalette.hpp"
 #include "ui/MenuController.hpp"
+#include "ui/StylePalette.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
 
@@ -112,6 +113,7 @@ private:
     // Selections menu, Edit clipboard commands, Crop.
     void SelectionCommand(const std::string& cmd);
     void ShowColorDialog(bool background);
+    void ShowPatternDialog(bool background);
     void AskNumber(const std::string& title, const std::string& label, int value, int min, int max, std::function<void(int)> action);
 
     GLFWwindow* window_;
@@ -125,6 +127,7 @@ private:
     std::unique_ptr<FileDialog> files_;
     std::unique_ptr<LayerPalette> layers_;
     std::unique_ptr<ColorDialog> colors_;
+    std::unique_ptr<StylePalette> styles_;
     bool refreshPending_ = false;  // RefreshImageState on the next frame
     double wheel_ = 0;             // wheel movement not yet turned into zoom steps (touchpads send fractions)
     int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)
