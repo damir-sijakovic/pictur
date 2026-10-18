@@ -186,6 +186,22 @@ void RegisterPainters(NvgRenderer& renderer)
 
     // Brush preview: white well with the brush tip, hardness shown as a soft edge.
     // Tool Options brush preview: the real brush tip, black on white, shrunk when it does not fit.
+    // Styles swatch corner: a black right triangle filling the top-right half of the box, outlined in white
+    // so it shows on dark colours.
+    renderer.SetPainter("corner-arrow", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const float x0 = std::round(r.x), y0 = std::round(r.y), x1 = std::round(r.Right()), y1 = std::round(r.Bottom());
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, x0, y0);
+        nvgLineTo(vg, x1, y0);
+        nvgLineTo(vg, x1, y1);
+        nvgClosePath(vg);
+        nvgFillColor(vg, nvgRGB(0, 0, 0));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGB(255, 255, 255));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    });
+
     renderer.SetPainter("brush-preview", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
         doc::BrushSettings brush;

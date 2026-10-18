@@ -72,19 +72,19 @@
         </div>
         <div class="cp-label">Styles</div>
         <div class="cp-style-row">
-            <div class="cp-style" id="cp-fg-style" tip="Foreground and stroke properties" status="Foreground and stroke style: solid color, gradient, pattern or none."><div class="fill" id="cp-fg" paint="style-swatch" which="fg"/><div class="arrow"/></div>
+            <div class="cp-style" id="cp-fg-style" tip="Foreground and stroke properties" status="Foreground and stroke style: solid color, gradient, pattern or none."><div class="fill" id="cp-fg" paint="style-swatch" which="fg"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
         </div>
         <div class="cp-style-row second">
             <div class="cp-swap" cmd="color.swap" tip="Swap styles" status="Swap the foreground and background styles." style="margin-left: -21px;"/>
-            <div class="cp-style" id="cp-bg-style" tip="Background and fill properties" status="Background and fill style: solid color, gradient, pattern or none."><div class="fill" id="cp-bg" paint="style-swatch" which="bg"/><div class="arrow"/></div>
+            <div class="cp-style" id="cp-bg-style" tip="Background and fill properties" status="Background and fill style: solid color, gradient, pattern or none."><div class="fill" id="cp-bg" paint="style-swatch" which="bg"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
         </div>
         <div class="cp-label">Textures</div>
         <div class="cp-style-row">
-            <div class="cp-style tex" tip="Foreground texture" status="Foreground and stroke texture."><div class="fill"/><div class="arrow"/></div>
+            <div class="cp-style tex" tip="Foreground texture" status="Foreground and stroke texture."><div class="fill"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
         </div>
         <div class="cp-style-row second">
             <div class="cp-swap" cmd="texture.swap" tip="Swap textures" status="Swap the foreground and background textures." style="margin-left: -21px;"/>
-            <div class="cp-style tex" tip="Background texture" status="Background and fill texture."><div class="fill"/><div class="arrow"/></div>
+            <div class="cp-style tex" tip="Background texture" status="Background and fill texture."><div class="fill"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
         </div>
         <div id="cp-lock">
             <input type="checkbox" class="checkbox" id="cp-lock-check"/><span>Lock</span>
@@ -111,11 +111,11 @@
     <div class="pbody" id="tooloptions-body"></div>
 </div>
 
-<div class="palette rolled" id="pal-layers" style="left: 146px; top: 188px; width: 437px;">
+<div class="palette rolled resizable" id="pal-layers" style="left: 146px; top: 188px; width: 437px;">
     <div class="caption"><div class="ctitle" id="layers-title">Layer Palette</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
-    <div class="pbody" id="layers-body"><div class="layers-split">
-        <div style="width: 214px; display: flex; flex-direction: column;">
+    <div class="pbody" id="layers-body"><div class="layers-split stretch">
+        <div class="split-a" style="flex: 0.49 1 0; display: flex; flex-direction: column;">
             <div style="height: 20px; display: flex; flex-direction: row; align-items: center; padding-left: 4px;">
                 <btn cmd="layer.newraster" icon="copy" tip="Add New Layer" status="Create a new raster layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
                 <btn cmd="layer.delete" id="pal-layer-delete" icon="trash" tip="Delete Layer" status="Delete the current layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
@@ -124,8 +124,8 @@
             </div>
             <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; background-color: #d4d0c8; overflow: auto;"></div>
         </div>
-        <div style="width: 4px;"/>
-        <div style="flex: 1; display: flex; flex-direction: column;">
+        <div class="vsplit" status="Drag to share the width between the layer list and the layer properties."/>
+        <div class="split-b" style="flex: 0.51 1 0; display: flex; flex-direction: column;">
             <div class="tabs" style="padding-left: 2px;">
                 <tab class="sel" icon="adjustments" tip="Layer properties"/>
                 <tab icon="mask" tip="Mask properties"/>

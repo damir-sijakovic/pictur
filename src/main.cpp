@@ -45,10 +45,15 @@ class LoggingSystemInterface final : public SystemInterface_GLFW {
 public:
     explicit LoggingSystemInterface(GLFWwindow* window) : SystemInterface_GLFW(window), window_(window) {}
 
-    // "none" hides the cursor (precise cursors over images are drawn by the canvas).
+    // "none" hides the cursor (precise cursors over images are drawn by the canvas). Resize cursors are
+    // made here: GLFW 3.3 has only horizontal and vertical ones, so the diagonals are drawn.
     void SetMouseCursor(const Rml::String& cursor_name) override
     {
         glfwSetInputMode(window_, GLFW_CURSOR, cursor_name == "none" ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
+        if (GLFWcursor* c = ResizeCursor(cursor_name)) {
+            glfwSetCursor(window_, c);
+            return;
+        }
         SystemInterface_GLFW::SetMouseCursor(cursor_name);
     }
 
@@ -60,7 +65,54 @@ public:
     }
 
 private:
+    GLFWcursor* ResizeCursor(const Rml::String& name)
+    {
+        if (name == "ew-resize")
+            return ew_ ? ew_ : ew_ = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
+        if (name == "ns-resize")
+            return ns_ ? ns_ : ns_ = glfwCreateStandardCursor(GLFW_VRESIZE_CURSOR);
+        if (name == "nwse-resize" || name == "resize")
+            return nwse_ ? nwse_ : nwse_ = DiagonalCursor(false);
+        if (name == "nesw-resize")
+            return nesw_ ? nesw_ : nesw_ = DiagonalCursor(true);
+        return nullptr;
+    }
+
+    // A 17x17 double-headed diagonal arrow, black with a white outline.
+    static GLFWcursor* DiagonalCursor(bool flip)
+    {
+        constexpr int n = 17;
+        bool ink[n][n] = {};
+        for (int i = 2; i <= 14; ++i)
+            ink[i][i] = true;
+        for (int k = 0; k < 5; ++k) {
+            // Arrow heads at both ends of the diagonal.
+            ink[1][1 + k] = ink[1 + k][1] = true;
+            ink[15][15 - k] = ink[15 - k][15] = true;
+        }
+        unsigned char px[n * n * 4] = {};
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                const int sx = flip ? n - 1 - x : x;
+                bool outline = false;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int yy = y + dy, xx = sx + dx;
+                        if (yy >= 0 && xx >= 0 && yy < n && xx < n && ink[yy][xx])
+                            outline = true;
+                    }
+                unsigned char* p = px + (y * n + x) * 4;
+                if (ink[y][sx])
+                    p[0] = p[1] = p[2] = 0, p[3] = 255;
+                else if (outline)
+                    p[0] = p[1] = p[2] = 255, p[3] = 255;
+            }
+        GLFWimage image{n, n, px};
+        return glfwCreateCursor(&image, n / 2, n / 2);
+    }
+
     GLFWwindow* window_;
+    GLFWcursor *ew_ = nullptr, *ns_ = nullptr, *nwse_ = nullptr, *nesw_ = nullptr;
 };
 
 void OnKey(GLFWwindow*, int key, int, int action, int mods)

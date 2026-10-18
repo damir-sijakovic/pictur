@@ -66,6 +66,12 @@ public:
     Image* Active() const { return active_; }
     const std::vector<std::unique_ptr<Image>>& Images() const { return images_; }
     Image* FindByElement(Rml::Element* el) const;
+    // Which window edges (1 left, 2 right, 4 top, 8 bottom) are within grabbing distance of the mouse.
+    int EdgesAt(Image* image, Rml::Vector2f mouse) const;
+    int EdgesAt(Rml::Element* window, Rml::Vector2f mouse) const;
+    // Resizable palettes (class "resizable"): edges under the mouse; only sideways while rolled up.
+    int PaletteEdgesAt(Rml::Element* palette, Rml::Vector2f mouse) const;
+    void UpdateEdgeCursor(Rml::Vector2f mouse);
 
     // Commands from caption buttons: win.min / win.max / win.close / palette.pin / palette.close.
     bool Command(const std::string& cmd, Rml::Element* source);
@@ -93,6 +99,8 @@ private:
         Rml::Element* el = nullptr;
         Rml::Vector2f startMouse{}, startPos{}, startSize{};
         int edges = 0; // 0 = move; bit 1 left, 2 right, 4 top, 8 bottom
+        Rml::Element* stretch = nullptr; // resizable palettes: the part that takes the height change
+        float stretchStart = 0;
     };
     struct PaletteState {
         Rml::Element* el;
@@ -114,6 +122,9 @@ private:
     int counter_ = 0;
     bool rulers_ = true;
     Drag drag_;
+    Rml::Element* edgeCursorEl_ = nullptr; // image window showing a resize cursor
+    Rml::Element* splitDrag_ = nullptr;   // .vsplit divider being dragged
+    void SetSplit(Rml::Element* divider, float ratio);
     Rml::Element* lastCaptionEl_ = nullptr;
     double lastCaptionTime_ = 0;
     std::vector<PaletteState> palettes_;

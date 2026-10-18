@@ -234,6 +234,8 @@ void WindowManager::Close(Image* image)
         return;
     if (drag_.el == image->el)
         drag_ = {};
+    if (edgeCursorEl_ == image->el)
+        edgeCursorEl_ = nullptr;
     if (onClosing)
         onClosing(image);
     workspace_->RemoveChild(image->el);
@@ -439,6 +441,16 @@ void WindowManager::LoadState()
         }
         if (auto visible = Db().Get(key + "visible"))
             SetPaletteVisible(p.el->GetId(), *visible == "1");
+        if (p.el->IsClassSet("resizable")) {
+            if (auto w = Db().Get(key + "width"))
+                SetPx(p.el, "width", std::max(120.f, float(std::atoi(w->c_str()))));
+            if (auto h = Db().Get(key + "height"))
+                if (Rml::Element* stretch = p.el->QuerySelector(".stretch"))
+                    SetPx(stretch, "height", std::max(40.f, float(std::atoi(h->c_str()))));
+            if (auto split = Db().Get(key + "split"))
+                if (Rml::Element* divider = p.el->QuerySelector(".vsplit"))
+                    SetSplit(divider, float(std::atof(split->c_str())));
+        }
     }
     if (auto rulers = Db().Get("view.rulers"))
         SetRulers(*rulers == "1");
@@ -452,6 +464,13 @@ void WindowManager::SaveState() const
         Db().Set(key + "y", std::to_string(int(p.el->GetOffsetTop())));
         Db().Set(key + "pinned", p.el->HasAttribute("pinned") ? "1" : "0");
         Db().Set(key + "visible", IsPaletteVisible(p.el->GetId()) ? "1" : "0");
+        if (p.el->IsClassSet("resizable")) {
+            Db().Set(key + "width", std::to_string(int(std::lround(Size(p.el).x))));
+            if (Rml::Element* stretch = p.el->QuerySelector(".stretch"))
+                Db().Set(key + "height", std::to_string(int(std::lround(stretch->GetBox().GetSize().y))));
+            if (Rml::Element* divider = p.el->QuerySelector(".vsplit"); divider && divider->HasAttribute("ratio"))
+                Db().Set(key + "split", divider->GetAttribute<Rml::String>("ratio", "0.49"));
+        }
     }
     Db().Set("view.rulers", rulers_ ? "1" : "0");
 }
@@ -481,11 +500,23 @@ bool WindowManager::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     if (button != 0)
         return false;
 
+    // Column dividers inside palettes.
+    if (target->IsClassSet("vsplit")) {
+        splitDrag_ = target;
+        return true;
+    }
+
     // Dialogs and palettes move by their caption.
     Rml::Element* win = ClosestClass(target, "palette");
     if (!win)
         win = ClosestClass(target, "dialog");
     if (win) {
+        if (const int edges = win->IsClassSet("palette") ? PaletteEdgesAt(win, mouse) : 0) {
+            Rml::Element* stretch = win->QuerySelector(".stretch");
+            drag_ = {win, mouse, {win->GetOffsetLeft(), win->GetOffsetTop()}, Size(win), edges, stretch,
+                stretch ? stretch->GetBox().GetSize().y : 0.f};
+            return true;
+        }
         if (ClosestClass(target, "caption")) {
             drag_ = {win, mouse, {win->GetOffsetLeft(), win->GetOffsetTop()}, Size(win), 0};
             return true;
@@ -497,6 +528,17 @@ bool WindowManager::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     if (!image)
         return false;
     Activate(image);
+    // Window edges resize, whatever part of the window is under them (caption, rulers, scrollbars); the
+    // bottom-right grip and the corner between the scrollbars resize from the corner.
+    if (!image->maximized && !image->minimized) {
+        int edges = EdgesAt(image, mouse);
+        if (target->IsClassSet("resize-grip") || target->GetTagName() == "scrollbarcorner")
+            edges = 2 | 8;
+        if (edges) {
+            drag_ = {image->el, mouse, {image->el->GetOffsetLeft(), image->el->GetOffsetTop()}, Size(image->el), edges};
+            return true;
+        }
+    }
     if (ClosestClass(target, "caption")) {
         // Double click on the caption maximizes or restores (RmlUi's dblclick needs the first click to propagate).
         const double t = Rml::GetSystemInterface()->GetElapsedTime();
@@ -510,26 +552,6 @@ bool WindowManager::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         if (!image->maximized)
             drag_ = {image->el, mouse, {image->el->GetOffsetLeft(), image->el->GetOffsetTop()}, Size(image->el), 0};
         return true;
-    }
-    // The bottom-right resize grip and the corner between the scrollbars both resize from the corner.
-    const bool corner = target->IsClassSet("resize-grip") || target->GetTagName() == "scrollbarcorner";
-    if ((target == image->el || corner) && !image->maximized && !image->minimized) {
-        const Rml::Vector2f p = Pos(image->el), s = Size(image->el);
-        int edges = 0;
-        if (mouse.x < p.x + kEdgeGrab)
-            edges |= 1;
-        if (mouse.x >= p.x + s.x - kEdgeGrab)
-            edges |= 2;
-        if (mouse.y < p.y + kEdgeGrab)
-            edges |= 4;
-        if (mouse.y >= p.y + s.y - kEdgeGrab)
-            edges |= 8;
-        if (corner)
-            edges = 2 | 8;
-        if (edges) {
-            drag_ = {image->el, mouse, {image->el->GetOffsetLeft(), image->el->GetOffsetTop()}, s, edges};
-            return true;
-        }
     }
     return false;
 }
@@ -546,10 +568,91 @@ bool WindowManager::OnDoubleClick(Rml::Event& event)
     return false;
 }
 
+int WindowManager::EdgesAt(Image* image, Rml::Vector2f mouse) const
+{
+    return EdgesAt(image->el, mouse);
+}
+
+int WindowManager::PaletteEdgesAt(Rml::Element* palette, Rml::Vector2f mouse) const
+{
+    if (!palette->IsClassSet("resizable"))
+        return 0;
+    const int edges = EdgesAt(palette, mouse);
+    return palette->IsClassSet("rolled") ? edges & (1 | 2) : edges;
+}
+
+int WindowManager::EdgesAt(Rml::Element* window, Rml::Vector2f mouse) const
+{
+    const Rml::Vector2f p = Pos(window), s = Size(window);
+    if (mouse.x < p.x || mouse.y < p.y || mouse.x >= p.x + s.x || mouse.y >= p.y + s.y)
+        return 0;
+    int edges = 0;
+    if (mouse.x < p.x + kEdgeGrab)
+        edges |= 1;
+    if (mouse.x >= p.x + s.x - kEdgeGrab)
+        edges |= 2;
+    if (mouse.y < p.y + kEdgeGrab)
+        edges |= 4;
+    if (mouse.y >= p.y + s.y - kEdgeGrab)
+        edges |= 8;
+    return edges;
+}
+
+void WindowManager::UpdateEdgeCursor(Rml::Vector2f mouse)
+{
+    // Resize cursors along the edges of the image window under the mouse.
+    Rml::Element* hover = doc_->GetContext()->GetHoverElement();
+    Image* image = hover ? FindByElement(hover) : nullptr;
+    int edges = image && !image->maximized && !image->minimized ? EdgesAt(image, mouse) : 0;
+    Rml::Element* window = image ? image->el : nullptr;
+    if (Rml::Element* palette = hover ? ClosestClass(hover, "palette") : nullptr) {
+        edges = PaletteEdgesAt(palette, mouse);
+        window = palette;
+    }
+    if (hover && (hover->IsClassSet("resize-grip") || hover->GetTagName() == "scrollbarcorner"))
+        edges = 2 | 8;
+    const char* cursor = edges == (1 | 4) || edges == (2 | 8) ? "nwse-resize"
+        : edges == (2 | 4) || edges == (1 | 8)                 ? "nesw-resize"
+        : edges & (1 | 2)                                      ? "ew-resize"
+        : edges & (4 | 8)                                      ? "ns-resize"
+                                                               : nullptr;
+    Rml::Element* el = cursor ? window : nullptr;
+    if (edgeCursorEl_ && (edgeCursorEl_ != el || !cursor))
+        edgeCursorEl_->RemoveProperty("cursor");
+    if (el)
+        el->SetProperty("cursor", cursor);
+    edgeCursorEl_ = el;
+}
+
+void WindowManager::SetSplit(Rml::Element* divider, float ratio)
+{
+    Rml::Element* parent = divider->GetParentNode();
+    Rml::Element* a = parent ? parent->QuerySelector(".split-a") : nullptr;
+    Rml::Element* b = parent ? parent->QuerySelector(".split-b") : nullptr;
+    if (!a || !b)
+        return;
+    // Keep both columns at least 80 px wide.
+    // Before the first layout the width is unknown: then only keep the ratio sensible.
+    const float total = Size(parent).x - Size(divider).x;
+    const float lo = total > 160 ? 80.f / total : 0.1f;
+    ratio = std::clamp(ratio, lo, 1 - lo);
+    a->SetProperty("flex", std::format("{:.4f} 1 0", ratio));
+    b->SetProperty("flex", std::format("{:.4f} 1 0", 1 - ratio));
+    divider->SetAttribute("ratio", std::format("{:.4f}", ratio));
+}
+
 void WindowManager::OnMouseMove(Rml::Vector2f mouse)
 {
-    if (!drag_.el)
+    if (splitDrag_) {
+        Rml::Element* parent = splitDrag_->GetParentNode();
+        const float x0 = Pos(parent).x, w = Size(parent).x - Size(splitDrag_).x;
+        SetSplit(splitDrag_, (mouse.x - x0 - Size(splitDrag_).x / 2) / std::max(1.f, w));
         return;
+    }
+    if (!drag_.el) {
+        UpdateEdgeCursor(mouse);
+        return;
+    }
     const Rml::Vector2f d = mouse - drag_.startMouse;
     if (drag_.edges == 0) {
         float x = drag_.startPos.x + d.x, y = drag_.startPos.y + d.y;
@@ -583,11 +686,20 @@ void WindowManager::OnMouseMove(Rml::Vector2f mouse)
     }
     if (drag_.edges & 8)
         h = std::max(kMinH, h + d.y);
+    if (drag_.stretch) {
+        // A palette keeps its natural height: the stretching part takes the change.
+        SetPx(drag_.el, "left", std::round(x));
+        SetPx(drag_.el, "top", std::round(y));
+        SetPx(drag_.el, "width", std::round(w));
+        SetPx(drag_.stretch, "height", std::round(std::max(40.f, drag_.stretchStart + h - drag_.startSize.y)));
+        return;
+    }
     SetRect(drag_.el, x, y, w, h);
 }
 
 void WindowManager::OnMouseUp()
 {
+    splitDrag_ = nullptr;
     drag_ = {};
 }
 
