@@ -292,6 +292,35 @@
     </div>
 </div>
 
+<div class="dialog active" id="dlg-color" style="width: 372px;">
+    <div class="caption"><div class="ctitle" id="cd-title">Color</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="cd-body" style="position: relative; height: 424px; padding: 0;">
+        <div class="cd-label" style="left: 10px; top: 11px; width: 120px; height: 13px;">Bas<u>i</u>c colors</div>
+        <div id="cd-basic" class="cd-grid" style="left: 10px; top: 28px; width: 120px; height: 98px;"></div>
+        <div class="cd-label" style="left: 10px; top: 135px; width: 118px; height: 13px;"><u>C</u>ustom colors</div>
+        <div id="cd-custom" class="cd-grid" style="left: 10px; top: 151px; width: 120px; height: 32px;"></div>
+        <div class="button cd-abs" id="cd-add" style="left: 33px; top: 188px; width: 75px; height: 23px;"><u>A</u>dd Custom</div>
+        <div id="cd-wheel" paint="color-wheel" style="left: 141px; top: 11px; width: 207px; height: 200px;" status="Click or drag on the ring to choose the hue; in the square, saturation runs left to right and lightness top to bottom."/>
+        <fieldset class="cd-abs" style="left: 10px; top: 224px; width: 264px; height: 154px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Current color</div></fieldset>
+        <div class="cd-flabel" style="left: 15px; top: 249px; width: 38px; height: 13px;"><u>R</u>ed:</div><div class="cd-abs" style="left: 60px; top: 244px;"><div class="numedit cd-num red" id="cd-red" value="0" min="0" max="255"/></div>
+        <div class="cd-flabel" style="left: 15px; top: 281px; width: 38px; height: 13px;"><u>G</u>reen:</div><div class="cd-abs" style="left: 60px; top: 276px;"><div class="numedit cd-num green" id="cd-green" value="0" min="0" max="255"/></div>
+        <div class="cd-flabel" style="left: 15px; top: 314px; width: 38px; height: 13px;"><u>B</u>lue:</div><div class="cd-abs" style="left: 60px; top: 309px;"><div class="numedit cd-num blue" id="cd-blue" value="0" min="0" max="255"/></div>
+        <div class="cd-flabel" style="left: 142px; top: 249px; width: 38px; height: 13px;"><u>H</u>ue:</div><div class="cd-abs" style="left: 188px; top: 244px;"><div class="numedit cd-num hue" id="cd-hue" value="0" min="0" max="255"/></div>
+        <div class="cd-flabel" style="left: 142px; top: 281px; width: 38px; height: 13px;"><u>S</u>at:</div><div class="cd-abs" style="left: 188px; top: 276px;"><div class="numedit cd-num sat" id="cd-sat" value="0" min="0" max="255"/></div>
+        <div class="cd-flabel" style="left: 142px; top: 314px; width: 38px; height: 13px;"><u>L</u>ight:</div><div class="cd-abs" style="left: 188px; top: 309px;"><div class="numedit cd-num light" id="cd-light" value="0" min="0" max="255"/></div>
+        <div class="checkrow cd-abs" style="left: 21px; top: 346px;"><input type="checkbox" class="checkbox" id="cd-link" checked=""/><span>Lin<u>k</u> colors</span></div>
+        <div class="cd-abs" style="left: 123px; top: 351px;">H<u>T</u>ML code:</div>
+        <input type="text" class="text cd-abs" id="cd-html" style="left: 188px; top: 346px; width: 75px; height: 23px;"/>
+        <div class="cd-label" style="left: 291px; top: 228px; width: 57px; height: 13px;"><u>N</u>ew color</div>
+        <div id="cd-new" class="cd-color" style="left: 291px; top: 244px; width: 57px; height: 55px;" tip="New color"/>
+        <div class="cd-label" style="left: 291px; top: 307px; width: 57px; height: 13px;"><u>O</u>ld color</div>
+        <div id="cd-old" class="cd-color" style="left: 291px; top: 323px; width: 57px; height: 55px;" tip="Old color - click to go back to it"/>
+        <div class="button default cd-abs" cmd="dialog.ok" style="left: 44px; top: 388px; width: 75px; height: 23px;">OK</div>
+        <div class="button cd-abs" cmd="dialog.cancel" style="left: 142px; top: 388px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button cd-abs" cmd="dialog.help" style="left: 242px; top: 388px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-msg" style="min-width: 300px; max-width: 460px;">
     <div class="caption"><div class="ctitle" id="msg-title">Pictur</div><div class="cbtn close" cmd="msg.cancel" icon="x"/></div>
     <div class="dbody">

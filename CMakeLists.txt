@@ -50,6 +50,7 @@ add_executable(pictur
     src/ui/CanvasController.cpp
     src/ui/FileDialog.cpp
     src/ui/LayerPalette.cpp
+    src/ui/ColorDialog.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)

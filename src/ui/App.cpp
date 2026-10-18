@@ -103,6 +103,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     host.documentChanged = [this] { RefreshImageState(); };
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
+    colors_ = std::make_unique<ColorDialog>(doc_);
 
     LayerPalette::Host layerHost;
     layerHost.document = [this] { return ActiveDocument(); };
@@ -117,6 +118,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     renderer.SetPainter("canvas", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) { canvas_->DrawCanvas(vg, el, r); });
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
+    renderer.SetPainter("color-wheel", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { colors_->DrawWheel(vg, r); });
 
     // Capture phase: menus and window dragging see clicks before the target does.
     for (auto id : {Rml::EventId::Mousedown, Rml::EventId::Click, Rml::EventId::Dblclick, Rml::EventId::Mousemove, Rml::EventId::Mouseover})
@@ -410,6 +412,17 @@ void App::LoadSettings()
             fg_ = unsigned(std::strtoul(line.c_str() + 3, nullptr, 16));
         else if (line.starts_with("bg="))
             bg_ = unsigned(std::strtoul(line.c_str() + 3, nullptr, 16));
+        else if (line.starts_with("custom=")) {
+            // 16 custom colours of the Color dialog, comma separated.
+            size_t i = 0, pos = 7;
+            while (i < 16 && pos < line.size()) {
+                colors_->CustomColors()[i++] = unsigned(std::strtoul(line.c_str() + pos, nullptr, 16));
+                pos = line.find(',', pos);
+                if (pos == std::string::npos)
+                    break;
+                ++pos;
+            }
+        }
     }
 }
 
@@ -421,6 +434,10 @@ void App::SaveSettings() const
     out << "dir=" << lastDir_ << "\n" << std::format("fg={:06x}\nbg={:06x}\n", fg_, bg_);
     for (const std::string& r : recent_)
         out << "recent=" << r << "\n";
+    out << "custom=";
+    for (size_t i = 0; i < 16; ++i)
+        out << std::format("{}{:06x}", i ? "," : "", colors_->CustomColors()[i]);
+    out << "\n";
 }
 
 void App::AddRecent(const std::string& path)
@@ -622,6 +639,11 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const unsigned color = bg == "white" ? 0xFFFFFF : bg == "black" ? 0x000000 : bg == "fg" ? fg_ : bg == "bg" ? bg_ : 0xFFFFFF;
             CloseDialog();
             windows_->CreateImage(std::make_unique<doc::Document>(w, h, bg == "transparent", color));
+        } else if (cmd == "dialog.ok" && top == "dlg-color") {
+            colors_->Update();
+            CloseDialog();
+            colors_->Accept();
+            SaveSettings();
         } else if (cmd == "dialog.ok" && top == "dlg-number") {
             const int value = ToolOptions::NumEditValue(doc_->GetElementById("num-value"));
             auto action = std::move(numberAction_);
@@ -1028,6 +1050,15 @@ void App::SelectionCommand(const std::string& cmd)
     done();
 }
 
+void App::ShowColorDialog(bool background)
+{
+    colors_->Prepare("Color", background ? bg_ : fg_, [this, background](unsigned rgb) {
+        (background ? bg_ : fg_) = rgb;
+        UpdateColors();
+    });
+    ShowDialog("dlg-color");
+}
+
 // ---- events ------------------------------------------------------------------
 
 void App::OnMouseDown(Rml::Event& event)
@@ -1037,6 +1068,10 @@ void App::OnMouseDown(Rml::Event& event)
     if (tipShown_) {
         doc_->GetElementById("tooltip")->SetClass("shown", false);
         tipShown_ = false;
+    }
+    if (TopDialog() == "dlg-color" && colors_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+        event.StopPropagation();
+        return;
     }
     if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event) || layers_->OnMouseDown(event, mouse_) || windows_->OnMouseDown(event, mouse_) ||
         canvas_->OnMouseDown(event, mouse_)) {
@@ -1066,6 +1101,21 @@ void App::OnClick(Rml::Event& event)
         if (TopDialog() == "dlg-new")
             UpdateNewImageMemory();
         return;
+    }
+    if (TopDialog() == "dlg-color" && colors_->OnClick(event)) {
+        event.StopPropagation();
+        return;
+    }
+    // Clicking the colour swatches (not their style arrows) opens the Color dialog.
+    if (dialogs_.empty() && !ClosestClass(target, "arrow")) {
+        for (Rml::Element* e = target; e; e = e->GetParentNode()) {
+            const std::string id = e->GetId();
+            if (id == "cp-fg-style" || id == "cp-fg-small" || id == "cp-bg-style" || id == "cp-bg-small") {
+                ShowColorDialog(id == "cp-bg-style" || id == "cp-bg-small");
+                event.StopPropagation();
+                return;
+            }
+        }
     }
     if (TopDialog() == "dlg-file" && files_->OnClick(event)) {
         event.StopPropagation();
@@ -1140,6 +1190,8 @@ void App::OnChange(Rml::Event& event)
 {
     if (TopDialog() == "dlg-file" && files_->OnChange(event))
         return;
+    if (TopDialog() == "dlg-color" && colors_->OnChange(event))
+        return;
     Rml::Element* target = event.GetTargetElement();
     if (target->GetId() == "opt-zoom") {
         if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target)) {
@@ -1173,6 +1225,7 @@ void App::OnRawMouseMove(float x, float y)
     tools_->OnMouseMove(x);
     canvas_->OnMouseMove(mouse_);
     layers_->OnMouseMove(mouse_);
+    colors_->OnMouseMove(x, y);
 }
 
 void App::OnRawMouseUp()
@@ -1181,6 +1234,7 @@ void App::OnRawMouseUp()
     tools_->OnMouseUp();
     canvas_->OnMouseUp();
     layers_->OnMouseUp();
+    colors_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)
@@ -1221,6 +1275,8 @@ void App::Update(double now)
         RefreshImageState();
     }
     layers_->Update();
+    if (TopDialog() == "dlg-color")
+        colors_->Update();
     menus_->Update(now);
     windows_->Update(now, mouse_);
     canvas_->Update(now);

@@ -482,3 +482,22 @@ selectvalue .indent { display: none; }
 mi.current { font-weight: bold; }
 .dlg-tabs tab.text { width: auto; padding: 2px 8px 0 8px; }
 tab[disabled] { text-emboss: disabled; }
+
+/* ---- Color dialog ---------------------------------------------------------- */
+#cd-body > div, #cd-body > input, #cd-body > fieldset { position: absolute; }
+.cd-label { text-align: center; white-space: nowrap; }
+.cd-flabel { text-align: right; white-space: nowrap; }
+.cd-abs { position: absolute; }
+.cd-abs.button { padding-top: 4px; }
+.cd-grid { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+.cd-swatch { width: 13px; height: 13px; margin: 1px 1px 2px 1px; bevel: sunken; }
+.cd-swatch:hover { border: 1px #000000; }
+.cd-swatch.slot { bevel: frame; }
+.cd-color { bevel: sunken; }
+.cd-num { width: 75px; }
+.numedit.red .bar .fill { background-color: #ff0000; }
+.numedit.green .bar .fill { background-color: #00c000; }
+.numedit.blue .bar .fill { background-color: #0000ff; }
+.numedit.hue .bar .fill { background-color: #ff0000; }
+.numedit.light .bar .fill { background-color: #000000; }
+#cd-wheel { cursor: cross; }
