@@ -138,7 +138,8 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     case ToolKind::Zoom:
         page = R"(<div style="height: 60px;"/><div style="text-align: center;">Zoom:</div>)"
                R"(<div style="text-align: center; margin-top: 4px;"><select id="opt-zoom" style="width: 48px;">)"
-               R"(<option>1:5</option><option>1:2</option><option selected="">1:1</option><option>2:1</option><option>5:1</option><option>10:1</option></select></div>)"
+               R"(<option value="0.2">1:5</option><option value="0.5">1:2</option><option value="1" selected="">1:1</option>)"
+               R"(<option value="2">2:1</option><option value="5">5:1</option><option value="10">10:1</option></select></div>)"
                R"(<div style="height: 56px;"/>)";
         break;
     case ToolKind::Deform:

@@ -382,6 +382,7 @@ mi[disabled]:hover .mi-icon, mi[disabled].hot .mi-icon { text-emboss: disabled; 
 
 /* ---- dialogs --------------------------------------------------------------- */
 #modal-shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1500; display: none; }
+.dialog.under { z-index: 1400; }
 #modal-shade.shown { display: block; }
 .dialog {
     position: absolute;
@@ -442,3 +443,25 @@ scrollbarhorizontal sliderarrowdec:active, scrollbarhorizontal sliderarrowinc:ac
 scrollbarcorner { background-color: #d4d0c8; }
 .mdi .viewport { overflow: auto; background-color: #808080; }
 .mdi .canvas { position: static; }
+
+/* ---- file dialog ----------------------------------------------------------- */
+.fd-main { display: flex; flex-direction: row; height: 300px; margin-top: 6px; }
+.fd-listbox { flex: 1; display: flex; flex-direction: column; bevel: sunken; padding: 2px; background-color: #ffffff; }
+.fd-header { display: flex; flex-direction: row; height: 18px; flex-shrink: 0; }
+.fd-header div { background-color: #d4d0c8; bevel: raised; padding: 2px 4px 0 6px; white-space: nowrap; }
+#fd-list { flex: 1; overflow: auto; }
+.fd-row { display: flex; flex-direction: row; align-items: center; height: 18px; white-space: nowrap; }
+.fd-row .fd-ic { width: 16px; height: 16px; icon-size: 15; margin: 0 4px 0 2px; flex-shrink: 0; color: #303030; }
+.fd-row .fd-ic.dir { color: #e8c040; }
+.fd-name { width: 220px; flex-shrink: 0; overflow: hidden; }
+.fd-row .fd-name { width: 198px; padding: 1px 2px; }
+.fd-size { width: 70px; flex-shrink: 0; text-align: right; padding-right: 6px; }
+.fd-type { width: 84px; flex-shrink: 0; overflow: hidden; }
+.fd-date { flex: 1; overflow: hidden; }
+.fd-row.sel .fd-name { background-color: #0a246a; color: #ffffff; }
+.fd-side { width: 150px; margin-left: 8px; display: flex; flex-direction: column; }
+.fd-preview-frame { height: 136px; bevel: sunken; padding: 2px; background-color: #ffffff; }
+#fd-preview { width: 100%; height: 100%; }
+#fd-info { margin-top: 6px; text-align: center; }
+#msg-buttons .button { margin: 0 4px; }
+selectvalue .indent { display: none; }

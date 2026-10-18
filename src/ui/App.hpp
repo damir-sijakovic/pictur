@@ -1,14 +1,18 @@
 #pragma once
-// The main window: wires the RmlUi document to the menu, window and tool controllers.
+// The main window: wires the RmlUi document to the menu, window, tool, canvas and file controllers.
 
+#include "ui/CanvasController.hpp"
+#include "ui/FileDialog.hpp"
 #include "ui/MenuController.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
 
 #include <RmlUi/Core/EventListener.h>
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 struct GLFWwindow;
 
@@ -17,6 +21,10 @@ class Context;
 class ElementDocument;
 } // namespace Rml
 
+namespace pictur {
+class NvgRenderer;
+}
+
 namespace pictur::ui {
 
 class App final : public Rml::EventListener {
@@ -24,50 +32,78 @@ public:
     App(GLFWwindow* window, Rml::Context* context);
     ~App() override;
 
-    bool Load(const std::string& resourceDir);
+    bool Load(const std::string& resourceDir, NvgRenderer& renderer);
     void Update(double now);
 
-    // Raw keyboard input before RmlUi sees it; returns true when consumed (menu keys, Alt).
+    // Raw keyboard input before RmlUi sees it; returns true when consumed (menu keys, Alt, accelerators).
     bool OnKey(int glfwKey, int action, int mods);
 
     // Mouse position and release straight from GLFW, so drags keep working outside elements.
     void OnRawMouseMove(float x, float y);
     void OnRawMouseUp();
 
+    // The window's close button: asks to save changed images first.
+    void RequestQuit();
+
+    // Opens an image file in a new window (also used for files given on the command line).
+    bool OpenFile(const std::string& path);
+
     void ProcessEvent(Rml::Event& event) override;
 
     void Execute(const std::string& cmd, Rml::Element* source = nullptr);
     void SetStatus(const std::string& text);
     void RefreshImageState();
-    void ShowDialog(const std::string& id);
-    void CloseDialog();
 
     Rml::ElementDocument* Doc() const { return doc_; }
-    Rml::Context* Context() const { return context_; }
-    WindowManager& Windows() { return *windows_; }
-    ToolOptions& Tools() { return *tools_; }
-
-    unsigned Foreground() const { return fg_; }
-    unsigned Background() const { return bg_; }
 
 private:
+    using Answer = std::function<void(int button)>;
+
+    // Modal dialogs stack: the top one takes input, the ones below are dimmed behind the shade.
+    void ShowDialog(const std::string& id);
+    void CloseDialog();
+    std::string TopDialog() const { return dialogs_.empty() ? std::string() : dialogs_.back(); }
+    // Classic message box. icon: "warning", "question", "info", "error". Esc picks the last button.
+    void MessageBox(const std::string& title, const std::string& text, const std::string& icon, const std::vector<std::string>& buttons,
+        Answer answer);
+
     void OnMouseDown(Rml::Event& event);
     void OnClick(Rml::Event& event);
+    void OnDoubleClick(Rml::Event& event);
     void OnMouseMove(Rml::Event& event);
     void OnMouseOver(Rml::Event& event);
     void OnChange(Rml::Event& event);
     void UpdateTooltip(double now);
     void UpdateColors();
     void UpdateColorReadout(Rml::Element* field, Rml::Vector2f mouse);
-    void TogglePalette(const std::string& paletteId, const std::string& buttonId);
+    void ShowPixelReadout(const doc::Rgba* color);
+    void TogglePalette(const std::string& paletteId);
     void UpdateNewImageMemory();
+    void SetEnabled(const std::string& cmd, bool enabled);
+    void SetMenuLabel(const std::string& cmd, const std::string& rml);
+
+    // Files.
+    void ShowOpenDialog();
+    void Save(WindowManager::Image* image, std::function<void()> then = {});
+    void SaveAs(WindowManager::Image* image, bool copy, std::function<void()> then = {});
+    bool WriteImage(WindowManager::Image* image, const std::string& path, bool copy);
+    void CloseImage(WindowManager::Image* image, std::function<void()> then = {});
+    void CloseAllImages(std::function<void()> then);
+    void AddRecent(const std::string& path);
+    void RebuildRecentMenu();
+    void LoadSettings();
+    void SaveSettings() const;
+    void EditImage(const char* name, const std::function<doc::IRect(doc::Document&)>& op);
 
     GLFWwindow* window_;
     Rml::Context* context_;
     Rml::ElementDocument* doc_ = nullptr;
+    NvgRenderer* renderer_ = nullptr;
     std::unique_ptr<MenuController> menus_;
     std::unique_ptr<WindowManager> windows_;
     std::unique_ptr<ToolOptions> tools_;
+    std::unique_ptr<CanvasController> canvas_;
+    std::unique_ptr<FileDialog> files_;
 
     std::string defaultStatus_ = "For Help, press F1";
     unsigned fg_ = 0x0099FF, bg_ = 0x00CC00;
@@ -79,8 +115,14 @@ private:
     Rml::Vector2f mouse_{};
     double now_ = 0;
 
-    std::string openDialog_;
+    std::vector<std::string> dialogs_;
+    Answer messageAnswer_;          // the open message box's callback
     bool altDown_ = false, altUsed_ = false;
+    bool quitting_ = false;
+
+    // Settings (~/.config/pictur/settings.txt).
+    std::string lastDir_;
+    std::vector<std::string> recent_;
 };
 
 } // namespace pictur::ui

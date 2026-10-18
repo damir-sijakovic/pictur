@@ -48,6 +48,15 @@ bool MenuController::Load(const std::string& menusFile)
     return true;
 }
 
+void MenuController::Refresh()
+{
+    DecorateItems();
+    Rml::ElementList menus;
+    doc_->GetElementsByClassName(menus, "menu");
+    for (Rml::Element* m : menus)
+        m->RemoveAttribute("sized");
+}
+
 // Turns <mi icon=".." key="..">Label</mi> into icon / label / accelerator / arrow cells.
 void MenuController::DecorateItems()
 {

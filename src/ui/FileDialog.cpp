@@ -1,0 +1,516 @@
+#include "ui/FileDialog.hpp"
+
+#include "gfx/NvgRenderer.hpp"
+#include "ui/UiUtil.hpp"
+
+#include <GLFW/glfw3.h>
+#include <nanovgx.h>
+#include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
+#include <stb_image.h>
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <ctime>
+#include <format>
+#include <system_error>
+
+namespace fs = std::filesystem;
+
+namespace pictur::ui {
+
+namespace {
+
+constexpr int kPreviewSize = 128;
+constexpr std::uintmax_t kMaxPreviewBytes = 64u << 20;
+
+struct FileType {
+    const char* label;
+    std::vector<std::string> extensions; // empty: everything
+};
+
+const std::vector<FileType>& OpenTypes()
+{
+    static const std::vector<FileType> types = {
+        {"All Supported Images", {"png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "pnm", "ppm", "pgm"}},
+        {"PNG - Portable Network Graphics (*.png)", {"png"}},
+        {"JPEG - JFIF Compliant (*.jpg, *.jpeg)", {"jpg", "jpeg"}},
+        {"BMP - Windows Bitmap (*.bmp)", {"bmp"}},
+        {"TGA - Truevision Targa (*.tga)", {"tga"}},
+        {"GIF - CompuServe Graphics Interchange (*.gif)", {"gif"}},
+        {"PSD - Photoshop (*.psd)", {"psd"}},
+        {"All Files (*.*)", {}},
+    };
+    return types;
+}
+
+const std::vector<FileType>& SaveTypes()
+{
+    static const std::vector<FileType> types = {
+        {"PNG - Portable Network Graphics (*.png)", {"png"}},
+        {"JPEG - JFIF Compliant (*.jpg)", {"jpg", "jpeg"}},
+        {"BMP - Windows Bitmap (*.bmp)", {"bmp"}},
+        {"TGA - Truevision Targa (*.tga)", {"tga"}},
+    };
+    return types;
+}
+
+std::string Lower(std::string s)
+{
+    for (char& c : s)
+        c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string Extension(const std::string& name)
+{
+    std::string ext = fs::path(name).extension().string();
+    return ext.empty() ? ext : Lower(ext.substr(1));
+}
+
+std::string SizeText(std::uintmax_t bytes)
+{
+    if (bytes < 1024)
+        return std::format("{} bytes", bytes);
+    return std::format("{} KB", (bytes + 1023) / 1024);
+}
+
+std::string TypeText(const std::string& name)
+{
+    const std::string ext = Extension(name);
+    if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga" || ext == "gif" || ext == "psd")
+        return Lower(ext) == "jpeg" ? "JPG Image" : std::string(1, char(std::toupper(ext[0]))) + ext.substr(1) + " Image";
+    return ext.empty() ? "File" : ext + " File";
+}
+
+std::string DateText(fs::file_time_type t)
+{
+    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
+    const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
+    std::tm tm{};
+    localtime_r(&tt, &tm);
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
+    return buf;
+}
+
+bool IsImageName(const std::string& name)
+{
+    for (const auto& e : OpenTypes()[0].extensions)
+        if (Extension(name) == e)
+            return true;
+    return false;
+}
+
+Rml::ElementFormControlSelect* SelectById(Rml::ElementDocument* doc, const char* id)
+{
+    return rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc->GetElementById(id));
+}
+
+Rml::ElementFormControlInput* InputById(Rml::ElementDocument* doc, const char* id)
+{
+    return rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc->GetElementById(id));
+}
+
+} // namespace
+
+FileDialog::FileDialog(Rml::ElementDocument* doc) : doc_(doc) {}
+
+void FileDialog::Prepare(Mode mode, const std::string& title, const fs::path& dir, const std::string& fileName, AcceptFn onAccept)
+{
+    mode_ = mode;
+    onAccept_ = std::move(onAccept);
+    updating_ = true;
+    if (Rml::Element* t = doc_->GetElementById("fd-title"))
+        t->SetInnerRML(Escape(title));
+    if (Rml::Element* ok = doc_->GetElementById("fd-ok"))
+        ok->SetInnerRML(mode == Mode::Open ? "<u>O</u>pen" : "<u>S</u>ave");
+    if (Rml::Element* l = doc_->GetElementById("fd-type-label"))
+        l->SetInnerRML(mode == Mode::Open ? "Files of <u>t</u>ype:" : "Save as <u>t</u>ype:");
+    if (Rml::Element* l = doc_->GetElementById("fd-lookin-label"))
+        l->SetInnerRML(mode == Mode::Open ? "Look <u>i</u>n:" : "Save <u>i</u>n:");
+
+    if (auto* type = SelectById(doc_, "fd-type")) {
+        type->RemoveAll();
+        const auto& types = mode == Mode::Open ? OpenTypes() : SaveTypes();
+        for (size_t i = 0; i < types.size(); ++i)
+            type->Add(Escape(types[i].label), std::to_string(i));
+        int sel = 0;
+        if (mode == Mode::Save)
+            for (size_t i = 0; i < types.size(); ++i)
+                for (const auto& e : types[i].extensions)
+                    if (e == Extension(fileName))
+                        sel = int(i);
+        type->SetSelection(sel);
+    }
+    if (auto* name = InputById(doc_, "fd-name"))
+        name->SetValue(fileName);
+    updating_ = false;
+
+    std::error_code ec;
+    Navigate(fs::is_directory(dir, ec) ? dir : fs::path(std::getenv("HOME") ? std::getenv("HOME") : "/"));
+}
+
+int FileDialog::TypeIndex() const
+{
+    auto* type = SelectById(doc_, "fd-type");
+    return type ? std::max(0, type->GetSelection()) : 0;
+}
+
+std::vector<std::string> FileDialog::FilterExtensions() const
+{
+    const auto& types = mode_ == Mode::Open ? OpenTypes() : SaveTypes();
+    const int i = TypeIndex();
+    return i < int(types.size()) ? types[size_t(i)].extensions : std::vector<std::string>{};
+}
+
+bool FileDialog::MatchesFilter(const std::string& name) const
+{
+    const auto exts = FilterExtensions();
+    if (exts.empty())
+        return true;
+    const std::string e = Extension(name);
+    return std::find(exts.begin(), exts.end(), e) != exts.end();
+}
+
+void FileDialog::Navigate(const fs::path& dir)
+{
+    std::error_code ec;
+    fs::path canonical = fs::weakly_canonical(dir, ec);
+    if (ec || !fs::is_directory(canonical, ec))
+        return;
+    dir_ = canonical;
+
+    // "Look in": the chain of folders from the root down to here, indented like Explorer.
+    if (auto* look = SelectById(doc_, "fd-lookin")) {
+        updating_ = true;
+        look->RemoveAll();
+        std::vector<fs::path> chain;
+        for (fs::path p = dir_;; p = p.parent_path()) {
+            chain.push_back(p);
+            if (p == p.parent_path())
+                break;
+        }
+        std::reverse(chain.begin(), chain.end());
+        for (size_t i = 0; i < chain.size(); ++i) {
+            std::string indent;
+            for (size_t k = 0; k < i; ++k)
+                indent += "&#160;&#160;";
+            const std::string label = chain[i] == chain[i].root_path() ? chain[i].string() : chain[i].filename().string();
+            look->Add("<span class=\"indent\">" + indent + "</span>" + Escape(label), chain[i].string());
+        }
+        look->SetSelection(int(chain.size()) - 1);
+        updating_ = false;
+    }
+    Refresh();
+}
+
+void FileDialog::Refresh()
+{
+    entries_.clear();
+    selected_ = -1;
+    folderPicked_ = false;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir_, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.empty() || name[0] == '.')
+            continue;
+        std::error_code e2;
+        const bool isDir = it->is_directory(e2);
+        if (!isDir && !MatchesFilter(name))
+            continue;
+        Entry entry{name, isDir, isDir ? 0 : it->file_size(e2), it->last_write_time(e2)};
+        entries_.push_back(std::move(entry));
+    }
+    // Folders first, then files, by name ignoring case.
+    std::sort(entries_.begin(), entries_.end(), [](const Entry& a, const Entry& b) {
+        if (a.dir != b.dir)
+            return a.dir;
+        return Lower(a.name) < Lower(b.name);
+    });
+
+    std::string rml;
+    rml.reserve(entries_.size() * 200);
+    for (size_t i = 0; i < entries_.size(); ++i) {
+        const Entry& e = entries_[i];
+        const char* icon = e.dir ? "filled/folder" : (IsImageName(e.name) ? "photo" : "file");
+        rml += std::format(R"(<div class="fd-row" idx="{}"><div class="fd-ic{}" icon="{}"/><div class="fd-name">{}</div>)"
+                           R"(<div class="fd-size">{}</div><div class="fd-type">{}</div><div class="fd-date">{}</div></div>)",
+            i, e.dir ? " dir" : "", icon, Escape(e.name), e.dir ? "" : SizeText(e.size), e.dir ? "File Folder" : TypeText(e.name),
+            DateText(e.modified));
+    }
+    if (Rml::Element* list = doc_->GetElementById("fd-list")) {
+        list->SetInnerRML(rml);
+        list->SetScrollTop(0);
+    }
+    previewPx_.clear();
+    previewDirty_ = true;
+    if (Rml::Element* info = doc_->GetElementById("fd-info"))
+        info->SetInnerRML("");
+}
+
+void FileDialog::Select(int index, bool fillName)
+{
+    Rml::Element* list = doc_->GetElementById("fd-list");
+    if (!list || entries_.empty())
+        return;
+    index = std::clamp(index, 0, int(entries_.size()) - 1);
+    if (selected_ >= 0 && selected_ < list->GetNumChildren())
+        list->GetChild(selected_)->SetClass("sel", false);
+    selected_ = index;
+    Rml::Element* row = list->GetChild(index);
+    row->SetClass("sel", true);
+    row->ScrollIntoView(false);
+
+    const Entry& e = entries_[size_t(index)];
+    folderPicked_ = e.dir;
+    if (fillName && !e.dir)
+        if (auto* name = InputById(doc_, "fd-name"))
+            name->SetValue(e.name);
+    if (e.dir) {
+        previewPx_.clear();
+        previewDirty_ = true;
+        if (Rml::Element* info = doc_->GetElementById("fd-info"))
+            info->SetInnerRML("");
+    } else {
+        LoadPreview((dir_ / e.name).string());
+    }
+}
+
+void FileDialog::LoadPreview(const std::string& path)
+{
+    previewPx_.clear();
+    previewDirty_ = true;
+    Rml::Element* info = doc_->GetElementById("fd-info");
+    std::error_code ec;
+    int w = 0, h = 0, n = 0;
+    if (!stbi_info(path.c_str(), &w, &h, &n)) {
+        if (info)
+            info->SetInnerRML("No preview available");
+        return;
+    }
+    if (info)
+        info->SetInnerRML(std::format("{} x {}<br/>{}", w, h, n == 1 ? "Greyscale" : n == 2 || n == 4 ? "16 Million + alpha" : "16 Million colors"));
+    if (fs::file_size(path, ec) > kMaxPreviewBytes)
+        return;
+    unsigned char* data = stbi_load(path.c_str(), &w, &h, &n, 4);
+    if (!data)
+        return;
+    // Box-filtered thumbnail no larger than kPreviewSize.
+    const float scale = std::min(1.f, float(kPreviewSize) / float(std::max(w, h)));
+    previewW_ = std::max(1, int(std::lround(w * scale)));
+    previewH_ = std::max(1, int(std::lround(h * scale)));
+    previewPx_.assign(size_t(previewW_) * previewH_ * 4, 0);
+    for (int ty = 0; ty < previewH_; ++ty) {
+        const int y0 = ty * h / previewH_, y1 = std::max(y0 + 1, (ty + 1) * h / previewH_);
+        for (int tx = 0; tx < previewW_; ++tx) {
+            const int x0 = tx * w / previewW_, x1 = std::max(x0 + 1, (tx + 1) * w / previewW_);
+            unsigned sum[4] = {0, 0, 0, 0};
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x)
+                    for (int c = 0; c < 4; ++c)
+                        sum[c] += data[(size_t(y) * w + x) * 4 + c];
+            const unsigned count = unsigned((y1 - y0) * (x1 - x0));
+            for (int c = 0; c < 4; ++c)
+                previewPx_[(size_t(ty) * previewW_ + tx) * 4 + c] = uint8_t(sum[c] / count);
+        }
+    }
+    stbi_image_free(data);
+}
+
+void FileDialog::DrawPreview(NVGcontext* vg, const Rect& r)
+{
+    if (previewDirty_) {
+        if (previewTex_ >= 0)
+            nvgDeleteImage(vg, previewTex_);
+        previewTex_ = previewPx_.empty() ? -1 : nvgCreateImageRGBA(vg, previewW_, previewH_, 0, previewPx_.data());
+        previewDirty_ = false;
+    }
+    if (previewTex_ < 0)
+        return;
+    const float x = std::round(r.x + (r.w - float(previewW_)) / 2), y = std::round(r.y + (r.h - float(previewH_)) / 2);
+    // Checkerboard behind transparent images.
+    nvgSave(vg);
+    nvgIntersectScissor(vg, x, y, float(previewW_), float(previewH_));
+    nvgBeginPath(vg);
+    for (float cy = 0; cy < float(previewH_); cy += 4)
+        for (float cx = (int(cy / 4) & 1) ? 4.f : 0.f; cx < float(previewW_); cx += 8)
+            nvgRect(vg, x + cx, y + cy, 4, 4);
+    nvgFillColor(vg, nvgRGB(192, 192, 192));
+    nvgFill(vg);
+    nvgRestore(vg);
+    nvgBeginPath(vg);
+    nvgRect(vg, x, y, float(previewW_), float(previewH_));
+    nvgFillPaint(vg, nvgImagePattern(vg, x, y, float(previewW_), float(previewH_), 0, previewTex_, 1));
+    nvgFill(vg);
+}
+
+void FileDialog::CreateFolder()
+{
+    std::error_code ec;
+    fs::path p = dir_ / "New Folder";
+    for (int i = 2; fs::exists(p, ec); ++i)
+        p = dir_ / std::format("New Folder ({})", i);
+    if (fs::create_directory(p, ec)) {
+        Refresh();
+        for (size_t i = 0; i < entries_.size(); ++i)
+            if (entries_[i].name == p.filename().string())
+                Select(int(i), false);
+    }
+}
+
+FileDialog::Result FileDialog::Accept(std::string& outPath)
+{
+    auto* nameInput = InputById(doc_, "fd-name");
+    std::string name = nameInput ? nameInput->GetValue() : std::string();
+    name.erase(0, name.find_first_not_of(" \t"));
+    name.erase(name.find_last_not_of(" \t") + 1);
+
+    if (name.empty() || folderPicked_) {
+        if (selected_ >= 0 && entries_[size_t(selected_)].dir)
+            Navigate(dir_ / entries_[size_t(selected_)].name);
+        return Result::Stay;
+    }
+    if (name[0] == '~' && std::getenv("HOME"))
+        name = std::getenv("HOME") + name.substr(1);
+    fs::path p = fs::path(name).is_absolute() ? fs::path(name) : dir_ / name;
+
+    std::error_code ec;
+    if (fs::is_directory(p, ec)) {
+        Navigate(p);
+        if (nameInput)
+            nameInput->SetValue("");
+        return Result::Stay;
+    }
+    Rml::Element* info = doc_->GetElementById("fd-info");
+    if (mode_ == Mode::Open) {
+        if (!fs::exists(p, ec)) {
+            if (info)
+                info->SetInnerRML("File not found.<br/>Check the file name.");
+            return Result::Stay;
+        }
+        outPath = p.string();
+        return Result::Done;
+    }
+    // Save: add the extension of the chosen type when there is none.
+    if (Extension(p.filename().string()).empty()) {
+        const auto exts = FilterExtensions();
+        if (!exts.empty())
+            p += "." + exts.front();
+    }
+    if (!fs::is_directory(p.parent_path(), ec)) {
+        if (info)
+            info->SetInnerRML("That folder does not exist.");
+        return Result::Stay;
+    }
+    outPath = p.string();
+    return fs::exists(p, ec) ? Result::AskOverwrite : Result::Done;
+}
+
+bool FileDialog::OnClick(Rml::Event& event)
+{
+    Rml::Element* target = event.GetTargetElement();
+    if (!IsInside(target, doc_->GetElementById("dlg-file")))
+        return false;
+    if (Rml::Element* row = ClosestClass(target, "fd-row")) {
+        Select(row->GetAttribute<int>("idx", 0), true);
+        return true;
+    }
+    if (Rml::Element* cmd = Closest(target, "cmd")) {
+        const std::string c = Attr(cmd, "cmd");
+        if (c == "fd.up") {
+            Navigate(dir_.parent_path());
+            return true;
+        }
+        if (c == "fd.home") {
+            if (const char* home = std::getenv("HOME"))
+                Navigate(home);
+            return true;
+        }
+        if (c == "fd.newfolder") {
+            CreateFolder();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool FileDialog::OnDoubleClick(Rml::Event& event)
+{
+    Rml::Element* row = ClosestClass(event.GetTargetElement(), "fd-row");
+    if (!row)
+        return false;
+    const int i = row->GetAttribute<int>("idx", -1);
+    if (i < 0 || i >= int(entries_.size()))
+        return false;
+    if (entries_[size_t(i)].dir) {
+        Navigate(dir_ / entries_[size_t(i)].name);
+        return true;
+    }
+    return false; // App treats a double click on a file as OK
+}
+
+bool FileDialog::OnChange(Rml::Event& event)
+{
+    if (updating_)
+        return false;
+    Rml::Element* target = event.GetTargetElement();
+    if (target->GetId() == "fd-lookin") {
+        if (auto* look = SelectById(doc_, "fd-lookin")) {
+            const std::string v = look->GetValue();
+            if (!v.empty() && fs::path(v) != dir_)
+                Navigate(v);
+        }
+        return true;
+    }
+    if (target->GetId() == "fd-name") {
+        folderPicked_ = false; // typing a name takes over from a folder picked in the list
+        return true;
+    }
+    if (target->GetId() == "fd-type") {
+        // Saving: change the extension of the typed name to the chosen type.
+        if (mode_ == Mode::Save)
+            if (auto* name = InputById(doc_, "fd-name")) {
+                fs::path n = name->GetValue();
+                const auto exts = FilterExtensions();
+                if (!n.empty() && !exts.empty()) {
+                    n.replace_extension(exts.front());
+                    name->SetValue(n.string());
+                }
+            }
+        Refresh();
+        return true;
+    }
+    return false;
+}
+
+bool FileDialog::OnKey(int key, bool textFocused)
+{
+    switch (key) {
+    case GLFW_KEY_DOWN: Select(selected_ + 1, true); return true;
+    case GLFW_KEY_UP: Select(std::max(0, selected_ - 1), true); return true;
+    case GLFW_KEY_PAGE_DOWN: Select(selected_ + 12, true); return true;
+    case GLFW_KEY_PAGE_UP: Select(std::max(0, selected_ - 12), true); return true;
+    case GLFW_KEY_HOME:
+        if (textFocused)
+            return false;
+        Select(0, true);
+        return true;
+    case GLFW_KEY_END:
+        if (textFocused)
+            return false;
+        Select(int(entries_.size()) - 1, true);
+        return true;
+    case GLFW_KEY_BACKSPACE:
+        if (textFocused)
+            return false;
+        Navigate(dir_.parent_path());
+        return true;
+    default: return false;
+    }
+}
+
+} // namespace pictur::ui

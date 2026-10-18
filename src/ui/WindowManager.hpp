@@ -1,6 +1,8 @@
 #pragma once
 // MDI image windows inside the workspace, and the floating roll-up palettes.
 
+#include "doc/Document.hpp"
+
 #include <RmlUi/Core/Types.h>
 
 #include <functional>
@@ -21,19 +23,33 @@ public:
     struct Image {
         Rml::Element* el = nullptr;
         std::string name;
-        std::string layer;
-        int width = 0, height = 0;
-        bool transparent = true;
-        unsigned background = 0xFFFFFF;
+        std::unique_ptr<doc::Document> doc;
+        float zoom = 1.f;
+        int texture = -1;       // NanoVG image of the composite (nearest filtering, zoom >= 1), owned by the canvas painter
+        int smoothTexture = -1; // linear filtering, created on demand for zoom < 1
         bool minimized = false, maximized = false;
         float restoreX = 0, restoreY = 0, restoreW = 0, restoreH = 0;
+        int Width() const { return doc->Width(); }
+        int Height() const { return doc->Height(); }
         std::string Title() const;
     };
+
+    // "1:1", "3:1", "1:4".
+    static std::string ZoomLabel(float zoom);
+    // Next zoom level up (steps > 0) or down, as PSP's zoom tool steps.
+    static float StepZoom(float zoom, int steps);
 
     // onChanged runs when images are created, closed or activated.
     WindowManager(Rml::ElementDocument* doc, std::function<void()> onChanged);
 
-    Image* CreateImage(int width, int height, bool transparent, unsigned background);
+    Image* CreateImage(std::unique_ptr<doc::Document> document);
+    // Zooms keeping the image point under 'anchor' (window coordinates) in place; no anchor keeps the view centre.
+    void SetZoom(Image* image, float zoom, const Rml::Vector2f* anchor = nullptr);
+    void UpdateTitle(Image* image);
+    // Image coordinates of a window position over the image's canvas.
+    Rml::Vector2f ToImage(Image* image, Rml::Vector2f window) const;
+    Rml::Element* Viewport(Image* image) const;
+    std::function<void(Image*)> onClosing; // release textures etc.
     void Close(Image* image);
     void CloseAll();
     void Activate(Image* image);

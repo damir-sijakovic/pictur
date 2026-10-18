@@ -41,28 +41,46 @@ void SmallText(NVGcontext* vg, float x, float y, const char* text, int align)
     nvgText(vg, std::round(x), std::round(y), text, nullptr);
 }
 
-// Ruler ticks every 5 px of image, longer every 10 and 50, numbers every 100 (zoom 1:1).
-void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, float length)
+// Ruler in image pixels: 'offset' is where image x/y = 0 falls (relative to the ruler), 'length' the image
+// size and 'zoom' the view scale. Tick spacing adapts to the zoom; numbers at the long ticks.
+void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, float length, float zoom)
 {
     FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
+    static const int steps[] = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000};
+    int minor = steps[std::size(steps) - 1], label = minor;
+    for (int s : steps)
+        if (float(s) * zoom >= 4.f) {
+            minor = s;
+            break;
+        }
+    for (int s : steps)
+        if (s % minor == 0 && float(s) * zoom >= 48.f) {
+            label = s;
+            break;
+        }
+    const int medium = (label / 2) % minor == 0 ? label / 2 : label;
     const float extent = horizontal ? r.w : r.h;
-    for (int i = 0; i <= int(std::min(extent - offset, length)); i += 5) {
-        float t = (i % 50 == 0) ? 7.f : (i % 10 == 0 ? 4.f : 2.f);
-        if (i % 100 == 0)
-            t = horizontal ? r.h : r.w;
+    const int first = std::max(0, int(std::floor(-offset / zoom / float(minor))) * minor);
+    for (int i = first; float(i) <= length; i += minor) {
+        const float p = std::floor(offset + float(i) * zoom);
+        if (p > extent)
+            break;
+        if (p < 0)
+            continue;
+        float t = i % label == 0 ? (horizontal ? r.h : r.w) : (i % medium == 0 ? 7.f : 3.f);
         if (horizontal)
-            FillRect(vg, std::floor(r.x + offset + i), r.Bottom() - t, 1, t, Hex(0x000000));
+            FillRect(vg, r.x + p, r.Bottom() - t, 1, t, Hex(0x000000));
         else
-            FillRect(vg, r.Right() - t, std::floor(r.y + offset + i), t, 1, Hex(0x000000));
-        if (i % 100 == 0) {
+            FillRect(vg, r.Right() - t, r.y + p, t, 1, Hex(0x000000));
+        if (i % label == 0) {
             std::string s = std::to_string(i);
             if (horizontal) {
-                SmallText(vg, r.x + offset + i + 2, r.y + 8, s.c_str(), NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+                SmallText(vg, r.x + p + 2, r.y + 8, s.c_str(), NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
             } else {
                 // Vertical rulers stack the digits.
                 for (size_t k = 0; k < s.size(); ++k) {
                     char d[2] = {s[k], 0};
-                    SmallText(vg, r.x + 3, r.y + offset + i + 10 + float(k) * 9, d, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+                    SmallText(vg, r.x + 3, r.y + p + 10 + float(k) * 9, d, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
                 }
             }
         }
@@ -128,10 +146,10 @@ void RegisterPainters(NvgRenderer& renderer)
     });
 
     renderer.SetPainter("ruler-h", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
-        DrawRuler(vg, r, true, Attr(el, "offset", 0.f), Attr(el, "length", 1e9f));
+        DrawRuler(vg, r, true, Attr(el, "offset", 0.f), Attr(el, "length", 1e9f), Attr(el, "zoom", 1.f));
     });
     renderer.SetPainter("ruler-v", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
-        DrawRuler(vg, r, false, Attr(el, "offset", 0.f), Attr(el, "length", 1e9f));
+        DrawRuler(vg, r, false, Attr(el, "offset", 0.f), Attr(el, "length", 1e9f), Attr(el, "zoom", 1.f));
     });
     renderer.SetPainter("ruler-corner", [](NVGcontext* vg, Rml::Element*, const Rect& r) {
         FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));

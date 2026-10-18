@@ -30,15 +30,15 @@
     <btn cmd="file.save" icon="device-floppy" tip="Save" status="Save the active image." needs-image="1"/>
     <btn cmd="file.print" icon="printer" tip="Print" status="Print the active image." needs-image="1"/>
     <sep/>
-    <btn cmd="edit.undo" icon="arrow-back-up" tip="Undo" status="Undo the last action." disabled="1"/>
-    <btn cmd="edit.redo" icon="arrow-forward-up" tip="Redo" status="Redo the previously undone action." disabled="1"/>
+    <btn cmd="edit.undo" icon="arrow-back-up" tip="Undo" status="Undo the last action." needs-image="1"/>
+    <btn cmd="edit.redo" icon="arrow-forward-up" tip="Redo" status="Redo the previously undone action." needs-image="1"/>
     <sep/>
     <btn cmd="edit.cut" icon="scissors" tip="Cut" status="Cut the selection and put it on the Clipboard." needs-image="1"/>
     <btn cmd="edit.copy" icon="copy" tip="Copy" status="Copy the selection and put it on the Clipboard." needs-image="1"/>
     <btn cmd="edit.paste" icon="clipboard" tip="Paste As New Image" status="Paste the Clipboard contents as a new image." disabled="1"/>
     <sep/>
     <btn cmd="view.fullpreview" icon="device-desktop" tip="Full Screen Preview" status="Preview the image on a full screen." needs-image="1"/>
-    <btn cmd="view.normal" icon="zoom-reset" tip="Normal Viewing (1:1)" status="View the image at its actual size." disabled="1"/>
+    <btn cmd="view.normal" icon="zoom-reset" tip="Normal Viewing (1:1)" status="View the image at its actual size." needs-image="1"/>
     <sep/>
     <btn cmd="toggle.overview" id="tb-overview" icon="zoom-pan" tip="Toggle Overview Window" status="Show or hide the Overview window." class="checked"/>
     <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
@@ -210,6 +210,53 @@
         <div style="margin-top: 4px;">GLFW, OpenGL ES 3, NanoVGX2 and RmlUi.</div>
         <div style="margin-top: 4px;">Icons: Tabler Icons.</div>
         <div class="buttons"><div class="button default" cmd="dialog.cancel">OK</div></div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-file" style="width: 640px;">
+    <div class="caption"><div class="ctitle" id="fd-title">Open</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div class="form-row">
+            <div class="lbl" id="fd-lookin-label" style="width: 64px;">Look <u>i</u>n:</div>
+            <select id="fd-lookin" style="width: 300px;"></select>
+            <div style="width: 8px;"/>
+            <btn cmd="fd.up" icon="folder-up" tip="Up One Level" status="Go to the parent folder."/>
+            <btn cmd="fd.home" icon="home" tip="Home Folder" status="Go to your home folder."/>
+            <btn cmd="fd.newfolder" icon="folder-plus" tip="Create New Folder" status="Create a new folder here."/>
+        </div>
+        <div class="fd-main">
+            <div class="fd-listbox">
+                <div class="fd-header"><div class="fd-name">Name</div><div class="fd-size">Size</div><div class="fd-type">Type</div><div class="fd-date">Modified</div></div>
+                <div id="fd-list"></div>
+            </div>
+            <div class="fd-side">
+                <div class="fd-preview-frame"><div id="fd-preview" paint="file-preview"/></div>
+                <div id="fd-info"></div>
+            </div>
+        </div>
+        <div class="form-row" style="margin-top: 8px;">
+            <div class="lbl" style="width: 92px;">File <u>n</u>ame:</div>
+            <input type="text" class="text" id="fd-name" style="flex: 1;"/>
+            <div style="width: 10px;"/>
+            <div class="button default" cmd="dialog.ok" id="fd-ok"><u>O</u>pen</div>
+        </div>
+        <div class="form-row" style="margin-top: 4px;">
+            <div class="lbl" id="fd-type-label" style="width: 92px;">Files of <u>t</u>ype:</div>
+            <select id="fd-type" style="flex: 1;"></select>
+            <div style="width: 10px;"/>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+        </div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-msg" style="min-width: 300px; max-width: 460px;">
+    <div class="caption"><div class="ctitle" id="msg-title">Pictur</div><div class="cbtn close" cmd="msg.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div style="display: flex; flex-direction: row; align-items: center; padding: 8px 8px 4px 4px;">
+            <div id="msg-icon" icon="filled/alert-triangle" style="width: 36px; height: 36px; flex-shrink: 0; color: #c8a000;"/>
+            <div id="msg-text" style="margin-left: 14px; flex: 1; width: 340px; word-break: break-word;"></div>
+        </div>
+        <div class="buttons" id="msg-buttons"></div>
     </div>
 </div>
 

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
 
 namespace pictur::ui {
@@ -23,7 +24,25 @@ constexpr double kRollUpDelay = 0.35;
 
 std::string WindowManager::Image::Title() const
 {
-    return std::format("{} [1:1] ({})", name, layer);
+    return std::format("{}{} [{}] ({})", name, doc->modified ? "*" : "", ZoomLabel(zoom), doc->Current().name);
+}
+
+namespace {
+constexpr float kZoomLevels[] = {1 / 16.f, 1 / 12.f, 1 / 10.f, 1 / 8.f, 1 / 6.f, 1 / 5.f, 1 / 4.f, 1 / 3.f, 1 / 2.f, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32};
+}
+
+std::string WindowManager::ZoomLabel(float zoom)
+{
+    return zoom >= 1 ? std::format("{}:1", int(std::lround(zoom))) : std::format("1:{}", int(std::lround(1 / zoom)));
+}
+
+float WindowManager::StepZoom(float zoom, int steps)
+{
+    const int n = int(std::size(kZoomLevels));
+    int i = 0;
+    while (i < n - 1 && kZoomLevels[i] < zoom - 1e-4f)
+        ++i;
+    return kZoomLevels[std::clamp(i + steps, 0, n - 1)];
 }
 
 WindowManager::WindowManager(Rml::ElementDocument* doc, std::function<void()> onChanged)
@@ -53,23 +72,18 @@ void WindowManager::SetRect(Rml::Element* el, float x, float y, float w, float h
     SetPx(el, "height", std::round(h));
 }
 
-WindowManager::Image* WindowManager::CreateImage(int width, int height, bool transparent, unsigned background)
+WindowManager::Image* WindowManager::CreateImage(std::unique_ptr<doc::Document> document)
 {
     auto image = std::make_unique<Image>();
-    image->name = std::format("Image{}", ++counter_);
-    image->layer = transparent ? "Layer1" : "Background";
-    image->width = width;
-    image->height = height;
-    image->transparent = transparent;
-    image->background = background;
+    image->doc = std::move(document);
+    image->name = image->doc->path.empty() ? std::format("Image{}", ++counter_)
+                                           : std::filesystem::path(image->doc->path).filename().string();
+    const int width = image->Width(), height = image->Height();
 
     Rml::ElementPtr el = doc_->CreateElement("div");
     el->SetClass("mdi", true);
     if (!rulers_)
         el->SetClass("no-rulers", true);
-    const std::string canvas = transparent
-        ? std::format(R"(<div class="canvas" paint="checker" style="width: {}px; height: {}px;"/>)", width, height)
-        : std::format(R"(<div class="canvas" paint="swatch" color="{}" style="width: {}px; height: {}px;"/>)", Hex(background), width, height);
     el->SetInnerRML(std::format(R"(
         <div class="caption">
             <div class="cicon" icon="photo" style="color: #e8a000;"/>
@@ -79,27 +93,88 @@ WindowManager::Image* WindowManager::CreateImage(int width, int height, bool tra
             <div class="cbtn close" cmd="win.close" icon="x" tip="Close"/>
         </div>
         <div class="imgarea">
-            <div class="ruler-row"><div class="ruler-corner" paint="ruler-corner"/><div class="ruler-h" paint="ruler-h" length="{}" offset="0"/></div>
+            <div class="ruler-row"><div class="ruler-corner" paint="ruler-corner"/><div class="ruler-h" paint="ruler-h" length="{}" offset="0" zoom="1"/></div>
             <div class="canvas-row">
-                <div class="ruler-v" paint="ruler-v" length="{}" offset="0"/>
-                <div class="viewport">{}</div>
+                <div class="ruler-v" paint="ruler-v" length="{}" offset="0" zoom="1"/>
+                <div class="viewport"><div class="canvas" paint="canvas" style="width: {}px; height: {}px;"/></div>
             </div>
         </div>
         <div class="resize-grip"/>)",
-        Escape(image->Title()), width, height, canvas));
+        Escape(image->Title()), width, height, width, height));
 
-    // Size the window to fit the image, cascading from the top left like PSP.
+    // Large images open zoomed out until they fit, like PSP.
     const Rml::Vector2f ws = WorkspaceSize();
     const float offset = float((images_.size() % 8) * 24);
-    const float w = std::min(float(width) + 2 * kFrame + (rulers_ ? kRuler : 0), std::max(160.f, ws.x - offset - 4));
-    const float h = std::min(float(height) + 2 * kFrame + kCaption + (rulers_ ? kRuler : 0), std::max(100.f, ws.y - offset - 4));
+    const float room = rulers_ ? kRuler : 0;
+    while (image->zoom > kZoomLevels[0] &&
+           (float(width) * image->zoom > ws.x - offset - 2 * kFrame - room - 20 || float(height) * image->zoom > ws.y - offset - 2 * kFrame - kCaption - room - 20))
+        image->zoom = StepZoom(image->zoom, -1);
+    const float w = std::min(float(width) * image->zoom + 2 * kFrame + room, std::max(160.f, ws.x - offset - 4));
+    const float h = std::min(float(height) * image->zoom + 2 * kFrame + kCaption + room, std::max(100.f, ws.y - offset - 4));
     image->el = workspace_->AppendChild(std::move(el));
-    SetRect(image->el, 2 + offset, 2 + offset, w, h);
+    SetRect(image->el, 2 + offset, 2 + offset, std::max(w, 160.f), std::max(h, 80.f));
 
     images_.push_back(std::move(image));
     Image* created = images_.back().get();
+    if (created->zoom != 1.f) {
+        const float z = created->zoom;
+        created->zoom = 1.f;
+        SetZoom(created, z);
+    }
     Activate(created);
     return created;
+}
+
+Rml::Element* WindowManager::Viewport(Image* image) const
+{
+    return image ? image->el->QuerySelector(".viewport") : nullptr;
+}
+
+Rml::Vector2f WindowManager::ToImage(Image* image, Rml::Vector2f window) const
+{
+    Rml::Element* canvas = image->el->QuerySelector(".canvas");
+    const Rml::Vector2f p = canvas->GetAbsoluteOffset(Rml::BoxArea::Content);
+    return {(window.x - p.x) / image->zoom, (window.y - p.y) / image->zoom};
+}
+
+void WindowManager::UpdateTitle(Image* image)
+{
+    if (Rml::Element* t = image->el->QuerySelector(".ctitle")) {
+        const std::string rml = Escape(image->Title());
+        if (t->GetInnerRML() != rml)
+            t->SetInnerRML(rml);
+    }
+}
+
+void WindowManager::SetZoom(Image* image, float zoom, const Rml::Vector2f* anchor)
+{
+    if (!image || zoom == image->zoom)
+        return;
+    Rml::Element* viewport = Viewport(image);
+    Rml::Element* canvas = image->el->QuerySelector(".canvas");
+    // The image point that stays put.
+    const Rml::Vector2f vpos = viewport->GetAbsoluteOffset(Rml::BoxArea::Padding);
+    const Rml::Vector2f vsize = viewport->GetBox().GetSize(Rml::BoxArea::Padding);
+    const Rml::Vector2f screen = anchor ? *anchor : Rml::Vector2f{vpos.x + vsize.x / 2, vpos.y + vsize.y / 2};
+    const Rml::Vector2f ip = ToImage(image, screen);
+
+    image->zoom = zoom;
+    SetPx(canvas, "width", std::round(float(image->Width()) * zoom));
+    SetPx(canvas, "height", std::round(float(image->Height()) * zoom));
+    for (const char* sel : {".ruler-h", ".ruler-v"})
+        if (Rml::Element* r = image->el->QuerySelector(sel))
+            r->SetAttribute("zoom", std::format("{}", zoom));
+    doc_->UpdateDocument();
+    UpdateRulers(image);
+    doc_->UpdateDocument();
+
+    const float mx = canvas->GetProperty<float>("margin-left"), my = canvas->GetProperty<float>("margin-top");
+    viewport->SetScrollLeft(mx + ip.x * zoom - (screen.x - vpos.x));
+    viewport->SetScrollTop(my + ip.y * zoom - (screen.y - vpos.y));
+    UpdateRulers(image);
+    UpdateTitle(image);
+    if (onChanged_)
+        onChanged_();
 }
 
 WindowManager::Image* WindowManager::FindByElement(Rml::Element* el) const
@@ -142,6 +217,8 @@ void WindowManager::Close(Image* image)
         return;
     if (drag_.el == image->el)
         drag_ = {};
+    if (onClosing)
+        onClosing(image);
     workspace_->RemoveChild(image->el);
     images_.erase(std::remove_if(images_.begin(), images_.end(), [&](const auto& p) { return p.get() == image; }), images_.end());
     active_ = nullptr;
@@ -273,8 +350,8 @@ void WindowManager::Cascade()
         im->maximized = false;
         im->el->SetClass("maximized", false);
         const Rml::Vector2f ws = WorkspaceSize();
-        const float w = std::min(float(im->width) + 2 * kFrame + (rulers_ ? kRuler : 0), ws.x * 0.75f);
-        const float h = std::min(float(im->height) + 2 * kFrame + kCaption + (rulers_ ? kRuler : 0), ws.y * 0.75f);
+        const float w = std::min(float(im->Width()) * im->zoom + 2 * kFrame + (rulers_ ? kRuler : 0), ws.x * 0.75f);
+        const float h = std::min(float(im->Height()) * im->zoom + 2 * kFrame + kCaption + (rulers_ ? kRuler : 0), ws.y * 0.75f);
         SetRect(im->el, offset, offset, w, h);
         UpdateCaptionButtons(im.get());
         offset += 24;
@@ -309,8 +386,9 @@ void WindowManager::FitToImage(Image* image)
         return;
     image->maximized = false;
     image->el->SetClass("maximized", false);
-    SetPx(image->el, "width", float(image->width) + 2 * kFrame + (rulers_ ? kRuler : 0));
-    SetPx(image->el, "height", float(image->height) + 2 * kFrame + kCaption + (rulers_ ? kRuler : 0));
+    const Rml::Vector2f ws = WorkspaceSize();
+    SetPx(image->el, "width", std::min(std::round(float(image->Width()) * image->zoom) + 2 * kFrame + (rulers_ ? kRuler : 0), ws.x - image->el->GetOffsetLeft()));
+    SetPx(image->el, "height", std::min(std::round(float(image->Height()) * image->zoom) + 2 * kFrame + kCaption + (rulers_ ? kRuler : 0), ws.y - image->el->GetOffsetTop()));
     UpdateCaptionButtons(image);
 }
 
@@ -464,8 +542,8 @@ void WindowManager::UpdateRulers(Image* image)
         return;
     // Centre the image when the view is larger than it.
     const Rml::Vector2f vs = viewport->GetBox().GetSize(Rml::BoxArea::Padding);
-    const int mx = std::max(0, int((vs.x - float(image->width)) / 2));
-    const int my = std::max(0, int((vs.y - float(image->height)) / 2));
+    const int mx = std::max(0, int((vs.x - std::round(float(image->Width()) * image->zoom)) / 2));
+    const int my = std::max(0, int((vs.y - std::round(float(image->Height()) * image->zoom)) / 2));
     const std::string mxs = std::format("{}px", mx), mys = std::format("{}px", my);
     if (Attr(canvas, "mx") != mxs || Attr(canvas, "my") != mys) {
         canvas->SetProperty("margin-left", mxs);

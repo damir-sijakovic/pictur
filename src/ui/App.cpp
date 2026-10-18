@@ -1,16 +1,23 @@
 #include "ui/App.hpp"
 
+#include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
 
 #include <GLFW/glfw3.h>
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
+
+namespace fs = std::filesystem;
 
 namespace pictur::ui {
 
@@ -18,12 +25,26 @@ namespace {
 
 constexpr double kTooltipDelay = 0.5;
 constexpr double kTooltipDuration = 6.0;
+constexpr size_t kMaxRecent = 6;
 
 void ForEachElement(Rml::Element* root, const std::function<void(Rml::Element*)>& fn)
 {
     fn(root);
     for (int i = 0; i < root->GetNumChildren(); ++i)
         ForEachElement(root->GetChild(i), fn);
+}
+
+fs::path ConfigFile()
+{
+    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    const char* home = std::getenv("HOME");
+    fs::path dir = xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config";
+    return dir / "pictur" / "settings.txt";
+}
+
+std::string FileName(const std::string& path)
+{
+    return fs::path(path).filename().string();
 }
 
 } // namespace
@@ -34,13 +55,15 @@ App::~App()
 {
     if (doc_) {
         for (auto id : {Rml::EventId::Mousedown, Rml::EventId::Click, Rml::EventId::Dblclick, Rml::EventId::Mousemove,
-                 Rml::EventId::Mouseover, Rml::EventId::Change})
-            doc_->RemoveEventListener(id, this, id != Rml::EventId::Change);
+                 Rml::EventId::Mouseover})
+            doc_->RemoveEventListener(id, this, true);
+        doc_->RemoveEventListener(Rml::EventId::Change, this, false);
     }
 }
 
-bool App::Load(const std::string& resourceDir)
+bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
 {
+    renderer_ = &renderer;
     doc_ = context_->LoadDocument(resourceDir + "/ui/main.rml");
     if (!doc_)
         return false;
@@ -59,22 +82,43 @@ bool App::Load(const std::string& resourceDir)
                 if (Rml::Element* b = doc_->GetElementById(btn))
                     b->SetClass("checked", visible);
     };
+    windows_->onClosing = [this](WindowManager::Image* image) { canvas_->ReleaseTexture(renderer_->Vg(), image); };
 
     tools_ = std::make_unique<ToolOptions>(doc_);
     tools_->BuildToolStrip();
     tools_->Select("arrow");
     ToolOptions::BuildNumEdits(doc_);
 
+    CanvasController::Host host;
+    host.foreground = [this] { return fg_; };
+    host.background = [this] { return bg_; };
+    host.setColor = [this](unsigned rgb, bool background) {
+        (background ? bg_ : fg_) = rgb;
+        UpdateColors();
+    };
+    host.status = [this](const std::string& s) { SetStatus(s); };
+    host.documentChanged = [this] { RefreshImageState(); };
+    canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
+    files_ = std::make_unique<FileDialog>(doc_);
+
+    renderer.SetPainter("canvas", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) { canvas_->DrawCanvas(vg, el, r); });
+    renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
+    renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
+
     // Capture phase: menus and window dragging see clicks before the target does.
     for (auto id : {Rml::EventId::Mousedown, Rml::EventId::Click, Rml::EventId::Dblclick, Rml::EventId::Mousemove, Rml::EventId::Mouseover})
         doc_->AddEventListener(id, this, true);
     doc_->AddEventListener(Rml::EventId::Change, this, false);
 
+    LoadSettings();
+    RebuildRecentMenu();
     UpdateColors();
     RefreshImageState();
     doc_->Show();
     return true;
 }
+
+// ---- status, state -----------------------------------------------------------
 
 void App::SetStatus(const std::string& text)
 {
@@ -85,10 +129,34 @@ void App::SetStatus(const std::string& text)
     }
 }
 
+void App::SetEnabled(const std::string& cmd, bool enabled)
+{
+    Rml::ElementList list;
+    doc_->QuerySelectorAll(list, "[cmd=" + cmd + "]");
+    for (Rml::Element* el : list) {
+        if (enabled)
+            el->RemoveAttribute("disabled");
+        else if (!el->HasAttribute("disabled"))
+            el->SetAttribute("disabled", "1");
+    }
+}
+
+void App::SetMenuLabel(const std::string& cmd, const std::string& rml)
+{
+    Rml::ElementList list;
+    doc_->QuerySelectorAll(list, "mi[cmd=" + cmd + "] .mi-label");
+    for (Rml::Element* label : list)
+        if (label->GetInnerRML() != rml) {
+            label->SetInnerRML(rml);
+            if (Rml::Element* menu = ClosestClass(label, "menu"))
+                menu->RemoveAttribute("sized");
+        }
+}
+
 void App::RefreshImageState()
 {
     const bool have = !windows_->Images().empty();
-    const WindowManager::Image* active = windows_->Active();
+    WindowManager::Image* active = windows_->Active();
 
     ForEachElement(doc_, [&](Rml::Element* el) {
         if (!el->HasAttribute("needs-image"))
@@ -104,50 +172,71 @@ void App::RefreshImageState()
     });
     menus_->SetHaveImage(have);
 
-    // Window menu list.
+    // Commands that depend on the active image's state.
+    doc::Document* d = active ? active->doc.get() : nullptr;
+    SetEnabled("edit.undo", d && d->CanUndo());
+    SetEnabled("edit.redo", d && d->CanRedo());
+    SetEnabled("sel.none", d && !d->selection.Empty());
+    SetEnabled("view.normal", active && active->zoom != 1.f);
+    SetMenuLabel("edit.undo", d && d->CanUndo() ? "<u>U</u>ndo " + Escape(d->UndoName()) : "<u>U</u>ndo Unavailable");
+    SetMenuLabel("edit.redo", d && d->CanRedo() ? "<u>R</u>edo " + Escape(d->RedoName()) : "<u>R</u>edo");
+
+    // Window titles and the Window menu list.
     std::vector<std::string> titles;
     int activeIndex = -1;
     for (size_t i = 0; i < windows_->Images().size(); ++i) {
-        titles.push_back(windows_->Images()[i]->Title());
-        if (windows_->Images()[i].get() == active)
+        WindowManager::Image* im = windows_->Images()[i].get();
+        windows_->UpdateTitle(im);
+        titles.push_back(im->Title());
+        if (im == active)
             activeIndex = int(i);
     }
     menus_->SetWindowList(titles, activeIndex);
 
     // Status bar, window title, layer palette and overview.
     if (Rml::Element* info = doc_->GetElementById("status-img")) {
-        info->SetInnerRML(active ? std::format("Image:  {} x {} x 16 Million - {:.1f} KBytes", active->width, active->height,
-                                       double(active->width) * active->height * 4 / 1024.0 + 1.0)
-                                 : "Image: None");
+        const std::string text = d ? std::format("Image:  {} x {} x 16 Million - {:.1f} KBytes", d->Width(), d->Height(),
+                                         double(d->Width()) * d->Height() * 4 / 1024.0 + 1.0)
+                                   : "Image: None";
+        if (info->GetInnerRML() != text)
+            info->SetInnerRML(text);
     }
     glfwSetWindowTitle(window_, active ? std::format("Pictur - {}", active->name).c_str() : "Pictur");
 
+    const std::string layer = d ? d->Current().name : std::string();
     if (Rml::Element* title = doc_->GetElementById("layers-title"))
-        title->SetInnerRML(active ? "Layer Palette - " + Escape(active->layer) : "Layer Palette");
+        title->SetInnerRML(d ? "Layer Palette - " + Escape(layer) : "Layer Palette");
     if (Rml::Element* list = doc_->GetElementById("layer-list")) {
-        list->SetInnerRML(active ? std::format(R"(<div class="layer-row"><div class="ltree"/><div class="ldots" paint="layer-raster"/>)"
-                                               R"(<div class="lname">{}</div><div class="leye" icon="eyeglass" tip="Toggle Layer Visibility"/></div>)",
-                                       Escape(active->layer))
-                                 : "");
+        const std::string rml = d ? std::format(R"(<div class="layer-row"><div class="ltree"/><div class="ldots" paint="layer-raster"/>)"
+                                                R"(<div class="lname">{}</div><div class="leye" icon="eyeglass" tip="Toggle Layer Visibility"/></div>)",
+                                        Escape(layer))
+                                  : "";
+        if (list->GetInnerRML() != rml)
+            list->SetInnerRML(rml);
     }
     if (Rml::Element* props = doc_->GetElementById("layer-props")) {
-        props->SetInnerRML(active ? R"(<div class="lprops-row"><div class="lopacity" paint="opacity-ramp" value="100" tip="Layer Opacity"/>)"
+        const std::string rml = d ? R"(<div class="lprops-row"><div class="lopacity" paint="opacity-ramp" value="100" tip="Layer Opacity"/>)"
                                     R"(<div class="lblend" tip="Blend Mode">Normal</div><div class="lblend-arrow"/>)"
                                     R"(<div class="llock" icon="lock-open-off" tip="Lock Transparency"/></div>)"
-                                  : "");
+                                  : "";
+        if (props->GetInnerRML() != rml)
+            props->SetInnerRML(rml);
+    }
+    // Tool Options zoom box follows the active image.
+    if (auto* zoom = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-zoom")); zoom && active) {
+        const std::string v = std::format("{}", active->zoom);
+        if (zoom->GetValue() != v)
+            zoom->SetValue(v);
     }
     if (Rml::Element* thumb = doc_->GetElementById("overview-thumb")) {
-        if (!active) {
+        if (active)
+            thumb->SetAttribute("paint", "overview");
+        else
             thumb->RemoveAttribute("paint");
-        } else if (active->transparent) {
-            thumb->SetAttribute("paint", "checker");
-            thumb->SetAttribute("cell", "4");
-        } else {
-            thumb->SetAttribute("paint", "swatch");
-            thumb->SetAttribute("color", Hex(active->background));
-        }
     }
 }
+
+// ---- dialogs -----------------------------------------------------------------
 
 void App::ShowDialog(const std::string& id)
 {
@@ -155,10 +244,13 @@ void App::ShowDialog(const std::string& id)
     if (!dlg)
         return;
     menus_->CloseAll();
-    CloseDialog();
-    openDialog_ = id;
+    for (const std::string& below : dialogs_)
+        if (Rml::Element* b = doc_->GetElementById(below))
+            b->SetClass("under", true);
+    dialogs_.push_back(id);
     doc_->GetElementById("modal-shade")->SetClass("shown", true);
     dlg->SetClass("shown", true);
+    dlg->SetClass("under", false);
     doc_->UpdateDocument();
     const Rml::Vector2i dim = context_->GetDimensions();
     const Rml::Vector2f s = Size(dlg);
@@ -166,16 +258,58 @@ void App::ShowDialog(const std::string& id)
     SetPx(dlg, "top", std::round((float(dim.y) - s.y) / 2.5f));
     if (id == "dlg-new")
         UpdateNewImageMemory();
+    if (id == "dlg-file")
+        if (auto* name = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("fd-name"))) {
+            // The name is selected, so typing replaces it (as in Windows).
+            name->Focus();
+            name->SetSelectionRange(0, int(name->GetValue().size()));
+        }
 }
 
 void App::CloseDialog()
 {
-    if (openDialog_.empty())
+    if (dialogs_.empty())
         return;
-    if (Rml::Element* dlg = doc_->GetElementById(openDialog_))
+    if (Rml::Element* dlg = doc_->GetElementById(dialogs_.back())) {
         dlg->SetClass("shown", false);
-    doc_->GetElementById("modal-shade")->SetClass("shown", false);
-    openDialog_.clear();
+        // A hidden text box must not keep the keyboard.
+        if (Rml::Element* focus = context_->GetFocusElement(); focus && IsInside(focus, dlg))
+            focus->Blur();
+    }
+    dialogs_.pop_back();
+    if (dialogs_.empty())
+        doc_->GetElementById("modal-shade")->SetClass("shown", false);
+    else if (Rml::Element* top = doc_->GetElementById(dialogs_.back()))
+        top->SetClass("under", false);
+}
+
+void App::MessageBox(const std::string& title, const std::string& text, const std::string& icon, const std::vector<std::string>& buttons,
+    Answer answer)
+{
+    static const std::pair<const char*, const char*> icons[] = {{"warning", "filled/alert-triangle"}, {"question", "filled/help-circle"},
+        {"info", "filled/info-circle"}, {"error", "filled/alert-triangle"}};
+    static const std::pair<const char*, const char*> colors[] = {{"warning", "#d0a000"}, {"question", "#0a246a"}, {"info", "#0a246a"}, {"error", "#c00000"}};
+    if (Rml::Element* t = doc_->GetElementById("msg-title"))
+        t->SetInnerRML(Escape(title));
+    if (Rml::Element* t = doc_->GetElementById("msg-text"))
+        t->SetInnerRML(text);
+    if (Rml::Element* ic = doc_->GetElementById("msg-icon")) {
+        for (auto [k, v] : icons)
+            if (icon == k)
+                ic->SetAttribute("icon", v);
+        for (auto [k, v] : colors)
+            if (icon == k)
+                ic->SetProperty("color", v);
+    }
+    std::string rml;
+    for (size_t i = 0; i < buttons.size(); ++i)
+        rml += std::format(R"(<div class="button{}" cmd="msg.{}">{}</div>)", i == 0 ? " default" : "", i, buttons[i]);
+    if (Rml::Element* b = doc_->GetElementById("msg-buttons"))
+        b->SetInnerRML(rml);
+    messageAnswer_ = std::move(answer);
+    // Remember how many buttons there are, for Esc.
+    doc_->GetElementById("dlg-msg")->SetAttribute("buttons", int(buttons.size()));
+    ShowDialog("dlg-msg");
 }
 
 void App::UpdateNewImageMemory()
@@ -189,11 +323,12 @@ void App::UpdateNewImageMemory()
     mem->SetInnerRML(kb >= 1024 ? std::format("Memory Required: {:.1f} MBytes", kb / 1024.0) : std::format("Memory Required: {:.1f} KBytes", kb));
 }
 
-void App::TogglePalette(const std::string& paletteId, const std::string& buttonId)
+void App::TogglePalette(const std::string& paletteId)
 {
     windows_->SetPaletteVisible(paletteId, !windows_->IsPaletteVisible(paletteId));
-    (void)buttonId;
 }
+
+// ---- colours -----------------------------------------------------------------
 
 void App::UpdateColors()
 {
@@ -207,38 +342,258 @@ void App::UpdateColors()
     set("cp-bg-small", bg_);
 }
 
-void App::UpdateColorReadout(Rml::Element* field, Rml::Vector2f mouse)
+void App::ShowPixelReadout(const doc::Rgba* c)
 {
     Rml::Element* r = doc_->GetElementById("cp-r");
     Rml::Element* g = doc_->GetElementById("cp-g");
     Rml::Element* b = doc_->GetElementById("cp-b");
     Rml::Element* preview = doc_->GetElementById("cp-preview");
-    if (!field) {
-        for (Rml::Element* e : {r, g, b})
-            if (e && e->GetInnerRML() != "--")
-                e->SetInnerRML("--");
+    auto set = [](Rml::Element* e, const std::string& v) {
+        if (e && e->GetInnerRML() != v)
+            e->SetInnerRML(v);
+    };
+    if (!c) {
+        set(r, "--");
+        set(g, "--");
+        set(b, "--");
         if (preview && Attr(preview, "paint") != "no-color")
             preview->SetAttribute("paint", "no-color");
+        return;
+    }
+    set(r, std::to_string(c->r));
+    set(g, std::to_string(c->g));
+    set(b, std::to_string(c->b));
+    preview->SetAttribute("paint", "swatch");
+    preview->SetAttribute("color", Hex(c->Rgb()));
+}
+
+void App::UpdateColorReadout(Rml::Element* field, Rml::Vector2f mouse)
+{
+    if (!field) {
+        ShowPixelReadout(nullptr);
         return;
     }
     const Rml::Vector2f p = Pos(field), s = Size(field);
     unsigned char rgb[3];
     HslFieldColor((mouse.x - p.x) / std::max(1.f, s.x - 1), (mouse.y - p.y) / std::max(1.f, s.y), rgb);
-    r->SetInnerRML(std::to_string(rgb[0]));
-    g->SetInnerRML(std::to_string(rgb[1]));
-    b->SetInnerRML(std::to_string(rgb[2]));
-    preview->SetAttribute("paint", "swatch");
-    preview->SetAttribute("color", Hex(unsigned(rgb[0]) << 16 | unsigned(rgb[1]) << 8 | rgb[2]));
+    const doc::Rgba c{rgb[0], rgb[1], rgb[2], 255};
+    ShowPixelReadout(&c);
 }
+
+// ---- files -------------------------------------------------------------------
+
+void App::LoadSettings()
+{
+    std::ifstream in(ConfigFile());
+    for (std::string line; std::getline(in, line);) {
+        if (line.starts_with("dir="))
+            lastDir_ = line.substr(4);
+        else if (line.starts_with("recent=") && recent_.size() < kMaxRecent)
+            recent_.push_back(line.substr(7));
+        else if (line.starts_with("fg="))
+            fg_ = unsigned(std::strtoul(line.c_str() + 3, nullptr, 16));
+        else if (line.starts_with("bg="))
+            bg_ = unsigned(std::strtoul(line.c_str() + 3, nullptr, 16));
+    }
+}
+
+void App::SaveSettings() const
+{
+    std::error_code ec;
+    fs::create_directories(ConfigFile().parent_path(), ec);
+    std::ofstream out(ConfigFile());
+    out << "dir=" << lastDir_ << "\n" << std::format("fg={:06x}\nbg={:06x}\n", fg_, bg_);
+    for (const std::string& r : recent_)
+        out << "recent=" << r << "\n";
+}
+
+void App::AddRecent(const std::string& path)
+{
+    recent_.erase(std::remove(recent_.begin(), recent_.end(), path), recent_.end());
+    recent_.insert(recent_.begin(), path);
+    if (recent_.size() > kMaxRecent)
+        recent_.resize(kMaxRecent);
+    lastDir_ = fs::path(path).parent_path().string();
+    RebuildRecentMenu();
+    SaveSettings();
+}
+
+void App::RebuildRecentMenu()
+{
+    Rml::Element* list = doc_->GetElementById("recent-list");
+    if (!list)
+        return;
+    std::string rml;
+    for (size_t i = 0; i < recent_.size(); ++i)
+        rml += std::format(R"(<mi cmd="file.recent" index="{}" status="Open {}"><u>{}</u> {}</mi>)", i, Escape(recent_[i]), i + 1,
+            Escape(FileName(recent_[i])));
+    if (rml.empty())
+        rml = R"(<div class="header">Recent File</div>)";
+    list->SetInnerRML(rml);
+    menus_->Refresh();
+}
+
+bool App::OpenFile(const std::string& path)
+{
+    // Already open: just bring it forward.
+    for (const auto& im : windows_->Images())
+        if (im->doc->path == path) {
+            windows_->Activate(im.get());
+            return true;
+        }
+    std::string error;
+    auto document = doc::Document::Load(path, error);
+    if (!document) {
+        MessageBox("Pictur", std::format("Unable to open {}:<br/>{}", Escape(FileName(path)), Escape(error)), "error", {"OK"}, {});
+        return false;
+    }
+    windows_->CreateImage(std::move(document));
+    AddRecent(path);
+    return true;
+}
+
+void App::ShowOpenDialog()
+{
+    const std::string dir = lastDir_.empty() ? (std::getenv("HOME") ? std::getenv("HOME") : "/") : lastDir_;
+    files_->Prepare(FileDialog::Mode::Open, "Open", dir, "", [this](const std::string& path) { OpenFile(path); });
+    ShowDialog("dlg-file");
+}
+
+bool App::WriteImage(WindowManager::Image* image, const std::string& path, bool copy)
+{
+    doc::Document& d = *image->doc;
+    const std::string oldPath = d.path;
+    const bool oldModified = d.modified;
+    std::string error;
+    if (!d.Save(path, error)) {
+        MessageBox("Pictur", std::format("Unable to save {}:<br/>{}", Escape(FileName(path)), Escape(error)), "error", {"OK"}, {});
+        return false;
+    }
+    if (copy) {
+        d.path = oldPath;
+        d.modified = oldModified;
+    } else {
+        image->name = FileName(path);
+    }
+    AddRecent(path);
+    SetStatus(std::format("Saved {}", path));
+    RefreshImageState();
+    return true;
+}
+
+void App::Save(WindowManager::Image* image, std::function<void()> then)
+{
+    if (!image)
+        return;
+    if (!image->doc->path.empty() && doc::Document::CanSave(image->doc->path)) {
+        if (WriteImage(image, image->doc->path, false) && then)
+            then();
+        return;
+    }
+    SaveAs(image, false, std::move(then));
+}
+
+void App::SaveAs(WindowManager::Image* image, bool copy, std::function<void()> then)
+{
+    if (!image)
+        return;
+    std::string dir = lastDir_, name = image->name;
+    if (!image->doc->path.empty()) {
+        dir = fs::path(image->doc->path).parent_path().string();
+        name = FileName(image->doc->path);
+    }
+    if (!doc::Document::CanSave(name))
+        name = fs::path(name).replace_extension("png").string();
+    if (dir.empty())
+        dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
+    files_->Prepare(FileDialog::Mode::Save, copy ? "Save Copy As" : "Save As", dir, name,
+        [this, image, copy, then = std::move(then)](const std::string& path) {
+            if (WriteImage(image, path, copy) && then)
+                then();
+        });
+    ShowDialog("dlg-file");
+}
+
+void App::CloseImage(WindowManager::Image* image, std::function<void()> then)
+{
+    if (!image)
+        return;
+    auto close = [this, image, then] {
+        windows_->Close(image);
+        if (then)
+            then();
+    };
+    if (!image->doc->modified) {
+        close();
+        return;
+    }
+    windows_->Activate(image);
+    MessageBox("Pictur", std::format("Save changes to {}?", Escape(image->name)), "warning", {"Yes", "No", "Cancel"},
+        [this, image, close](int button) {
+            if (button == 0)
+                Save(image, close);
+            else if (button == 1)
+                close();
+        });
+}
+
+void App::CloseAllImages(std::function<void()> then)
+{
+    if (windows_->Images().empty()) {
+        if (then)
+            then();
+        return;
+    }
+    CloseImage(windows_->Images().back().get(), [this, then] { CloseAllImages(then); });
+}
+
+void App::RequestQuit()
+{
+    glfwSetWindowShouldClose(window_, GLFW_FALSE);
+    if (!dialogs_.empty())
+        return;
+    CloseAllImages([this] {
+        SaveSettings();
+        glfwSetWindowShouldClose(window_, GLFW_TRUE);
+    });
+}
+
+void App::EditImage(const char* name, const std::function<doc::IRect(doc::Document&)>& op)
+{
+    WindowManager::Image* image = windows_->Active();
+    if (!image || canvas_->Busy())
+        return;
+    doc::Document& d = *image->doc;
+    d.BeginEdit();
+    d.EndEdit(name, op(d));
+    RefreshImageState();
+}
+
+// ---- commands ----------------------------------------------------------------
 
 void App::Execute(const std::string& cmd, Rml::Element* source)
 {
-    if (cmd.starts_with("palette.") || cmd == "win.min" || cmd == "win.max" || (cmd == "win.close" && source && ClosestClass(source, "mdi"))) {
+    if (cmd.starts_with("palette.") || cmd == "win.min" || cmd == "win.max") {
         windows_->Command(cmd, source);
         return;
     }
+    if (cmd == "win.close" && source && ClosestClass(source, "mdi")) {
+        CloseImage(windows_->FindByElement(source));
+        return;
+    }
+    if (cmd.starts_with("msg.")) {
+        const int buttons = doc_->GetElementById("dlg-msg")->GetAttribute<int>("buttons", 1);
+        const int index = cmd == "msg.cancel" ? buttons - 1 : std::atoi(cmd.c_str() + 4);
+        Answer answer = std::move(messageAnswer_);
+        messageAnswer_ = {};
+        CloseDialog();
+        if (answer)
+            answer(index);
+        return;
+    }
     if (cmd.starts_with("dialog.")) {
-        if (cmd == "dialog.ok" && openDialog_ == "dlg-new") {
+        const std::string top = TopDialog();
+        if (cmd == "dialog.ok" && top == "dlg-new") {
             const int w = ToolOptions::NumEditValue(doc_->GetElementById("new-width"));
             const int h = ToolOptions::NumEditValue(doc_->GetElementById("new-height"));
             std::string bg = "transparent";
@@ -246,29 +601,80 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 bg = sel->GetValue();
             const unsigned color = bg == "white" ? 0xFFFFFF : bg == "black" ? 0x000000 : bg == "fg" ? fg_ : bg == "bg" ? bg_ : 0xFFFFFF;
             CloseDialog();
-            windows_->CreateImage(w, h, bg == "transparent", color);
+            windows_->CreateImage(std::make_unique<doc::Document>(w, h, bg == "transparent", color));
+        } else if (cmd == "dialog.ok" && top == "dlg-file") {
+            std::string path;
+            switch (files_->Accept(path)) {
+            case FileDialog::Result::Done:
+                CloseDialog();
+                files_->Finish(path);
+                break;
+            case FileDialog::Result::AskOverwrite:
+                MessageBox("Save As", std::format("{} already exists.<br/>Do you want to replace it?", Escape(path)), "warning", {"Yes", "No"},
+                    [this, path](int button) {
+                        if (button != 0)
+                            return;
+                        CloseDialog(); // the file dialog
+                        files_->Finish(path);
+                    });
+                break;
+            case FileDialog::Result::Stay: break;
+            }
         } else {
             CloseDialog();
         }
         return;
     }
 
+    WindowManager::Image* active = windows_->Active();
     if (cmd == "file.new") {
         ShowDialog("dlg-new");
+    } else if (cmd == "file.open") {
+        ShowOpenDialog();
+    } else if (cmd == "file.recent") {
+        const int index = source ? source->GetAttribute<int>("index", -1) : -1;
+        if (index >= 0 && index < int(recent_.size()))
+            OpenFile(recent_[size_t(index)]);
+    } else if (cmd == "file.save") {
+        Save(active);
+    } else if (cmd == "file.saveas") {
+        SaveAs(active, false);
+    } else if (cmd == "file.savecopy") {
+        SaveAs(active, true);
     } else if (cmd == "file.close" || cmd == "win.close") {
-        windows_->Close(windows_->Active());
+        CloseImage(active);
     } else if (cmd == "file.exit") {
-        glfwSetWindowShouldClose(window_, GLFW_TRUE);
+        RequestQuit();
     } else if (cmd == "help.about") {
         ShowDialog("dlg-about");
+    } else if (cmd == "edit.undo") {
+        canvas_->Undo();
+    } else if (cmd == "edit.redo") {
+        canvas_->Redo();
+    } else if (cmd == "edit.clear") {
+        EditImage("Clear", [this](doc::Document& d) { return doc::ClearArea(d, doc::Rgba::FromRgb(bg_)); });
+    } else if (cmd == "image.flip") {
+        EditImage("Flip", [](doc::Document& d) { return doc::FlipArea(d, true); });
+    } else if (cmd == "image.mirror") {
+        EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
+    } else if (cmd == "sel.all") {
+        canvas_->SelectAll();
+    } else if (cmd == "sel.none") {
+        canvas_->SelectNone();
+    } else if (cmd == "view.zoomin1" || cmd == "view.zoomin5") {
+        canvas_->ZoomBy(cmd == "view.zoomin1" ? 1 : 5);
+    } else if (cmd == "view.zoomout1" || cmd == "view.zoomout5") {
+        canvas_->ZoomBy(cmd == "view.zoomout1" ? -1 : -5);
+    } else if (cmd == "view.normal") {
+        canvas_->SetZoom(1.f);
     } else if (cmd == "toggle.tooloptions") {
-        TogglePalette("pal-tooloptions", "tb-tooloptions");
+        TogglePalette("pal-tooloptions");
     } else if (cmd == "toggle.layers") {
-        TogglePalette("pal-layers", "tb-layers");
+        TogglePalette("pal-layers");
     } else if (cmd == "toggle.overview") {
-        TogglePalette("pal-overview", "tb-overview");
+        TogglePalette("pal-overview");
     } else if (cmd == "toggle.histogram") {
-        TogglePalette("pal-histogram", "tb-histogram");
+        TogglePalette("pal-histogram");
     } else if (cmd == "toggle.colorpanel" || cmd == "toggle.toolstrip") {
         const char* id = cmd == "toggle.colorpanel" ? "colorpanel" : "toolstrip";
         Rml::Element* el = doc_->GetElementById(id);
@@ -284,12 +690,17 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "win.tileh" || cmd == "win.tilev") {
         windows_->Tile(cmd == "win.tilev");
     } else if (cmd == "win.closeall") {
-        windows_->CloseAll();
+        CloseAllImages({});
     } else if (cmd == "win.fit") {
-        windows_->FitToImage(windows_->Active());
+        windows_->FitToImage(active);
     } else if (cmd == "win.new" || cmd == "win.duplicate") {
-        if (const auto* a = windows_->Active())
-            windows_->CreateImage(a->width, a->height, a->transparent, a->background);
+        if (active) {
+            // A copy of the composite as a new image.
+            auto copy = std::make_unique<doc::Document>(active->Width(), active->Height(), true, 0xFFFFFF);
+            copy->Current().px = active->doc->Composite();
+            copy->Invalidate(copy->Bounds());
+            windows_->CreateImage(std::move(copy));
+        }
     } else if (cmd == "win.activate") {
         const int index = source ? source->GetAttribute<int>("index", -1) : -1;
         if (index >= 0 && index < int(windows_->Images().size())) {
@@ -306,6 +717,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     }
 }
 
+// ---- events ------------------------------------------------------------------
+
 void App::OnMouseDown(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
@@ -314,15 +727,7 @@ void App::OnMouseDown(Rml::Event& event)
         doc_->GetElementById("tooltip")->SetClass("shown", false);
         tipShown_ = false;
     }
-    if (menus_->OnMouseDown(event)) {
-        event.StopPropagation();
-        return;
-    }
-    if (tools_->OnMouseDown(event)) {
-        event.StopPropagation();
-        return;
-    }
-    if (windows_->OnMouseDown(event, mouse_)) {
+    if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event) || windows_->OnMouseDown(event, mouse_) || canvas_->OnMouseDown(event, mouse_)) {
         event.StopPropagation();
         return;
     }
@@ -346,8 +751,12 @@ void App::OnClick(Rml::Event& event)
     }
     if (tools_->OnClick(event)) {
         event.StopPropagation();
-        if (!openDialog_.empty())
+        if (TopDialog() == "dlg-new")
             UpdateNewImageMemory();
+        return;
+    }
+    if (TopDialog() == "dlg-file" && files_->OnClick(event)) {
+        event.StopPropagation();
         return;
     }
     if (Rml::Element* toolBtn = ClosestClass(target, "tool")) {
@@ -362,17 +771,33 @@ void App::OnClick(Rml::Event& event)
     }
 }
 
+void App::OnDoubleClick(Rml::Event& event)
+{
+    if (windows_->OnDoubleClick(event)) {
+        event.StopPropagation();
+        return;
+    }
+    if (TopDialog() == "dlg-file") {
+        if (!files_->OnDoubleClick(event) && ClosestClass(event.GetTargetElement(), "fd-row"))
+            Execute("dialog.ok"); // double click on a file opens it
+        event.StopPropagation();
+    }
+}
+
 void App::OnMouseMove(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
-    if (target && target->GetId() == "cp-field-inner")
+    if (target && target->GetId() == "cp-field-inner") {
         UpdateColorReadout(target, mouse_);
-    else
-        UpdateColorReadout(nullptr, mouse_);
-
-    if (!menus_->IsOpen() && target && target->IsClassSet("canvas")) {
-        const Rml::Vector2f p = Pos(target);
-        SetStatus(std::format("({}, {})", int(mouse_.x - p.x), int(mouse_.y - p.y)));
+        return;
+    }
+    int x = 0, y = 0;
+    if (auto px = canvas_->PixelAt(mouse_, &x, &y)) {
+        ShowPixelReadout(&*px);
+        if (!menus_->IsOpen())
+            SetStatus(std::format("({}, {})  R: {}  G: {}  B: {}  A: {}", x, y, px->r, px->g, px->b, px->a));
+    } else {
+        ShowPixelReadout(nullptr);
     }
 }
 
@@ -400,7 +825,18 @@ void App::OnMouseOver(Rml::Event& event)
 
 void App::OnChange(Rml::Event& event)
 {
-    if (tools_->OnChange(event) && !openDialog_.empty())
+    if (TopDialog() == "dlg-file" && files_->OnChange(event))
+        return;
+    Rml::Element* target = event.GetTargetElement();
+    if (target->GetId() == "opt-zoom") {
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target)) {
+            const float z = std::strtof(sel->GetValue().c_str(), nullptr);
+            if (z > 0)
+                canvas_->SetZoom(z);
+        }
+        return;
+    }
+    if (tools_->OnChange(event) && TopDialog() == "dlg-new")
         UpdateNewImageMemory();
 }
 
@@ -409,10 +845,7 @@ void App::ProcessEvent(Rml::Event& event)
     switch (event.GetId()) {
     case Rml::EventId::Mousedown: OnMouseDown(event); break;
     case Rml::EventId::Click: OnClick(event); break;
-    case Rml::EventId::Dblclick:
-        if (windows_->OnDoubleClick(event))
-            event.StopPropagation();
-        break;
+    case Rml::EventId::Dblclick: OnDoubleClick(event); break;
     case Rml::EventId::Mousemove: OnMouseMove(event); break;
     case Rml::EventId::Mouseover: OnMouseOver(event); break;
     case Rml::EventId::Change: OnChange(event); break;
@@ -425,18 +858,20 @@ void App::OnRawMouseMove(float x, float y)
     mouse_ = {x, y};
     windows_->OnMouseMove(mouse_);
     tools_->OnMouseMove(x);
+    canvas_->OnMouseMove(mouse_);
 }
 
 void App::OnRawMouseUp()
 {
     windows_->OnMouseUp();
     tools_->OnMouseUp();
+    canvas_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)
 {
     Rml::Element* tooltip = doc_->GetElementById("tooltip");
-    if (!tipTarget_ || menus_->IsOpen() || windows_->Dragging()) {
+    if (!tipTarget_ || menus_->IsOpen() || windows_->Dragging() || canvas_->Busy()) {
         if (tipShown_) {
             tooltip->SetClass("shown", false);
             tipShown_ = false;
@@ -468,6 +903,7 @@ void App::Update(double now)
     now_ = now;
     menus_->Update(now);
     windows_->Update(now, mouse_);
+    canvas_->Update(now);
     UpdateTooltip(now);
     doc_->SetClass("alt-keys", altDown_ || menus_->InKeyboardMode());
 }
@@ -482,7 +918,7 @@ bool App::OnKey(int key, int action, int mods)
             altDown_ = true;
             altUsed_ = false;
         } else if (action == GLFW_RELEASE) {
-            if (altDown_ && !altUsed_ && openDialog_.empty())
+            if (altDown_ && !altUsed_ && dialogs_.empty())
                 menus_->EnterKeyboardMode();
             altDown_ = false;
         }
@@ -493,14 +929,23 @@ bool App::OnKey(int key, int action, int mods)
     if (altDown_)
         altUsed_ = true;
 
-    if (!openDialog_.empty()) {
+    if (!dialogs_.empty()) {
+        const std::string top = TopDialog();
+        Rml::Element* focus = context_->GetFocusElement();
+        // An open drop-down list handles its own keys.
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(focus); sel && sel->IsSelectBoxVisible())
+            return false;
         if (key == GLFW_KEY_ESCAPE) {
-            CloseDialog();
+            Execute(top == "dlg-msg" ? "msg.cancel" : "dialog.cancel");
             return true;
         }
         if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
-            Execute("dialog.ok");
+            Execute(top == "dlg-msg" ? "msg.0" : "dialog.ok");
             return true;
+        }
+        if (top == "dlg-file") {
+            const bool textFocused = focus && focus->GetTagName() == "input";
+            return files_->OnKey(key, textFocused);
         }
         return false;
     }
@@ -515,27 +960,49 @@ bool App::OnKey(int key, int action, int mods)
     if ((mods & GLFW_MOD_ALT) && !(mods & GLFW_MOD_CONTROL) && key >= GLFW_KEY_A && key <= GLFW_KEY_Z)
         return menus_->OpenByMnemonic(char('a' + (key - GLFW_KEY_A)));
 
-    // Accelerators.
+    // Text fields keep their own keys.
+    if (Rml::Element* focus = context_->GetFocusElement();
+        focus && focus->GetTagName() == "input" && !(mods & GLFW_MOD_CONTROL) && key < GLFW_KEY_F1)
+        return false;
+
+    // Accelerators, as in PSP.
     const bool ctrl = mods & GLFW_MOD_CONTROL, shift = mods & GLFW_MOD_SHIFT, alt = mods & GLFW_MOD_ALT;
-    const bool haveImage = windows_->Active() != nullptr;
-    if (ctrl && !shift && !alt && key == GLFW_KEY_N) {
-        Execute("file.new");
-        return true;
-    }
-    if (ctrl && alt && key == GLFW_KEY_R) {
-        Execute("view.rulers");
-        return true;
-    }
-    if (ctrl && !alt && key == GLFW_KEY_W && haveImage) {
-        Execute("win.fit");
-        return true;
-    }
-    if (ctrl && key == GLFW_KEY_F4 && haveImage) {
-        Execute("file.close");
-        return true;
-    }
-    if (shift && !ctrl && key == GLFW_KEY_W && haveImage) {
-        Execute("win.new");
+    const bool image = windows_->Active() != nullptr;
+    struct Accel {
+        bool ctrl, shift, alt;
+        int key;
+        const char* cmd;
+        bool needsImage;
+    };
+    static const Accel accels[] = {
+        {true, false, false, GLFW_KEY_N, "file.new", false},
+        {true, false, false, GLFW_KEY_O, "file.open", false},
+        {true, false, false, GLFW_KEY_S, "file.save", true},
+        {false, false, false, GLFW_KEY_F12, "file.saveas", true},
+        {true, false, false, GLFW_KEY_F12, "file.savecopy", true},
+        {true, false, false, GLFW_KEY_F4, "file.close", true},
+        {true, false, false, GLFW_KEY_Z, "edit.undo", true},
+        {true, false, true, GLFW_KEY_Z, "edit.redo", true},
+        {true, false, false, GLFW_KEY_Y, "edit.redo", true},
+        {false, false, false, GLFW_KEY_DELETE, "edit.clear", true},
+        {true, false, false, GLFW_KEY_A, "sel.all", true},
+        {true, false, false, GLFW_KEY_D, "sel.none", true},
+        {true, false, false, GLFW_KEY_I, "image.flip", true},
+        {true, false, false, GLFW_KEY_M, "image.mirror", true},
+        {true, false, true, GLFW_KEY_R, "view.rulers", false},
+        {true, false, true, GLFW_KEY_N, "view.normal", true},
+        {false, false, false, GLFW_KEY_KP_ADD, "view.zoomin1", true},
+        {false, false, false, GLFW_KEY_KP_SUBTRACT, "view.zoomout1", true},
+        {true, false, false, GLFW_KEY_W, "win.fit", true},
+        {false, true, false, GLFW_KEY_W, "win.new", true},
+    };
+    for (const Accel& a : accels)
+        if (a.key == key && a.ctrl == ctrl && a.shift == shift && a.alt == alt && (!a.needsImage || image)) {
+            Execute(a.cmd);
+            return true;
+        }
+    if (key == GLFW_KEY_ESCAPE && image && !windows_->Active()->doc->selection.Empty()) {
+        Execute("sel.none");
         return true;
     }
     return false;

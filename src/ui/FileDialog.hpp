@@ -1,0 +1,82 @@
+#pragma once
+// Classic Windows Open / Save As dialog (as used by PSP 7), with an image preview pane.
+// The dialog markup is #dlg-file in main.rml; App shows and hides it like the other dialogs.
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+struct NVGcontext;
+
+namespace Rml {
+class Element;
+class ElementDocument;
+class Event;
+} // namespace Rml
+
+namespace pictur {
+struct Rect;
+}
+
+namespace pictur::ui {
+
+class FileDialog {
+public:
+    enum class Mode { Open, Save };
+    using AcceptFn = std::function<void(const std::string& path)>;
+
+    explicit FileDialog(Rml::ElementDocument* doc);
+
+    // Fills the dialog; App then shows #dlg-file.
+    void Prepare(Mode mode, const std::string& title, const std::filesystem::path& dir, const std::string& fileName, AcceptFn onAccept);
+
+    // OK / Enter. Done: close the dialog and call Finish(path). AskOverwrite: Save onto an existing file,
+    // confirm first. Stay: the dialog navigated or showed a problem.
+    enum class Result { Stay, Done, AskOverwrite };
+    Result Accept(std::string& path);
+    void Finish(const std::string& path) const { if (onAccept_) onAccept_(path); }
+
+    bool OnClick(Rml::Event& event);
+    bool OnDoubleClick(Rml::Event& event);
+    bool OnChange(Rml::Event& event);
+    bool OnKey(int glfwKey, bool textFocused); // list navigation; true when handled
+
+    void DrawPreview(NVGcontext* vg, const Rect& content);
+    const std::filesystem::path& Directory() const { return dir_; }
+
+private:
+    struct Entry {
+        std::string name;
+        bool dir;
+        std::uintmax_t size;
+        std::filesystem::file_time_type modified;
+    };
+
+    void Navigate(const std::filesystem::path& dir);
+    void Refresh();
+    void Select(int index, bool fillName);
+    void LoadPreview(const std::string& path);
+    bool MatchesFilter(const std::string& name) const;
+    void CreateFolder();
+    std::vector<std::string> FilterExtensions() const;
+    int TypeIndex() const;
+
+    Rml::ElementDocument* doc_;
+    Mode mode_ = Mode::Open;
+    AcceptFn onAccept_;
+    std::filesystem::path dir_;
+    std::vector<Entry> entries_;
+    int selected_ = -1;
+    bool folderPicked_ = false; // a folder was picked in the list last: Enter opens it
+
+    // Preview thumbnail (RGBA), uploaded to a NanoVG texture by DrawPreview.
+    std::vector<uint8_t> previewPx_;
+    int previewW_ = 0, previewH_ = 0;
+    bool previewDirty_ = false;
+    int previewTex_ = -1;
+    bool updating_ = false; // rebuilding controls; ignore their change events
+};
+
+} // namespace pictur::ui

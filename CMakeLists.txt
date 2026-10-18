@@ -32,6 +32,9 @@ add_subdirectory(vendor/pugixml-master EXCLUDE_FROM_ALL)
 # --- app ------------------------------------------------------------------------
 add_executable(pictur
     src/main.cpp
+    src/doc/Document.cpp
+    src/doc/Paint.cpp
+    src/doc/StbImpl.cpp
     src/gfx/NvgFontEngine.cpp
     src/gfx/NvgRenderer.cpp
     src/gfx/SvgIcons.cpp
@@ -40,9 +43,13 @@ add_executable(pictur
     src/ui/MenuController.cpp
     src/ui/WindowManager.cpp
     src/ui/ToolOptions.cpp
+    src/ui/CanvasController.cpp
+    src/ui/FileDialog.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)
+target_include_directories(pictur SYSTEM PRIVATE vendor/stb)
+set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
 target_compile_definitions(pictur PRIVATE
     PICTUR_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
     PICTUR_ICON_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vendor/tabler-icons-main/icons")

@@ -31,7 +31,7 @@
     <mi cmd="file.batch" icon="arrows-shuffle" status="Convert several files at once.">Batc<u>h</u> Conversion...</mi>
     <mi sub="m-file-prefs" status="Change program preferences.">Pr<u>e</u>ferences</mi>
     <sep/>
-    <div class="header">Recent File</div>
+    <div id="recent-list"><div class="header">Recent File</div></div>
     <sep/>
     <mi cmd="file.exit" icon="logout" status="Quit the application; prompt to save images.">E<u>x</u>it</mi>
 </div>
@@ -80,8 +80,8 @@
 
 <!-- ============ Edit ============ -->
 <div class="menu" id="m-edit">
-    <mi cmd="edit.undo" icon="arrow-back-up" key="Ctrl+Z" disabled="1"><u>U</u>ndo Unavailable</mi>
-    <mi cmd="edit.redo" icon="arrow-forward-up" key="Ctrl+Alt+Z" disabled="1"><u>R</u>edo</mi>
+    <mi cmd="edit.undo" icon="arrow-back-up" key="Ctrl+Z" needs-image="1"><u>U</u>ndo Unavailable</mi>
+    <mi cmd="edit.redo" icon="arrow-forward-up" key="Ctrl+Alt+Z" needs-image="1"><u>R</u>edo</mi>
     <mi cmd="edit.repeat" icon="repeat" key="Ctrl+Y" disabled="1">R<u>e</u>peat</mi>
     <mi cmd="edit.history" icon="history" key="Shift+Ctrl+Z" disabled="1">Command H<u>i</u>story...</mi>
     <sep/>
@@ -111,7 +111,7 @@
 <div class="menu" id="m-view">
     <mi cmd="view.fullscreen" icon="device-desktop" key="Shift+A" needs-image="1"><u>F</u>ull Screen Edit</mi>
     <mi cmd="view.fullpreview" icon="device-desktop-search" key="Shift+Ctrl+A" needs-image="1">Full Screen Pre<u>v</u>iew</mi>
-    <mi cmd="view.normal" icon="zoom-reset" key="Ctrl+Alt+N" disabled="1"><u>N</u>ormal Viewing (1:1)</mi>
+    <mi cmd="view.normal" icon="zoom-reset" key="Ctrl+Alt+N" needs-image="1"><u>N</u>ormal Viewing (1:1)</mi>
     <mi cmd="view.zoomin1" icon="zoom-in" needs-image="1">Zoom <u>I</u>n By 1</mi>
     <mi cmd="view.zoomin5" icon="zoom-in-area" needs-image="1">Zoom In <u>B</u>y 5</mi>
     <mi cmd="view.zoomout1" icon="zoom-out" needs-image="1">Zoom <u>O</u>ut By 1</mi>
@@ -134,7 +134,7 @@
     <mi cmd="image.flip" icon="flip-vertical" key="Ctrl+I"><u>F</u>lip</mi>
     <mi cmd="image.mirror" icon="flip-horizontal" key="Ctrl+M"><u>M</u>irror</mi>
     <mi cmd="image.rotate" icon="rotate" key="Ctrl+R"><u>R</u>otate...</mi>
-    <mi cmd="image.crop" icon="crop" key="Shift+R" disabled="1"><u>C</u>rop to Selection</mi>
+    <mi cmd="image.crop" icon="crop" key="Shift+R" needs-image="1"><u>C</u>rop to Selection</mi>
     <mi cmd="image.canvas" icon="arrows-maximize">Ca<u>n</u>vas Size...</mi>
     <mi cmd="image.resize" icon="resize" key="Shift+S"><u>R</u>esize...</mi>
     <sep/>
@@ -448,7 +448,7 @@
 <!-- ============ Selections ============ -->
 <div class="menu" id="m-selections">
     <mi cmd="sel.all" icon="marquee-2" key="Ctrl+A">Select <u>A</u>ll</mi>
-    <mi cmd="sel.none" icon="marquee-off" key="Ctrl+D" disabled="1">Select <u>N</u>one</mi>
+    <mi cmd="sel.none" icon="marquee-off" key="Ctrl+D" needs-image="1">Select <u>N</u>one</mi>
     <mi cmd="sel.frommask" icon="mask" key="Shift+Ctrl+S" disabled="1">From <u>M</u>ask</mi>
     <mi cmd="sel.fromvector" icon="vector" key="Shift+Ctrl+B" disabled="1">From <u>V</u>ector Object</mi>
     <mi cmd="sel.invert" icon="arrows-exchange" key="Shift+Ctrl+I" disabled="1"><u>I</u>nvert</mi>

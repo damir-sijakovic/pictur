@@ -25,6 +25,8 @@ public:
     MenuController(Rml::ElementDocument* doc, CommandFn onCommand, StatusFn onStatus);
 
     bool Load(const std::string& menusFile);
+    // Call after inserting <mi> items at runtime: decorates them and re-measures the menus.
+    void Refresh();
 
     bool IsOpen() const { return !stack_.empty(); }
     void CloseAll();

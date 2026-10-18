@@ -160,6 +160,10 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
             for (auto [n, k] : keys)
                 if (name == n)
                     key = k;
+            if (!key && name.size() >= 2 && name[0] == 'f' && std::isdigit(static_cast<unsigned char>(name[1])))
+                key = GLFW_KEY_F1 + std::atoi(name.c_str() + 1) - 1;
+            if (!key && name == "delete")
+                key = GLFW_KEY_DELETE;
             if (!key && name.size() == 1)
                 key = std::toupper(static_cast<unsigned char>(name[0]));
             OnKey(window, key, 0, GLFW_PRESS, mods);
@@ -271,11 +275,19 @@ int main(int argc, char** argv)
         pictur::RegisterPainters(renderer);
 
         auto app = std::make_unique<pictur::ui::App>(window, g.context);
-        if (!app->Load(resources)) {
+        if (!app->Load(resources, renderer)) {
             std::fprintf(stderr, "Failed to load the user interface\n");
             return 1;
         }
         g.app = app.get();
+        // Image files named on the command line.
+        for (int i = 1; i < argc; ++i) {
+            if (argv[i][0] == '-') {
+                ++i; // --script / --screenshot take a value
+                continue;
+            }
+            app->OpenFile(argv[i]);
+        }
 
         glfwSetKeyCallback(window, OnKey);
         glfwSetCharCallback(window, OnChar);
@@ -284,6 +296,10 @@ int main(int argc, char** argv)
         glfwSetScrollCallback(window, OnScroll);
         glfwSetCursorEnterCallback(window, OnCursorEnter);
         glfwSetWindowSizeCallback(window, OnWindowSize);
+        glfwSetWindowCloseCallback(window, [](GLFWwindow*) {
+            if (g.app)
+                g.app->RequestQuit();
+        });
 
         int frames = 0;
         while (!glfwWindowShouldClose(window)) {
