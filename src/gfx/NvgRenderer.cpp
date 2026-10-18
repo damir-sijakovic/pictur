@@ -8,6 +8,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 
 namespace pictur {
@@ -125,13 +126,19 @@ void NvgRenderer::DrawElement(Rml::Element* el, Rect clip, float alpha, bool asS
     if (cv.display() == Rml::Style::Display::None)
         return;
 
+    // An open drop-down list is a popup: drawn after everything else, clipped only by the screen.
+    const bool popup = el->GetTagName() == "selectbox";
+    if (!asStackingRoot && popup) {
+        deferred_.push_back({el, clip, alpha, std::numeric_limits<float>::max(), deferredOrder_++});
+        return;
+    }
     if (!asStackingRoot && cv.position() != Rml::Style::Position::Static && cv.z_index().type == Rml::Style::ZIndex::Number &&
         cv.z_index().value != 0) {
         deferred_.push_back({el, clip, alpha, cv.z_index().value, deferredOrder_++});
         return;
     }
-    // Fixed elements are only clipped by the screen.
-    if (cv.position() == Rml::Style::Position::Fixed) {
+    // Fixed elements and popups are only clipped by the screen.
+    if (cv.position() == Rml::Style::Position::Fixed || popup) {
         Rml::Vector2i dim = context_->GetDimensions();
         clip = {0, 0, float(dim.x), float(dim.y)};
     }

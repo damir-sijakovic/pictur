@@ -119,7 +119,7 @@ btn[disabled] { text-emboss: disabled; bevel: none; pattern: none; }
 }
 .cp-style.tex { background-color: #d4d0c8; }
 .cp-style.tex .fill { icon: ban; icon-size: 16; color: #000000; }
-.cp-swap { width: 21px; height: 18px; icon: corner-up-left-double; icon-size: 14; margin: 0 0 0 0; }
+.cp-swap { width: 21px; height: 25px; margin-top: 4px; icon: repeat; icon-size: 15; }
 .cp-style-row.second { margin-left: 21px; margin-top: -2px; }
 #cp-lock { display: flex; flex-direction: row; align-items: center; margin-top: 4px; height: 16px; }
 #cp-lock input { margin-right: 4px; }
@@ -229,20 +229,23 @@ btn[disabled] { text-emboss: disabled; bevel: none; pattern: none; }
 .palette.rolled .pbody { display: none; }
 
 /* tab strip, as in Tool Options and Layer Palette */
-.tabs { display: flex; flex-direction: row; height: 21px; position: relative; }
+.tabs { display: flex; flex-direction: row; height: 21px; position: relative; align-items: flex-end; }
+/* Classic tabs: each tab fits the 21px strip exactly. The page's top edge is the white bottom border of
+   everything in the strip except the selected tab, which stays open into the page. */
 .tabs tab {
-    width: 23px;
+    box-sizing: border-box;
+    width: 24px;
     height: 19px;
-    margin-top: 2px;
-    border-width: 1px 1px 0 1px;
-    border-color: #ffffff #404040 transparent #ffffff;
-    padding: 1px 2px;
+    border-width: 1px 1px 1px 1px;
+    border-color: #ffffff #404040 #ffffff #ffffff;
+    padding: 0 0 1px 0;
     icon-size: 16;
 }
-.tabs tab.sel { height: 21px; margin-top: 0; padding: 2px 3px; }
-.tabs .fill { flex: 1; }
-.tabs .help { width: 20px; height: 20px; icon: help; icon-size: 15; }
-.tabpage { border-width: 0 1px 1px 1px; border-color: transparent #404040 #404040 #ffffff; border-top: 1px #ffffff; padding: 6px 6px 6px 6px; }
+/* Icons land on whole pixels (content 22x16 / 22x18) and at the same height in both states. */
+.tabs tab.sel { height: 21px; border-bottom-width: 0; padding: 1px 0 1px 0; }
+.tabs .fill { flex: 1; height: 1px; border-bottom: 1px #ffffff; box-sizing: border-box; }
+.tabs .help { box-sizing: border-box; width: 21px; height: 21px; border-bottom: 1px #ffffff; padding-bottom: 1px; icon: help; icon-size: 15; }
+.tabpage { border-width: 0 1px 1px 1px; border-color: transparent #404040 #404040 #ffffff; padding: 7px 6px 6px 6px; }
 
 /* ---- form controls --------------------------------------------------------- */
 input.text, .field-box {
@@ -451,6 +454,7 @@ scrollbarhorizontal sliderarrowinc { icon: filled/caret-right; }
 scrollbarvertical sliderarrowdec:active, scrollbarvertical sliderarrowinc:active,
 scrollbarhorizontal sliderarrowdec:active, scrollbarhorizontal sliderarrowinc:active { bevel: thin-sunken; }
 scrollbarcorner { background-color: #d4d0c8; }
+.mdi .viewport scrollbarcorner { cursor: resize; }
 .mdi .viewport { overflow: auto; background-color: #808080; }
 .mdi .canvas { position: static; }
 

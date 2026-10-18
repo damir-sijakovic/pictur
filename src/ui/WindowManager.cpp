@@ -511,7 +511,9 @@ bool WindowManager::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             drag_ = {image->el, mouse, {image->el->GetOffsetLeft(), image->el->GetOffsetTop()}, Size(image->el), 0};
         return true;
     }
-    if ((target == image->el || target->IsClassSet("resize-grip")) && !image->maximized && !image->minimized) {
+    // The bottom-right resize grip and the corner between the scrollbars both resize from the corner.
+    const bool corner = target->IsClassSet("resize-grip") || target->GetTagName() == "scrollbarcorner";
+    if ((target == image->el || corner) && !image->maximized && !image->minimized) {
         const Rml::Vector2f p = Pos(image->el), s = Size(image->el);
         int edges = 0;
         if (mouse.x < p.x + kEdgeGrab)
@@ -522,7 +524,7 @@ bool WindowManager::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             edges |= 4;
         if (mouse.y >= p.y + s.y - kEdgeGrab)
             edges |= 8;
-        if (target->IsClassSet("resize-grip"))
+        if (corner)
             edges = 2 | 8;
         if (edges) {
             drag_ = {image->el, mouse, {image->el->GetOffsetLeft(), image->el->GetOffsetTop()}, s, edges};

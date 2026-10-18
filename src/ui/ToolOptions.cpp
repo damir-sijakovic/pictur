@@ -303,7 +303,7 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         R"(</fieldset><fieldset style="margin-top: 12px;"><div class="legend">Pressure sensitive tablet</div>)" +
         Check("tab-opacity", "Vary opacity", cursor_.varyOpacity, painting) + Check("tab-color", "Vary color", cursor_.varyColor, painting) +
         Check("tab-width", "Vary width", cursor_.varyWidth, painting) + "</fieldset>";
-    return Tabs(t.icon, painting ? "brush-off" : "settings", tab_) +
+    return Tabs(t.icon, "settings", tab_) +
         std::format(R"(<div class="tabpage" id="tabpage-0"{}>)", tab_ == 0 ? "" : R"( style="display: none;")") + page + "</div>" +
         std::format(R"(<div class="tabpage" id="tabpage-1"{}>)", tab_ == 1 ? "" : R"( style="display: none;")") + cursorPage + "</div>";
 }
