@@ -37,6 +37,12 @@ struct Layer {
     BlendMode blend = BlendMode::Normal;
     bool lockAlpha = false;  // Lock transparency: painting keeps each pixel's alpha
     int group = 0;           // layer group number (0 = none)
+    bool floating = false;   // a floating selection (moved with the Mover, merged down by Defloat)
+};
+
+// A piece of the marching-ants outline: a horizontal (y0 == y1) or vertical (x0 == x1) segment on pixel edges.
+struct OutlineRun {
+    int x0, y0, x1, y1;
 };
 
 class Document {
@@ -77,9 +83,34 @@ public:
     // Area changed since the last call (for texture uploads); clears it.
     IRect TakeDisplayDirty();
 
-    // Selection: empty means "no selection" (tools then affect the whole layer).
-    IRect selection;
-    IRect EditArea() const { return selection.Empty() ? Bounds() : selection; }
+    // Selection: a mask of 0..255 per pixel. No selection means tools affect the whole layer.
+    bool HasSelection() const { return !selBounds_.Empty(); }
+    IRect SelectionBounds() const { return selBounds_; }
+    const std::vector<uint8_t>& SelectionMask() const { return mask_; } // empty when there is no selection
+    uint8_t SelectionAt(int x, int y) const
+    {
+        return selBounds_.Empty() ? 255 : (selBounds_.Contains(x, y) ? mask_[size_t(y) * width_ + x] : 0);
+    }
+    void SetSelection(std::vector<uint8_t> mask); // takes a full-size mask; all zero clears the selection
+    void SelectAll();
+    void SelectNone();
+    // Marching ants, cached. step > 1 samples the mask every 'step' pixels (for zoomed-out views),
+    // so the outline never has more detail than the screen can show.
+    const std::vector<OutlineRun>& SelectionOutline(int step = 1);
+    IRect EditArea() const { return HasSelection() ? selBounds_ : Bounds(); }
+    bool marqueeHidden = false;
+
+    // Floating selections and other selection-to-layer operations (push undo first).
+    int FloatingIndex() const; // -1 when there is no floating selection
+    bool Float();              // cut the selection from the current layer into a floating layer
+    void Defloat();            // merge the floating layer into the layer below
+    bool PromoteSelection();   // copy the selection into a new layer
+    // Replaces a layer's pixels with 'from' moved by (dx, dy); uncovered pixels become transparent.
+    void ShiftLayer(int index, const std::vector<Rgba>& from, int dx, int dy);
+    void ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy);
+    // Canvas size changes (undo with PushCanvasUndo).
+    void Crop(const IRect& r);
+    int Generation() const { return generation_; } // changes when the canvas size changes
 
     // Undo. BeginEdit() snapshots the current layer; EndEdit() stores the changed area.
     void BeginEdit();
@@ -95,6 +126,8 @@ public:
     // visibility, opacity, blend mode, lock, group), so the next change can be undone.
     void PushStructureUndo(const std::string& name);
     void PushPropertiesUndo(const std::string& name);
+    void PushSelectionUndo(const std::string& name);
+    void PushCanvasUndo(const std::string& name); // layers, size and selection
 
     std::string path;   // file it was loaded from or saved to; empty for new images
     bool modified = false;
@@ -109,7 +142,7 @@ private:
         int group;
     };
     struct UndoStep {
-        enum class Kind { Pixels, Structure, Properties } kind = Kind::Pixels;
+        enum class Kind { Pixels, Structure, Properties, Selection, Canvas } kind = Kind::Pixels;
         std::string name;
         int layer = 0;
         IRect rect;
@@ -117,6 +150,9 @@ private:
         std::vector<Layer> layers;     // Structure: the other layer stack
         int current = 0;
         std::vector<LayerProps> props; // Properties: the other layer properties
+        std::vector<uint8_t> mask;     // Selection, Canvas: the other selection mask
+        IRect maskBounds;
+        int width = 0, height = 0;     // Canvas: the other canvas size
     };
     void Swap(UndoStep& step);
     void PushUndo(UndoStep step);
@@ -129,6 +165,12 @@ private:
     IRect compositeDirty_;
     IRect displayDirty_;
     std::vector<Rgba> snapshot_;
+    std::vector<uint8_t> mask_;
+    IRect selBounds_;
+    std::vector<OutlineRun> outline_;
+    bool outlineDirty_ = true;
+    int outlineStep_ = 1;
+    int generation_ = 0;
     std::vector<UndoStep> undo_;
     size_t undoPos_ = 0;
 };

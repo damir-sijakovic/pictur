@@ -2,6 +2,7 @@
 // The main window: wires the RmlUi document to the menu, window, tool, canvas and file controllers.
 
 #include "ui/CanvasController.hpp"
+#include "doc/EditOps.hpp"
 #include "ui/FileDialog.hpp"
 #include "ui/LayerPalette.hpp"
 #include "ui/MenuController.hpp"
@@ -103,6 +104,10 @@ private:
     void LayerCommand(const std::string& cmd, Rml::Element* source);
     void RebuildLayerMenu(doc::Document* d);
 
+    // Selections menu, Edit clipboard commands, Crop.
+    void SelectionCommand(const std::string& cmd);
+    void AskNumber(const std::string& title, const std::string& label, int value, int min, int max, std::function<void(int)> action);
+
     GLFWwindow* window_;
     Rml::Context* context_;
     Rml::ElementDocument* doc_ = nullptr;
@@ -115,6 +120,8 @@ private:
     std::unique_ptr<LayerPalette> layers_;
     bool refreshPending_ = false;  // RefreshImageState on the next frame
     int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)
+    std::function<void(int)> numberAction_; // run when the number dialog is accepted
+    doc::ClipImage clipboard_;
 
     std::string defaultStatus_ = "For Help, press F1";
     unsigned fg_ = 0x0099FF, bg_ = 0x00CC00;

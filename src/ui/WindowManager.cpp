@@ -146,6 +146,22 @@ void WindowManager::UpdateTitle(Image* image)
     }
 }
 
+void WindowManager::SyncCanvasSize(Image* image)
+{
+    if (!image || image->generation == image->doc->Generation())
+        return;
+    image->generation = image->doc->Generation();
+    if (Rml::Element* canvas = image->el->QuerySelector(".canvas")) {
+        SetPx(canvas, "width", std::round(float(image->Width()) * image->zoom));
+        SetPx(canvas, "height", std::round(float(image->Height()) * image->zoom));
+    }
+    if (Rml::Element* r = image->el->QuerySelector(".ruler-h"))
+        r->SetAttribute("length", image->Width());
+    if (Rml::Element* r = image->el->QuerySelector(".ruler-v"))
+        r->SetAttribute("length", image->Height());
+    UpdateRulers(image);
+}
+
 void WindowManager::SetZoom(Image* image, float zoom, const Rml::Vector2f* anchor)
 {
     if (!image || zoom == image->zoom)

@@ -20,43 +20,32 @@ namespace pictur::ui {
 namespace {
 
 constexpr double kAirbrushRate = 1.0 / 30.0; // seconds between airbrush dabs while the mouse is still
+constexpr float kClickTolerance = 2;         // a drag shorter than this (screen pixels) is a click
 
-// Marching ants: a black and white dashed rectangle whose dashes crawl over time.
-void MarchingAnts(NVGcontext* vg, float x0, float y0, float x1, float y1, double time)
+// 8x8 diagonal black/white stripes: as a stroke paint, any line shows crawling dashes.
+int AntsTexture(NVGcontext* vg)
 {
-    const int phase = int(time * 12) % 8;
-    x0 = std::floor(x0);
-    y0 = std::floor(y0);
-    x1 = std::floor(x1) - 1;
-    y1 = std::floor(y1) - 1;
-    // Each edge: a white line with black dashes on top.
-    auto dashed = [&](float ax, float ay, float bx, float by) {
-        const bool horizontal = ay == by;
-        const float len = horizontal ? bx - ax + 1 : by - ay + 1;
-        nvgBeginPath(vg);
-        if (horizontal)
-            nvgRect(vg, ax, ay, len, 1);
-        else
-            nvgRect(vg, ax, ay, 1, len);
-        nvgFillColor(vg, nvgRGB(255, 255, 255));
-        nvgFill(vg);
-        nvgBeginPath(vg);
-        for (float t = float(-phase); t < len; t += 8) {
-            const float s = std::max(0.f, t), e = std::min(len, t + 4);
-            if (e <= s)
-                continue;
-            if (horizontal)
-                nvgRect(vg, ax + s, ay, e - s, 1);
-            else
-                nvgRect(vg, ax, ay + s, 1, e - s);
-        }
-        nvgFillColor(vg, nvgRGB(0, 0, 0));
-        nvgFill(vg);
-    };
-    dashed(x0, y0, x1, y0);
-    dashed(x0, y1, x1, y1);
-    dashed(x0, y0, x0, y1);
-    dashed(x1, y0, x1, y1);
+    static NVGcontext* owner = nullptr;
+    static int texture = -1;
+    if (owner != vg || texture < 0) {
+        unsigned char px[8 * 8 * 4];
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x) {
+                const unsigned char v = ((x + y) % 8) < 4 ? 0 : 255;
+                unsigned char* p = &px[(y * 8 + x) * 4];
+                p[0] = p[1] = p[2] = v;
+                p[3] = 255;
+            }
+        texture = nvgCreateImageRGBA(vg, 8, 8, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_NEAREST, px);
+        owner = vg;
+    }
+    return texture;
+}
+
+NVGpaint AntsPaint(NVGcontext* vg, double time)
+{
+    const float phase = float(int(time * 12) % 8);
+    return nvgImagePattern(vg, phase, 0, 8, 8, 0, AntsTexture(vg), 1);
 }
 
 } // namespace
@@ -68,6 +57,50 @@ CanvasController::CanvasController(Rml::ElementDocument* doc, WindowManager& win
 
 // ---- drawing ---------------------------------------------------------------
 
+void CanvasController::DrawAnts(NVGcontext* vg, const Rect& r, float zoom, const std::vector<doc::OutlineRun>& runs, const Rect& visible)
+{
+    // Only the part of the outline on screen, as 1-pixel rectangles filled with the crawling stripes.
+    const float sx = visible.x, sy = visible.y, sw = visible.w, sh = visible.h;
+    nvgBeginPath(vg);
+    int segments = 0;
+    for (const doc::OutlineRun& run : runs) {
+        const float x0 = r.x + float(run.x0) * zoom, y0 = r.y + float(run.y0) * zoom;
+        const float x1 = r.x + float(run.x1) * zoom, y1 = r.y + float(run.y1) * zoom;
+        if (x1 < sx - 1 || x0 > sx + sw + 1 || y1 < sy - 1 || y0 > sy + sh + 1)
+            continue;
+        // On the pixel edge, kept inside the visible area so the right and bottom borders show.
+        const float fx = std::floor(x0), fy = std::floor(y0);
+        const float maxX = std::floor(sx + sw) - 1, maxY = std::floor(sy + sh) - 1;
+        if (run.y0 == run.y1)
+            nvgRect(vg, fx, std::min(fy, maxY), std::max(1.f, std::floor(x1) - fx), 1);
+        else
+            nvgRect(vg, std::min(fx, maxX), fy, 1, std::max(1.f, std::floor(y1) - fy));
+        ++segments;
+    }
+    if (!segments)
+        return;
+    // Pixel-aligned rectangles need no anti-aliasing fringe, which saves most of the geometry.
+    nvgShapeAntiAlias(vg, 0);
+    nvgFillPaint(vg, AntsPaint(vg, now_));
+    nvgFill(vg);
+    nvgShapeAntiAlias(vg, 1);
+}
+
+void CanvasController::DrawAntsPolygon(NVGcontext* vg, const Rect& r, float zoom, const std::vector<doc::PointF>& pts, bool closed)
+{
+    if (pts.size() < 2)
+        return;
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, std::floor(r.x + pts[0].x * zoom) + .5f, std::floor(r.y + pts[0].y * zoom) + .5f);
+    for (size_t i = 1; i < pts.size(); ++i)
+        nvgLineTo(vg, std::floor(r.x + pts[i].x * zoom) + .5f, std::floor(r.y + pts[i].y * zoom) + .5f);
+    if (closed)
+        nvgClosePath(vg);
+    nvgStrokePaint(vg, AntsPaint(vg, now_));
+    nvgStrokeWidth(vg, 1);
+    nvgStroke(vg);
+}
+
 void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& r)
 {
     WindowManager::Image* image = windows_.FindByElement(el);
@@ -75,6 +108,17 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         return;
     doc::Document& d = *image->doc;
     const std::vector<doc::Rgba>& px = d.Composite();
+
+    // A different canvas size (crop, undo of a crop) needs new textures.
+    if (image->texW != d.Width() || image->texH != d.Height()) {
+        for (int* tex : {&image->texture, &image->smoothTexture}) {
+            if (*tex >= 0)
+                nvgDeleteImage(vg, *tex);
+            *tex = -1;
+        }
+        image->texW = d.Width();
+        image->texH = d.Height();
+    }
 
     // Keep the textures in sync, uploading only the changed rectangle. Zoomed-out views sample a
     // linear-filtered copy so they don't shimmer; 1:1 and closer show crisp pixels.
@@ -99,18 +143,40 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     nvgFillPaint(vg, nvgImagePattern(vg, r.x, r.y, w, h, 0, texture, 1));
     nvgFill(vg);
 
-    if (!d.selection.Empty()) {
-        const doc::IRect s = d.selection;
-        MarchingAnts(vg, r.x + float(s.x0) * image->zoom, r.y + float(s.y0) * image->zoom, r.x + float(s.x1) * image->zoom,
-            r.y + float(s.y1) * image->zoom, now_);
+    nvgSave(vg);
+    nvgIntersectScissor(vg, r.x, r.y, w, h);
+    if (d.HasSelection() && !d.marqueeHidden) {
+        Rect visible{r.x, r.y, w, h};
+        if (Rml::Element* vp = windows_.Viewport(image)) {
+            const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding), s = vp->GetBox().GetSize(Rml::BoxArea::Padding);
+            visible = visible.Intersect({p.x, p.y, s.x, s.y});
+        }
+        const int step = image->zoom < 1.f ? int(std::lround(1.f / image->zoom)) : 1;
+        DrawAnts(vg, r, image->zoom, d.SelectionOutline(step), visible);
     }
+    if (pointsImage_ == image && !points_.empty())
+        DrawAntsPolygon(vg, r, image->zoom, points_, action_ == Action::Select);
+    if (cropImage_ == image && !crop_.Empty() && tools_.Current().kind == ToolKind::Crop) {
+        const std::vector<doc::PointF> box{{float(crop_.x0), float(crop_.y0)}, {float(crop_.x1), float(crop_.y0)},
+            {float(crop_.x1), float(crop_.y1)}, {float(crop_.x0), float(crop_.y1)}};
+        // Dim what will be cut away.
+        nvgBeginPath(vg);
+        nvgRect(vg, r.x, r.y, w, h);
+        nvgRect(vg, r.x + float(crop_.x0) * image->zoom, r.y + float(crop_.y0) * image->zoom, float(crop_.W()) * image->zoom,
+            float(crop_.H()) * image->zoom);
+        nvgPathWinding(vg, NVG_HOLE);
+        nvgFillColor(vg, nvgRGBA(0, 0, 0, 90));
+        nvgFill(vg);
+        DrawAntsPolygon(vg, r, image->zoom, box, true);
+    }
+    nvgRestore(vg);
 }
 
 void CanvasController::DrawOverview(NVGcontext* vg, const Rect& r)
 {
     WindowManager::Image* image = windows_.Active();
     const int texture = image ? (image->smoothTexture >= 0 ? image->smoothTexture : image->texture) : -1;
-    if (texture < 0)
+    if (texture < 0 || image->texW != image->doc->Width() || image->texH != image->doc->Height())
         return;
     const doc::Document& d = *image->doc;
     const float scale = std::min(r.w / float(d.Width()), r.h / float(d.Height()));
@@ -151,6 +217,16 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
         stroke_.reset();
         target_ = nullptr;
     }
+    if (pointsImage_ == image) {
+        points_.clear();
+        pointsImage_ = nullptr;
+    }
+    if (cursorCanvas_ && windows_.FindByElement(cursorCanvas_) == image)
+        cursorCanvas_ = nullptr;
+    if (cropImage_ == image) {
+        crop_ = {};
+        cropImage_ = nullptr;
+    }
 }
 
 // ---- tool options ----------------------------------------------------------
@@ -187,6 +263,117 @@ doc::BrushSettings CanvasController::ReadBrush() const
     b.round = ReadSelect("opt-shape", 0) == 1;
     b.buildUp = ReadCheck("opt-buildup", true);
     return b;
+}
+
+void CanvasController::UpdateCropOptions()
+{
+    const doc::IRect c = crop_;
+    const std::pair<const char*, int> fields[] = {{"opt-left", c.x0}, {"opt-top", c.y0}, {"opt-right", c.x1}, {"opt-bottom", c.y1}};
+    for (auto [id, v] : fields)
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, v);
+}
+
+// ---- selections ------------------------------------------------------------
+
+void CanvasController::CommitMask(doc::Mask mask, int feather, const char* undoName)
+{
+    if (!target_)
+        return;
+    doc::Document& d = *target_->doc;
+    if (feather > 0)
+        doc::Feather(mask, d.Width(), d.Height(), feather);
+    // A floating selection is merged down before a new selection replaces it.
+    if (d.FloatingIndex() >= 0) {
+        d.PushCanvasUndo("Defloat");
+        d.Defloat();
+    }
+    d.PushSelectionUndo(undoName);
+    doc::Mask current = d.HasSelection() ? d.SelectionMask() : doc::Mask(size_t(d.Width()) * d.Height(), 0);
+    doc::CombineMasks(current, mask, combine_);
+    d.SetSelection(std::move(current));
+    host_.documentChanged();
+}
+
+void CanvasController::CommitSelection(const std::vector<doc::PointF>& polygon, bool antialias, int feather)
+{
+    if (!target_)
+        return;
+    doc::Document& d = *target_->doc;
+    CommitMask(doc::RasterizePolygon(d.Width(), d.Height(), polygon, antialias), feather, "Selection");
+}
+
+bool CanvasController::OverSelection(WindowManager::Image* image, Rml::Vector2f window) const
+{
+    if (!image || !image->doc->HasSelection())
+        return false;
+    const Rml::Vector2f p = windows_.ToImage(image, window);
+    const int x = int(std::floor(p.x)), y = int(std::floor(p.y));
+    return image->doc->Bounds().Contains(x, y) && image->doc->SelectionAt(x, y) >= 128;
+}
+
+bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const char* undoName)
+{
+    const bool willFloat = floatSelection && d.HasSelection() && d.FloatingIndex() < 0;
+    if (!willFloat && d.FloatingIndex() < 0 && d.Current().background) {
+        host_.status("The Background layer can't be moved. Promote it to a layer first.");
+        return false;
+    }
+    // One undo step covers lifting the pixels and moving them.
+    d.PushCanvasUndo(undoName);
+    if (willFloat)
+        d.Float();
+    const int layer = d.FloatingIndex() >= 0 ? d.FloatingIndex() : d.CurrentIndex();
+    moveLayer_ = layer;
+    moveFrom_ = d.Layers()[size_t(layer)].px;
+    moveMaskFrom_ = d.Layers()[size_t(layer)].floating ? d.SelectionMask() : std::vector<uint8_t>{};
+    action_ = Action::Move;
+    host_.documentChanged();
+    return true;
+}
+
+void CanvasController::UpdateHoverCursor(Rml::Vector2f mouse)
+{
+    // Selection tools show the move cursor over the selection: dragging there moves the selected pixels.
+    Rml::Element* hover = doc_->GetContext()->GetHoverElement();
+    Rml::Element* canvas = hover && hover->IsClassSet("canvas") ? hover : nullptr;
+    const ToolKind kind = tools_.Current().kind;
+    const bool selectTool = kind == ToolKind::Selection || kind == ToolKind::Freehand || kind == ToolKind::MagicWand;
+    const bool over = canvas && selectTool && points_.empty() && OverSelection(windows_.FindByElement(canvas), mouse);
+    Rml::Element* want = over ? canvas : nullptr;
+    if (want == cursorCanvas_)
+        return;
+    if (cursorCanvas_)
+        cursorCanvas_->RemoveProperty("cursor");
+    if (want)
+        want->SetProperty("cursor", "move");
+    cursorCanvas_ = want;
+}
+
+bool CanvasController::Cancel()
+{
+    if (!points_.empty()) {
+        points_.clear();
+        pointsImage_ = nullptr;
+        action_ = Action::None;
+        return true;
+    }
+    if (!crop_.Empty()) {
+        crop_ = {};
+        cropImage_ = nullptr;
+        return true;
+    }
+    return false;
+}
+
+void CanvasController::ToolChanged()
+{
+    points_.clear();
+    pointsImage_ = nullptr;
+    if (tools_.Current().kind != ToolKind::Crop) {
+        crop_ = {};
+        cropImage_ = nullptr;
+    }
 }
 
 // ---- mouse -----------------------------------------------------------------
@@ -256,12 +443,15 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     target_ = image;
     rightButton_ = button == 1;
     startMouse_ = lastMouse_ = mouse;
-    startImage_ = windows_.ToImage(image, mouse);
+    startImage_ = lastImage_ = windows_.ToImage(image, mouse);
+    const bool shift = event.GetParameter<int>("shift_key", 0) != 0;
+    const bool ctrl = event.GetParameter<int>("ctrl_key", 0) != 0;
+    combine_ = shift ? doc::Combine::Add : ctrl ? doc::Combine::Subtract : doc::Combine::Replace;
     doc::Document& d = *image->doc;
     const Tool& tool = tools_.Current();
     const std::string id = tool.id;
 
-    if (id == "arrow" || (id != "zoom" && target->IsClassSet("viewport"))) {
+    if (id == "arrow" || (id != "zoom" && id != "freehand" && target->IsClassSet("viewport"))) {
         // Drag to scroll (also the fallback when clicking the grey area around the image).
         Rml::Element* vp = windows_.Viewport(image);
         startScroll_ = {vp->GetScrollLeft(), vp->GetScrollTop()};
@@ -272,10 +462,62 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         windows_.SetZoom(image, WindowManager::StepZoom(image->zoom, rightButton_ ? -1 : 1), &mouse);
         return true;
     }
+    const bool selectTool = id == "selection" || id == "magicwand" || (id == "freehand" && points_.empty());
+    if (selectTool && !rightButton_ && combine_ == doc::Combine::Replace && OverSelection(image, mouse)) {
+        StartMove(d, true, "Move");
+        return true;
+    }
     if (id == "selection") {
         action_ = Action::Select;
-        d.selection = {};
-        host_.documentChanged();
+        points_.clear();
+        pointsImage_ = image;
+        return true;
+    }
+    if (id == "freehand") {
+        const int type = ReadSelect("opt-seltype", 0);
+        pointsImage_ = image;
+        if (type == 0) {
+            // Freehand: the path follows the mouse while the button is down.
+            action_ = Action::Freehand;
+            points_ = {{startImage_.x, startImage_.y}};
+        } else {
+            // Point to point / smart edge: each click adds a corner; double click or right click closes it.
+            if (rightButton_ && points_.size() >= 3) {
+                std::vector<doc::PointF> poly = points_;
+                points_.clear();
+                CommitSelection(poly, ReadCheck("opt-aa", false), ReadNum("opt-feather", 0));
+                return true;
+            }
+            if (points_.empty())
+                points_.push_back({startImage_.x, startImage_.y});
+            points_.push_back({startImage_.x, startImage_.y}); // the rubber-band point that follows the mouse
+        }
+        return true;
+    }
+    if (id == "magicwand") {
+        const int x = int(std::floor(startImage_.x)), y = int(std::floor(startImage_.y));
+        if (!d.Bounds().Contains(x, y))
+            return true;
+        const std::vector<doc::Rgba>& sample = ReadCheck("opt-merged", false) ? d.Composite() : d.Current().px;
+        CommitMask(doc::ColorRegion(sample, d.Width(), d.Height(), x, y, ReadSelect("opt-match", 1), ReadNum("opt-tolerance", 10), true),
+            ReadNum("opt-feather", 0), "Selection");
+        return true;
+    }
+    if (id == "mover") {
+        // Left drag moves the layer (or the floating selection); right drag floats the selection and moves it.
+        StartMove(d, rightButton_, "Move");
+        return true;
+    }
+    if (id == "crop") {
+        const int x = int(std::lround(startImage_.x)), y = int(std::lround(startImage_.y));
+        if (cropImage_ == image && crop_.Contains(x, y)) {
+            action_ = Action::CropMove;
+            cropFrom_ = crop_;
+        } else {
+            action_ = Action::CropDraw;
+            cropImage_ = image;
+            crop_ = {};
+        }
         return true;
     }
     if (id == "dropper") {
@@ -310,8 +552,45 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     return true;
 }
 
+bool CanvasController::OnDoubleClick(Rml::Event& event, Rml::Vector2f mouse)
+{
+    Rml::Element* target = event.GetTargetElement();
+    if (!target->IsClassSet("canvas") && !target->IsClassSet("viewport"))
+        return false;
+    WindowManager::Image* image = windows_.FindByElement(target);
+    if (!image)
+        return false;
+    const std::string id = tools_.Current().id;
+    if (id == "freehand" && pointsImage_ == image && points_.size() >= 4) {
+        // The double click added two points at the end; drop the duplicates and close the shape.
+        std::vector<doc::PointF> poly = points_;
+        poly.resize(poly.size() - 2);
+        points_.clear();
+        target_ = image;
+        if (poly.size() >= 3)
+            CommitSelection(poly, ReadCheck("opt-aa", false), ReadNum("opt-feather", 0));
+        return true;
+    }
+    if (id == "crop" && cropImage_ == image && !crop_.Empty()) {
+        const Rml::Vector2f p = windows_.ToImage(image, mouse);
+        if (crop_.Contains(int(p.x), int(p.y))) {
+            ApplyCrop();
+            return true;
+        }
+    }
+    return false;
+}
+
 void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 {
+    if (action_ == Action::None)
+        UpdateHoverCursor(mouse);
+    // Point-to-point selections: the last point follows the mouse between clicks.
+    if (action_ == Action::None && pointsImage_ && !points_.empty() && tools_.Current().kind == ToolKind::Freehand) {
+        const Rml::Vector2f ip = windows_.ToImage(pointsImage_, mouse);
+        points_.back() = {ip.x, ip.y};
+        return;
+    }
     if (action_ == Action::None)
         return;
     if (action_ == Action::OverviewPan) {
@@ -321,6 +600,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     if (!target_)
         return;
     const Rml::Vector2f ip = windows_.ToImage(target_, mouse);
+    doc::Document& d = *target_->doc;
+    auto clampX = [&](float v) { return std::clamp(v, 0.f, float(d.Width())); };
+    auto clampY = [&](float v) { return std::clamp(v, 0.f, float(d.Height())); };
     switch (action_) {
     case Action::Pan: {
         Rml::Element* vp = windows_.Viewport(target_);
@@ -329,13 +611,41 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         break;
     }
     case Action::Select: {
-        doc::Document& d = *target_->doc;
-        auto clampX = [&](float v) { return std::clamp(int(std::lround(v)), 0, d.Width()); };
-        auto clampY = [&](float v) { return std::clamp(int(std::lround(v)), 0, d.Height()); };
-        doc::IRect s{clampX(std::min(startImage_.x, ip.x)), clampY(std::min(startImage_.y, ip.y)), clampX(std::max(startImage_.x, ip.x)),
-            clampY(std::max(startImage_.y, ip.y))};
-        d.selection = s.Empty() ? doc::IRect{} : s;
-        host_.status(std::format("Selection: ({}, {}) - ({}, {}) = {} x {}", s.x0, s.y0, s.x1, s.y1, s.W(), s.H()));
+        // Snap the drag to whole pixels, like PSP's marquee.
+        const doc::PointF a{std::round(clampX(startImage_.x)), std::round(clampY(startImage_.y))};
+        const doc::PointF b{std::round(clampX(ip.x)), std::round(clampY(ip.y))};
+        points_ = doc::ShapeOutline(doc::SelectionShape(ReadSelect("opt-seltype", 0)), a, b);
+        host_.status(std::format("Selection: ({}, {}) - ({}, {}) = {} x {}", int(std::min(a.x, b.x)), int(std::min(a.y, b.y)),
+            int(std::max(a.x, b.x)), int(std::max(a.y, b.y)), int(std::fabs(b.x - a.x)), int(std::fabs(b.y - a.y))));
+        break;
+    }
+    case Action::Freehand:
+        if (std::hypot(ip.x - points_.back().x, ip.y - points_.back().y) * target_->zoom >= 2)
+            points_.push_back({ip.x, ip.y});
+        break;
+    case Action::Move: {
+        const int dx = int(std::lround(ip.x - startImage_.x)), dy = int(std::lround(ip.y - startImage_.y));
+        const int ldx = int(std::lround(lastImage_.x - startImage_.x)), ldy = int(std::lround(lastImage_.y - startImage_.y));
+        if (dx != ldx || dy != ldy) {
+            d.ShiftLayer(moveLayer_, moveFrom_, dx, dy);
+            if (!moveMaskFrom_.empty())
+                d.ShiftSelection(moveMaskFrom_, dx, dy);
+            host_.status(std::format("Move: {}, {}", dx, dy));
+        }
+        break;
+    }
+    case Action::CropDraw: {
+        const int x0 = int(std::lround(clampX(std::min(startImage_.x, ip.x)))), y0 = int(std::lround(clampY(std::min(startImage_.y, ip.y))));
+        const int x1 = int(std::lround(clampX(std::max(startImage_.x, ip.x)))), y1 = int(std::lround(clampY(std::max(startImage_.y, ip.y))));
+        crop_ = {x0, y0, x1, y1};
+        UpdateCropOptions();
+        break;
+    }
+    case Action::CropMove: {
+        const int dx = std::clamp(int(std::lround(ip.x - startImage_.x)), -cropFrom_.x0, d.Width() - cropFrom_.x1);
+        const int dy = std::clamp(int(std::lround(ip.y - startImage_.y)), -cropFrom_.y0, d.Height() - cropFrom_.y1);
+        crop_ = {cropFrom_.x0 + dx, cropFrom_.y0 + dy, cropFrom_.x1 + dx, cropFrom_.y1 + dy};
+        UpdateCropOptions();
         break;
     }
     case Action::Dropper:
@@ -350,6 +660,7 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         break;
     }
     lastMouse_ = mouse;
+    lastImage_ = ip;
 }
 
 void CanvasController::OnMouseUp()
@@ -359,8 +670,36 @@ void CanvasController::OnMouseUp()
         stroke_.reset();
         host_.documentChanged();
     }
-    if (action_ == Action::Select)
+    const float dragged = std::hypot(lastMouse_.x - startMouse_.x, lastMouse_.y - startMouse_.y);
+    if (action_ == Action::Select && target_) {
+        std::vector<doc::PointF> poly = points_;
+        points_.clear();
+        pointsImage_ = nullptr;
+        if (dragged < kClickTolerance || poly.size() < 3) {
+            // A click without a drag clears the selection (in replace mode).
+            if (combine_ == doc::Combine::Replace && (target_->doc->HasSelection() || target_->doc->FloatingIndex() >= 0))
+                CommitMask(doc::Mask(size_t(target_->doc->Width()) * target_->doc->Height(), 0), 0, "Select None");
+        } else {
+            CommitSelection(poly, ReadCheck("opt-aa", false), ReadNum("opt-feather", 0));
+        }
+    }
+    if (action_ == Action::Freehand && target_) {
+        std::vector<doc::PointF> poly = points_;
+        points_.clear();
+        pointsImage_ = nullptr;
+        if (poly.size() >= 3 && dragged >= kClickTolerance)
+            CommitSelection(poly, ReadCheck("opt-aa", false), ReadNum("opt-feather", 0));
+        else if (combine_ == doc::Combine::Replace && (target_->doc->HasSelection() || target_->doc->FloatingIndex() >= 0))
+            CommitMask(doc::Mask(size_t(target_->doc->Width()) * target_->doc->Height(), 0), 0, "Select None");
+    }
+    if (action_ == Action::Move) {
+        moveFrom_.clear();
+        moveMaskFrom_.clear();
+        moveLayer_ = -1;
         host_.documentChanged();
+    }
+    if ((action_ == Action::CropDraw || action_ == Action::CropMove) && crop_.Empty())
+        cropImage_ = nullptr;
     action_ = Action::None;
 }
 
@@ -377,6 +716,18 @@ void CanvasController::Update(double now)
 
 // ---- commands --------------------------------------------------------------
 
+void CanvasController::ApplyCrop()
+{
+    if (!cropImage_ || crop_.Empty())
+        return;
+    doc::Document& d = *cropImage_->doc;
+    d.PushCanvasUndo("Crop");
+    d.Crop(crop_);
+    crop_ = {};
+    cropImage_ = nullptr;
+    host_.documentChanged();
+}
+
 void CanvasController::Undo()
 {
     if (WindowManager::Image* im = windows_.Active(); im && im->doc->CanUndo() && !Busy()) {
@@ -389,22 +740,6 @@ void CanvasController::Redo()
 {
     if (WindowManager::Image* im = windows_.Active(); im && im->doc->CanRedo() && !Busy()) {
         im->doc->Redo();
-        host_.documentChanged();
-    }
-}
-
-void CanvasController::SelectAll()
-{
-    if (WindowManager::Image* im = windows_.Active()) {
-        im->doc->selection = im->doc->Bounds();
-        host_.documentChanged();
-    }
-}
-
-void CanvasController::SelectNone()
-{
-    if (WindowManager::Image* im = windows_.Active()) {
-        im->doc->selection = {};
         host_.documentChanged();
     }
 }

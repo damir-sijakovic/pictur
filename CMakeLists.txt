@@ -36,6 +36,8 @@ add_executable(pictur
     src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Paint.cpp
+    src/doc/Selection.cpp
+    src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
     src/gfx/NvgFontEngine.cpp
     src/gfx/NvgRenderer.cpp

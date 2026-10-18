@@ -27,6 +27,8 @@ public:
         float zoom = 1.f;
         int texture = -1;       // NanoVG image of the composite (nearest filtering, zoom >= 1), owned by the canvas painter
         int smoothTexture = -1; // linear filtering, created on demand for zoom < 1
+        int texW = 0, texH = 0; // size the textures were made for
+        int generation = 0;     // Document::Generation() the window was laid out for
         bool minimized = false, maximized = false;
         float restoreX = 0, restoreY = 0, restoreW = 0, restoreH = 0;
         int Width() const { return doc->Width(); }
@@ -46,6 +48,8 @@ public:
     // Zooms keeping the image point under 'anchor' (window coordinates) in place; no anchor keeps the view centre.
     void SetZoom(Image* image, float zoom, const Rml::Vector2f* anchor = nullptr);
     void UpdateTitle(Image* image);
+    // Re-lays out the canvas and rulers after the image size changed (crop, undo of a crop).
+    void SyncCanvasSize(Image* image);
     // Image coordinates of a window position over the image's canvas.
     Rml::Vector2f ToImage(Image* image, Rml::Vector2f window) const;
     Rml::Element* Viewport(Image* image) const;

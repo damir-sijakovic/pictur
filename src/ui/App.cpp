@@ -4,6 +4,8 @@
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
+#include "doc/EditOps.hpp"
+#include "doc/Selection.hpp"
 
 #include <GLFW/glfw3.h>
 #include <RmlUi/Core.h>
@@ -187,7 +189,18 @@ void App::RefreshImageState()
     doc::Document* d = active ? active->doc.get() : nullptr;
     SetEnabled("edit.undo", d && d->CanUndo());
     SetEnabled("edit.redo", d && d->CanRedo());
-    SetEnabled("sel.none", d && !d->selection.Empty());
+    const bool selection = d && d->HasSelection();
+    const bool floating = d && d->FloatingIndex() >= 0;
+    for (const char* c : {"sel.none", "sel.invert", "sel.promote", "sel.float", "smod.contract", "smod.expand", "smod.feather", "smod.grow",
+             "smod.similar", "image.crop"})
+        SetEnabled(c, selection);
+    SetEnabled("sel.float", selection && !floating);
+    SetEnabled("sel.defloat", floating);
+    for (const char* c : {"paste.newimage", "paste.newlayer", "paste.newselection", "paste.transparent", "paste.into"})
+        SetEnabled(c, !clipboard_.Empty() && (d || std::string(c) == "paste.newimage"));
+    menus_->SetChecked("sel.hide", d && d->marqueeHidden);
+    for (const auto& im : windows_->Images())
+        windows_->SyncCanvasSize(im.get());
     SetEnabled("view.normal", active && active->zoom != 1.f);
     SetMenuLabel("edit.undo", d && d->CanUndo() ? "<u>U</u>ndo " + Escape(d->UndoName()) : "<u>U</u>ndo Unavailable");
     SetMenuLabel("edit.redo", d && d->CanRedo() ? "<u>R</u>edo " + Escape(d->RedoName()) : "<u>R</u>edo");
@@ -609,6 +622,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const unsigned color = bg == "white" ? 0xFFFFFF : bg == "black" ? 0x000000 : bg == "fg" ? fg_ : bg == "bg" ? bg_ : 0xFFFFFF;
             CloseDialog();
             windows_->CreateImage(std::make_unique<doc::Document>(w, h, bg == "transparent", color));
+        } else if (cmd == "dialog.ok" && top == "dlg-number") {
+            const int value = ToolOptions::NumEditValue(doc_->GetElementById("num-value"));
+            auto action = std::move(numberAction_);
+            numberAction_ = {};
+            CloseDialog();
+            if (action)
+                action(value);
         } else if (cmd == "dialog.ok" && top == "dlg-layer") {
             ApplyLayerDialog();
         } else if (cmd == "dialog.ok" && top == "dlg-file") {
@@ -668,10 +688,9 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
     } else if (cmd.starts_with("layer.") || cmd.starts_with("arrange.") || cmd.starts_with("lview.") || cmd.starts_with("merge.")) {
         LayerCommand(cmd, source);
-    } else if (cmd == "sel.all") {
-        canvas_->SelectAll();
-    } else if (cmd == "sel.none") {
-        canvas_->SelectNone();
+    } else if (cmd.starts_with("sel.") || cmd.starts_with("smod.") || cmd.starts_with("paste.") || cmd == "edit.cut" || cmd == "edit.copy" ||
+               cmd == "edit.copymerged" || cmd == "empty.clipboard" || cmd == "image.crop" || cmd == "tool.crop") {
+        SelectionCommand(cmd);
     } else if (cmd == "view.zoomin1" || cmd == "view.zoomin5") {
         canvas_->ZoomBy(cmd == "view.zoomin1" ? 1 : 5);
     } else if (cmd == "view.zoomout1" || cmd == "view.zoomout5") {
@@ -884,6 +903,131 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
     }
 }
 
+// ---- selections and clipboard ----------------------------------------------------
+
+void App::AskNumber(const std::string& title, const std::string& label, int value, int min, int max, std::function<void(int)> action)
+{
+    if (Rml::Element* t = doc_->GetElementById("num-title"))
+        t->SetInnerRML(Escape(title));
+    if (Rml::Element* l = doc_->GetElementById("num-label"))
+        l->SetInnerRML(Escape(label));
+    ToolOptions::BuildNumEdits(doc_->GetElementById("dlg-number"));
+    if (Rml::Element* n = doc_->GetElementById("num-value")) {
+        n->SetAttribute("min", min);
+        n->SetAttribute("max", max);
+        ToolOptions::SetNumEditValue(n, value);
+    }
+    numberAction_ = std::move(action);
+    ShowDialog("dlg-number");
+}
+
+void App::SelectionCommand(const std::string& cmd)
+{
+    WindowManager::Image* image = windows_->Active();
+    doc::Document* d = image ? image->doc.get() : nullptr;
+    auto done = [this] { RefreshImageState(); };
+    const int tolerance = [this] {
+        Rml::Element* t = doc_->GetElementById("opt-tolerance");
+        return t ? ToolOptions::NumEditValue(t) : 10;
+    }();
+
+    if (cmd == "paste.newimage") {
+        if (!clipboard_.Empty())
+            windows_->CreateImage(doc::DocumentFromClip(clipboard_));
+        return;
+    }
+    if (!d)
+        return;
+    const auto& sample = d->Current().px;
+
+    if (cmd == "sel.all") {
+        d->PushSelectionUndo("Select All");
+        d->SelectAll();
+    } else if (cmd == "sel.none") {
+        if (d->FloatingIndex() >= 0) {
+            d->PushCanvasUndo("Defloat");
+            d->Defloat();
+        }
+        if (d->HasSelection()) {
+            d->PushSelectionUndo("Select None");
+            d->SelectNone();
+        }
+    } else if (cmd == "sel.invert") {
+        d->PushSelectionUndo("Invert Selection");
+        doc::InvertSelection(*d);
+    } else if (cmd == "sel.hide") {
+        d->marqueeHidden = !d->marqueeHidden;
+    } else if (cmd == "sel.promote") {
+        d->PushStructureUndo("Promote To Layer");
+        d->PromoteSelection();
+    } else if (cmd == "sel.float") {
+        d->PushCanvasUndo("Float");
+        d->Float();
+    } else if (cmd == "sel.defloat") {
+        d->PushCanvasUndo("Defloat");
+        d->Defloat();
+    } else if (cmd == "smod.expand" || cmd == "smod.contract" || cmd == "smod.feather") {
+        const bool feather = cmd == "smod.feather", expand = cmd == "smod.expand";
+        AskNumber(feather ? "Feather Selection" : expand ? "Expand Selection" : "Contract Selection", feather ? "Feather value:" : "Number of pixels:",
+            1, 1, 200, [this, d, feather, expand](int n) {
+                if (ActiveDocument() != d || !d->HasSelection())
+                    return;
+                d->PushSelectionUndo(feather ? "Feather" : expand ? "Expand Selection" : "Contract Selection");
+                doc::Mask m = d->SelectionMask();
+                if (feather)
+                    doc::Feather(m, d->Width(), d->Height(), n);
+                else
+                    doc::ExpandContract(m, d->Width(), d->Height(), expand ? n : -n);
+                d->SetSelection(std::move(m));
+                RefreshImageState();
+            });
+        return;
+    } else if (cmd == "smod.grow") {
+        d->PushSelectionUndo("Grow Selection");
+        doc::GrowSelection(*d, sample, tolerance);
+    } else if (cmd == "smod.similar") {
+        d->PushSelectionUndo("Select Similar");
+        doc::SelectSimilar(*d, sample, tolerance);
+    } else if (cmd == "image.crop") {
+        if (!d->HasSelection())
+            return;
+        d->PushCanvasUndo("Crop to Selection");
+        d->Crop(d->SelectionBounds());
+    } else if (cmd == "tool.crop") {
+        canvas_->ApplyCrop();
+    } else if (cmd == "edit.copy" || cmd == "edit.copymerged") {
+        clipboard_ = doc::CopySelection(*d, cmd == "edit.copymerged");
+        SetStatus(std::format("Copied {} x {}", clipboard_.width, clipboard_.height));
+    } else if (cmd == "edit.cut") {
+        clipboard_ = doc::CopySelection(*d, false);
+        d->BeginEdit();
+        d->EndEdit("Cut", doc::ClearArea(*d, doc::Rgba::FromRgb(bg_)));
+    } else if (cmd == "empty.clipboard") {
+        clipboard_ = {};
+    } else if (cmd.starts_with("paste.")) {
+        if (clipboard_.Empty())
+            return;
+        if (cmd == "paste.newlayer") {
+            d->PushStructureUndo("Paste as New Layer");
+            doc::PasteAsLayer(*d, clipboard_, d->NextLayerName());
+        } else {
+            d->PushCanvasUndo("Paste");
+            if (cmd == "paste.into")
+                doc::PasteIntoSelection(*d, clipboard_);
+            else
+                doc::PasteAsSelection(*d, clipboard_, cmd == "paste.transparent", doc::Rgba::FromRgb(bg_));
+            // Pasted selections are moved with the Mover, as in PSP.
+            tools_->Select("mover");
+            canvas_->ToolChanged();
+        }
+    } else {
+        SetStatus(std::format("\"{}\" is not available yet.", cmd));
+        return;
+    }
+    d->modified = cmd != "edit.copy" && cmd != "edit.copymerged" && cmd != "empty.clipboard" && cmd != "sel.hide" ? true : d->modified;
+    done();
+}
+
 // ---- events ------------------------------------------------------------------
 
 void App::OnMouseDown(Rml::Event& event)
@@ -929,6 +1073,7 @@ void App::OnClick(Rml::Event& event)
     }
     if (Rml::Element* toolBtn = ClosestClass(target, "tool")) {
         tools_->Select(Attr(toolBtn, "tool"));
+        canvas_->ToolChanged();
         return;
     }
     if (Rml::Element* cmdEl = Closest(target, "cmd")) {
@@ -941,7 +1086,7 @@ void App::OnClick(Rml::Event& event)
 
 void App::OnDoubleClick(Rml::Event& event)
 {
-    if (windows_->OnDoubleClick(event) || layers_->OnDoubleClick(event)) {
+    if (windows_->OnDoubleClick(event) || layers_->OnDoubleClick(event) || canvas_->OnDoubleClick(event, mouse_)) {
         event.StopPropagation();
         return;
     }
@@ -1162,6 +1307,20 @@ bool App::OnKey(int key, int action, int mods)
         {false, false, false, GLFW_KEY_DELETE, "edit.clear", true},
         {true, false, false, GLFW_KEY_A, "sel.all", true},
         {true, false, false, GLFW_KEY_D, "sel.none", true},
+        {true, true, false, GLFW_KEY_I, "sel.invert", true},
+        {true, true, false, GLFW_KEY_M, "sel.hide", true},
+        {true, true, false, GLFW_KEY_P, "sel.promote", true},
+        {true, false, false, GLFW_KEY_F, "sel.float", true},
+        {true, true, false, GLFW_KEY_F, "sel.defloat", true},
+        {true, false, false, GLFW_KEY_X, "edit.cut", true},
+        {true, false, false, GLFW_KEY_C, "edit.copy", true},
+        {true, true, false, GLFW_KEY_C, "edit.copymerged", true},
+        {true, false, false, GLFW_KEY_V, "paste.newimage", false},
+        {true, false, false, GLFW_KEY_L, "paste.newlayer", true},
+        {true, false, false, GLFW_KEY_E, "paste.newselection", true},
+        {true, true, false, GLFW_KEY_E, "paste.transparent", true},
+        {true, true, false, GLFW_KEY_L, "paste.into", true},
+        {false, true, false, GLFW_KEY_R, "image.crop", true},
         {true, false, false, GLFW_KEY_I, "image.flip", true},
         {true, false, false, GLFW_KEY_M, "image.mirror", true},
         {true, false, true, GLFW_KEY_R, "view.rulers", false},
@@ -1184,8 +1343,9 @@ bool App::OnKey(int key, int action, int mods)
             Execute(a.cmd);
             return true;
         }
-    if (key == GLFW_KEY_ESCAPE && image && !windows_->Active()->doc->selection.Empty()) {
-        Execute("sel.none");
+    if (key == GLFW_KEY_ESCAPE && image) {
+        if (!canvas_->Cancel() && windows_->Active()->doc->HasSelection())
+            Execute("sel.none");
         return true;
     }
     return false;

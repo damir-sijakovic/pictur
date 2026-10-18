@@ -87,7 +87,7 @@
     <sep/>
     <mi cmd="edit.cut" icon="scissors" key="Ctrl+X" needs-image="1">Cu<u>t</u></mi>
     <mi cmd="edit.copy" icon="copy" key="Ctrl+C" needs-image="1"><u>C</u>opy</mi>
-    <mi cmd="edit.copymerged" icon="copy-plus" key="Shift+Ctrl+C" disabled="1">Copy <u>M</u>erged</mi>
+    <mi cmd="edit.copymerged" icon="copy-plus" key="Shift+Ctrl+C" needs-image="1">Copy <u>M</u>erged</mi>
     <mi sub="m-edit-paste"><u>P</u>aste</mi>
     <mi cmd="edit.clear" icon="eraser" key="Del" needs-image="1">C<u>l</u>ear</mi>
     <mi cmd="edit.animshop" icon="movie" disabled="1">Update Back to Animation Shop</mi>
@@ -95,11 +95,11 @@
     <mi sub="m-edit-empty">E<u>m</u>pty</mi>
 </div>
 <div class="menu" id="m-edit-paste">
-    <mi cmd="paste.newimage" key="Ctrl+V" disabled="1">As New <u>I</u>mage</mi>
-    <mi cmd="paste.newlayer" key="Ctrl+L" disabled="1">As New <u>L</u>ayer</mi>
-    <mi cmd="paste.newselection" key="Ctrl+E" disabled="1">As New <u>S</u>election</mi>
-    <mi cmd="paste.transparent" key="Shift+Ctrl+E" disabled="1">As <u>T</u>ransparent Selection</mi>
-    <mi cmd="paste.into" key="Shift+Ctrl+L" disabled="1">I<u>n</u>to Selection</mi>
+    <mi cmd="paste.newimage" key="Ctrl+V" needs-image="1">As New <u>I</u>mage</mi>
+    <mi cmd="paste.newlayer" key="Ctrl+L" needs-image="1">As New <u>L</u>ayer</mi>
+    <mi cmd="paste.newselection" key="Ctrl+E" needs-image="1">As New <u>S</u>election</mi>
+    <mi cmd="paste.transparent" key="Shift+Ctrl+E" needs-image="1">As <u>T</u>ransparent Selection</mi>
+    <mi cmd="paste.into" key="Shift+Ctrl+L" needs-image="1">I<u>n</u>to Selection</mi>
     <mi cmd="paste.vector" key="Ctrl+G" disabled="1">As New <u>V</u>ector Selection</mi>
 </div>
 <div class="menu" id="m-edit-empty">
@@ -487,21 +487,21 @@
     <mi cmd="sel.none" icon="marquee-off" key="Ctrl+D" needs-image="1">Select <u>N</u>one</mi>
     <mi cmd="sel.frommask" icon="mask" key="Shift+Ctrl+S" disabled="1">From <u>M</u>ask</mi>
     <mi cmd="sel.fromvector" icon="vector" key="Shift+Ctrl+B" disabled="1">From <u>V</u>ector Object</mi>
-    <mi cmd="sel.invert" icon="arrows-exchange" key="Shift+Ctrl+I" disabled="1"><u>I</u>nvert</mi>
+    <mi cmd="sel.invert" icon="arrows-exchange" key="Shift+Ctrl+I" needs-image="1"><u>I</u>nvert</mi>
     <mi sub="m-sel-matting">Ma<u>t</u>ting</mi>
     <mi sub="m-sel-modify">M<u>o</u>dify</mi>
     <mi cmd="sel.hide" icon="marquee" key="Shift+Ctrl+M"><u>H</u>ide Marquee</mi>
     <sep/>
     <mi cmd="sel.seamless" icon="texture" disabled="1"><u>C</u>onvert to Seamless Pattern</mi>
-    <mi cmd="sel.promote" icon="stack-push" key="Shift+Ctrl+P" disabled="1"><u>P</u>romote To Layer</mi>
+    <mi cmd="sel.promote" icon="stack-push" key="Shift+Ctrl+P" needs-image="1"><u>P</u>romote To Layer</mi>
     <sep/>
     <mi cmd="sel.loaddisk" icon="file-import"><u>L</u>oad From Disk...</mi>
     <mi cmd="sel.loadalpha" icon="file-import">Load <u>F</u>rom Alpha Channel...</mi>
     <mi cmd="sel.savedisk" icon="file-export" disabled="1"><u>S</u>ave To Disk...</mi>
     <mi cmd="sel.savealpha" icon="file-export" disabled="1">Save To Alpha C<u>h</u>annel...</mi>
     <sep/>
-    <mi cmd="sel.float" icon="layers-difference" key="Ctrl+F" disabled="1"><u>F</u>loat</mi>
-    <mi cmd="sel.defloat" icon="layers-subtract" key="Shift+Ctrl+F" disabled="1"><u>D</u>efloat</mi>
+    <mi cmd="sel.float" icon="layers-difference" key="Ctrl+F" needs-image="1"><u>F</u>loat</mi>
+    <mi cmd="sel.defloat" icon="layers-subtract" key="Shift+Ctrl+F" needs-image="1"><u>D</u>efloat</mi>
 </div>
 <div class="menu" id="m-sel-matting">
     <mi cmd="smatte.defringe" disabled="1"><u>D</u>efringe...</mi>
@@ -509,11 +509,11 @@
     <mi cmd="smatte.white" disabled="1">Remove <u>W</u>hite Matte</mi>
 </div>
 <div class="menu" id="m-sel-modify">
-    <mi cmd="smod.contract" disabled="1"><u>C</u>ontract...</mi>
-    <mi cmd="smod.expand" disabled="1"><u>E</u>xpand...</mi>
-    <mi cmd="smod.feather" disabled="1"><u>F</u>eather...</mi>
-    <mi cmd="smod.grow" disabled="1"><u>G</u>row Selection</mi>
-    <mi cmd="smod.similar" disabled="1">Select <u>S</u>imilar...</mi>
+    <mi cmd="smod.contract" needs-image="1"><u>C</u>ontract...</mi>
+    <mi cmd="smod.expand" needs-image="1"><u>E</u>xpand...</mi>
+    <mi cmd="smod.feather" needs-image="1"><u>F</u>eather...</mi>
+    <mi cmd="smod.grow" needs-image="1"><u>G</u>row Selection</mi>
+    <mi cmd="smod.similar" needs-image="1">Select <u>S</u>imilar...</mi>
     <mi cmd="smod.range">Select Color <u>R</u>ange...</mi>
     <mi cmd="smod.specks" disabled="1">Remove Specks and <u>H</u>oles...</mi>
     <mi cmd="smod.transparent">Transparent <u>C</u>olor...</mi>

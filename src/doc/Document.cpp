@@ -1,4 +1,5 @@
 #include "doc/Document.hpp"
+#include "doc/Selection.hpp"
 #include "app/Config.hpp"
 
 #include <stb_image.h>
@@ -6,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
@@ -243,6 +245,24 @@ void Document::Swap(UndoStep& step)
         std::swap(current_, step.current);
         Invalidate(Bounds());
         break;
+    case UndoStep::Kind::Selection:
+        std::swap(mask_, step.mask);
+        std::swap(selBounds_, step.maskBounds);
+        outlineDirty_ = true;
+        break;
+    case UndoStep::Kind::Canvas:
+        std::swap(layers_, step.layers);
+        std::swap(current_, step.current);
+        std::swap(mask_, step.mask);
+        std::swap(selBounds_, step.maskBounds);
+        std::swap(width_, step.width);
+        std::swap(height_, step.height);
+        composite_.assign(size_t(width_) * height_, Rgba{});
+        compositeDirty_ = {};
+        outlineDirty_ = true;
+        ++generation_;
+        Invalidate(Bounds());
+        break;
     case UndoStep::Kind::Properties:
         for (size_t i = 0; i < layers_.size() && i < step.props.size(); ++i) {
             Layer& l = layers_[i];
@@ -268,6 +288,215 @@ void Document::PushStructureUndo(const std::string& name)
     step.layers = layers_;
     step.current = current_;
     PushUndo(std::move(step));
+}
+
+void Document::PushSelectionUndo(const std::string& name)
+{
+    UndoStep step;
+    step.kind = UndoStep::Kind::Selection;
+    step.name = name;
+    step.mask = mask_;
+    step.maskBounds = selBounds_;
+    PushUndo(std::move(step));
+}
+
+void Document::PushCanvasUndo(const std::string& name)
+{
+    UndoStep step;
+    step.kind = UndoStep::Kind::Canvas;
+    step.name = name;
+    step.layers = layers_;
+    step.current = current_;
+    step.mask = mask_;
+    step.maskBounds = selBounds_;
+    step.width = width_;
+    step.height = height_;
+    PushUndo(std::move(step));
+}
+
+// ---- selection ---------------------------------------------------------------
+
+void Document::SetSelection(std::vector<uint8_t> mask)
+{
+    selBounds_ = mask.size() == size_t(width_) * height_ ? MaskBounds(mask, width_, height_) : IRect{};
+    mask_ = selBounds_.Empty() ? std::vector<uint8_t>{} : std::move(mask);
+    outlineDirty_ = true;
+}
+
+void Document::SelectAll()
+{
+    SetSelection(std::vector<uint8_t>(size_t(width_) * height_, 255));
+}
+
+void Document::SelectNone()
+{
+    SetSelection({});
+}
+
+const std::vector<OutlineRun>& Document::SelectionOutline(int step)
+{
+    step = std::max(1, step);
+    if (outlineDirty_ || step != outlineStep_) {
+        if (step == 1) {
+            outline_ = MaskOutline(mask_, width_, height_, selBounds_);
+        } else {
+            // Point-sample the mask on a coarse grid, outline that, and scale back up.
+            const int cw = (width_ + step - 1) / step, ch = (height_ + step - 1) / step;
+            std::vector<uint8_t> coarse(size_t(cw) * ch, 0);
+            for (int y = 0; y < ch; ++y)
+                for (int x = 0; x < cw; ++x) {
+                    const int sx = std::min(width_ - 1, x * step + step / 2), sy = std::min(height_ - 1, y * step + step / 2);
+                    coarse[size_t(y) * cw + x] = mask_[size_t(sy) * width_ + sx];
+                }
+            const IRect cb{selBounds_.x0 / step, selBounds_.y0 / step, (selBounds_.x1 + step - 1) / step, (selBounds_.y1 + step - 1) / step};
+            outline_ = MaskOutline(coarse, cw, ch, cb);
+            for (OutlineRun& r : outline_) {
+                r.x0 = std::min(r.x0 * step, width_);
+                r.x1 = std::min(r.x1 * step, width_);
+                r.y0 = std::min(r.y0 * step, height_);
+                r.y1 = std::min(r.y1 * step, height_);
+            }
+        }
+        outlineDirty_ = false;
+        outlineStep_ = step;
+    }
+    return outline_;
+}
+
+int Document::FloatingIndex() const
+{
+    for (int i = 0; i < LayerCount(); ++i)
+        if (layers_[size_t(i)].floating)
+            return i;
+    return -1;
+}
+
+bool Document::Float()
+{
+    if (!HasSelection() || FloatingIndex() >= 0)
+        return false;
+    Layer& src = Current();
+    Layer f;
+    f.name = "Floating Selection";
+    f.floating = true;
+    f.px.assign(size_t(width_) * height_, Rgba{255, 255, 255, 0});
+    for (int y = selBounds_.y0; y < selBounds_.y1; ++y)
+        for (int x = selBounds_.x0; x < selBounds_.x1; ++x) {
+            const size_t i = size_t(y) * width_ + x;
+            const unsigned m = mask_[i];
+            if (!m)
+                continue;
+            Rgba p = src.px[i];
+            f.px[i] = {p.r, p.g, p.b, uint8_t(p.a * m / 255)};
+            // What is cut out leaves transparency (or the background colour on the Background layer: white).
+            if (src.background)
+                src.px[i] = {uint8_t((p.r * (255 - m) + 255 * m) / 255), uint8_t((p.g * (255 - m) + 255 * m) / 255),
+                    uint8_t((p.b * (255 - m) + 255 * m) / 255), 255};
+            else
+                src.px[i].a = uint8_t(p.a * (255 - m) / 255);
+        }
+    layers_.insert(layers_.begin() + current_ + 1, std::move(f));
+    ++current_;
+    Invalidate(selBounds_);
+    modified = true;
+    return true;
+}
+
+void Document::Defloat()
+{
+    const int fi = FloatingIndex();
+    if (fi < 0)
+        return;
+    if (fi > 0) {
+        Layer& dst = layers_[size_t(fi) - 1];
+        const Layer& f = layers_[size_t(fi)];
+        for (size_t i = 0; i < f.px.size(); ++i) {
+            const Rgba s = f.px[i];
+            if (!s.a)
+                continue;
+            const Rgba d = dst.px[i];
+            const float sa = s.a / 255.f, da = d.a / 255.f;
+            const float oa = sa + da * (1 - sa);
+            auto ch = [&](uint8_t a, uint8_t b) { return uint8_t(std::lround((a * sa + b * da * (1 - sa)) / oa)); };
+            dst.px[i] = {ch(s.r, d.r), ch(s.g, d.g), ch(s.b, d.b), dst.background ? uint8_t(255) : uint8_t(std::lround(oa * 255))};
+        }
+    }
+    layers_.erase(layers_.begin() + fi);
+    current_ = std::max(0, fi - 1);
+    Invalidate(Bounds());
+    modified = true;
+}
+
+bool Document::PromoteSelection()
+{
+    if (!HasSelection())
+        return false;
+    const Layer& src = Current();
+    Layer l;
+    l.name = "Promoted Selection";
+    l.px.assign(size_t(width_) * height_, Rgba{255, 255, 255, 0});
+    for (int y = selBounds_.y0; y < selBounds_.y1; ++y)
+        for (int x = selBounds_.x0; x < selBounds_.x1; ++x) {
+            const size_t i = size_t(y) * width_ + x;
+            const Rgba p = src.px[i];
+            l.px[i] = {p.r, p.g, p.b, uint8_t(p.a * mask_[i] / 255)};
+        }
+    layers_.insert(layers_.begin() + current_ + 1, std::move(l));
+    ++current_;
+    Invalidate(selBounds_);
+    modified = true;
+    return true;
+}
+
+void Document::ShiftLayer(int index, const std::vector<Rgba>& from, int dx, int dy)
+{
+    Layer& l = layers_[size_t(index)];
+    const Rgba empty = l.background ? Rgba{255, 255, 255, 255} : Rgba{255, 255, 255, 0};
+    for (int y = 0; y < height_; ++y)
+        for (int x = 0; x < width_; ++x) {
+            const int sx = x - dx, sy = y - dy;
+            l.px[size_t(y) * width_ + x] = sx >= 0 && sy >= 0 && sx < width_ && sy < height_ ? from[size_t(sy) * width_ + sx] : empty;
+        }
+    Invalidate(Bounds());
+    modified = true;
+}
+
+void Document::ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy)
+{
+    if (from.empty())
+        return;
+    std::vector<uint8_t> m(size_t(width_) * height_, 0);
+    for (int y = 0; y < height_; ++y)
+        for (int x = 0; x < width_; ++x) {
+            const int sx = x - dx, sy = y - dy;
+            if (sx >= 0 && sy >= 0 && sx < width_ && sy < height_)
+                m[size_t(y) * width_ + x] = from[size_t(sy) * width_ + sx];
+        }
+    SetSelection(std::move(m));
+}
+
+void Document::Crop(const IRect& rect)
+{
+    const IRect r = rect.Intersect(Bounds());
+    if (r.Empty())
+        return;
+    for (Layer& l : layers_) {
+        std::vector<Rgba> px(size_t(r.W()) * r.H());
+        for (int y = r.y0; y < r.y1; ++y)
+            std::copy_n(&l.px[size_t(y) * width_ + r.x0], r.W(), &px[size_t(y - r.y0) * r.W()]);
+        l.px = std::move(px);
+    }
+    width_ = r.W();
+    height_ = r.H();
+    mask_.clear();
+    selBounds_ = {};
+    outlineDirty_ = true;
+    composite_.assign(size_t(width_) * height_, Rgba{});
+    compositeDirty_ = {};
+    displayDirty_ = {};
+    ++generation_;
+    Invalidate(Bounds());
+    modified = true;
 }
 
 void Document::PushPropertiesUndo(const std::string& name)

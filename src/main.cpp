@@ -132,7 +132,10 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
         std::istringstream in(script[pos++]);
         std::string cmd;
         in >> cmd;
-        auto button = [&](bool down, bool right) { OnMouseButton(window, right ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT, down ? GLFW_PRESS : GLFW_RELEASE, 0); };
+        int mods = 0;
+        auto button = [&](bool down, bool right) {
+            OnMouseButton(window, right ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT, down ? GLFW_PRESS : GLFW_RELEASE, mods);
+        };
         if (cmd == "move" || cmd == "click" || cmd == "dblclick") {
             double x, y;
             std::string opt;
@@ -147,9 +150,12 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
             wait = 1;
             return true;
         } else if (cmd == "down" || cmd == "up") {
-            std::string opt;
-            in >> opt;
-            button(cmd == "down", opt == "right");
+            bool right = false;
+            for (std::string opt; in >> opt;) {
+                right |= opt == "right";
+                mods |= opt == "shift" ? GLFW_MOD_SHIFT : opt == "ctrl" ? GLFW_MOD_CONTROL : 0;
+            }
+            button(cmd == "down", right);
             wait = 1;
             return true;
         } else if (cmd == "key") {

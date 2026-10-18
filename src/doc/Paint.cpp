@@ -77,6 +77,9 @@ float Stroke::Coverage(float dx, float dy) const
 
 void Stroke::Apply(int x, int y, float k)
 {
+    k *= doc_.SelectionAt(x, y) / 255.f;
+    if (k <= 0)
+        return;
     const size_t i = size_t(y) * doc_.Width() + x;
     Layer& layer = doc_.Current();
     const float opacity = brush_.opacity / 100.f;
@@ -209,7 +212,7 @@ IRect FloodFill(Document& doc, int sx, int sy, Rgba color, MatchMode mode, int t
     for (int y = changed.y0; y < changed.y1; ++y)
         for (int x = changed.x0; x < changed.x1; ++x)
             if (fill[size_t(y) * w + x])
-                layer.px[size_t(y) * w + x] = PaintPixel(layer, layer.px[size_t(y) * w + x], color, k);
+                layer.px[size_t(y) * w + x] = PaintPixel(layer, layer.px[size_t(y) * w + x], color, k * doc.SelectionAt(x, y) / 255.f);
     doc.Invalidate(changed);
     return changed;
 }
@@ -222,7 +225,15 @@ IRect ClearArea(Document& doc, Rgba background)
     for (int y = r.y0; y < r.y1; ++y)
         for (int x = r.x0; x < r.x1; ++x) {
             Rgba& p = layer.px[size_t(y) * doc.Width() + x];
-            p = layer.lockAlpha ? Rgba{value.r, value.g, value.b, p.a} : value;
+            const unsigned m = doc.SelectionAt(x, y);
+            if (!m)
+                continue;
+            Rgba v = layer.lockAlpha ? Rgba{value.r, value.g, value.b, p.a} : value;
+            if (m < 255) {
+                auto mix = [&](uint8_t a, uint8_t b) { return uint8_t((a * m + b * (255 - m)) / 255); };
+                v = {mix(v.r, p.r), mix(v.g, p.g), mix(v.b, p.b), mix(v.a, p.a)};
+            }
+            p = v;
         }
     doc.Invalidate(r);
     return r;
