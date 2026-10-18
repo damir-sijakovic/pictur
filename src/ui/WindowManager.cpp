@@ -2,6 +2,7 @@
 #include "app/Config.hpp"
 
 #include "ui/UiUtil.hpp"
+#include "app/SettingsDb.hpp"
 
 #include <RmlUi/Core.h>
 
@@ -413,6 +414,46 @@ void WindowManager::SetRulers(bool visible)
     rulers_ = visible;
     for (const auto& im : images_)
         im->el->SetClass("no-rulers", !visible);
+}
+
+void WindowManager::LoadState()
+{
+    const Rml::Vector2i dim = doc_->GetContext()->GetDimensions();
+    for (auto& p : palettes_) {
+        const std::string key = "palette." + p.el->GetId() + ".";
+        const auto x = Db().Get(key + "x"), y = Db().Get(key + "y");
+        if (x && y) {
+            // Keep at least the caption on screen if the window got smaller.
+            SetPx(p.el, "left", std::clamp(float(std::atoi(x->c_str())), 0.f, float(std::max(0, dim.x - 60))));
+            SetPx(p.el, "top", std::clamp(float(std::atoi(y->c_str())), 0.f, float(std::max(0, dim.y - 40))));
+        }
+        if (auto pinned = Db().Get(key + "pinned")) {
+            const bool on = *pinned == "1";
+            if (on)
+                p.el->SetAttribute("pinned", "1");
+            else
+                p.el->RemoveAttribute("pinned");
+            p.el->SetClass("rolled", !on);
+            if (Rml::Element* pin = p.el->QuerySelector(".pin"))
+                pin->SetAttribute("icon", on ? "filled/caret-up" : "filled/caret-down");
+        }
+        if (auto visible = Db().Get(key + "visible"))
+            SetPaletteVisible(p.el->GetId(), *visible == "1");
+    }
+    if (auto rulers = Db().Get("view.rulers"))
+        SetRulers(*rulers == "1");
+}
+
+void WindowManager::SaveState() const
+{
+    for (const auto& p : palettes_) {
+        const std::string key = "palette." + p.el->GetId() + ".";
+        Db().Set(key + "x", std::to_string(int(p.el->GetOffsetLeft())));
+        Db().Set(key + "y", std::to_string(int(p.el->GetOffsetTop())));
+        Db().Set(key + "pinned", p.el->HasAttribute("pinned") ? "1" : "0");
+        Db().Set(key + "visible", IsPaletteVisible(p.el->GetId()) ? "1" : "0");
+    }
+    Db().Set("view.rulers", rulers_ ? "1" : "0");
 }
 
 void WindowManager::SetPaletteVisible(const std::string& id, bool visible)

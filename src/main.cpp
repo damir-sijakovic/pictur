@@ -209,6 +209,9 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
             };
             if (root)
                 dump(root, 0);
+        } else if (cmd == "save") {
+            if (g.app)
+                g.app->SaveSettings();
         } else if (cmd == "quit") {
             return false;
         }
@@ -245,8 +248,8 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
-    if (!screenshot.empty() || !script.empty())
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    // Created hidden, then placed where it was last time and shown.
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     GLFWwindow* window = glfwCreateWindow(1152, 820, "Pictur", nullptr, nullptr);
     if (!window) {
@@ -255,6 +258,30 @@ int main(int argc, char** argv)
         return 1;
     }
     glfwMakeContextCurrent(window);
+    const bool automated = !screenshot.empty() || !script.empty();
+    if (!automated) {
+        auto num = [](const char* key) { return pictur::Db().Get(key); };
+        const auto x = num("window.x"), y = num("window.y"), w = num("window.width"), h = num("window.height");
+        if (w && h && std::atoi(w->c_str()) >= 400 && std::atoi(h->c_str()) >= 300)
+            glfwSetWindowSize(window, std::atoi(w->c_str()), std::atoi(h->c_str()));
+        if (x && y) {
+            // Only where some monitor can show it.
+            int count = 0;
+            GLFWmonitor** monitors = glfwGetMonitors(&count);
+            const int px = std::atoi(x->c_str()), py = std::atoi(y->c_str());
+            for (int i = 0; i < count; ++i) {
+                int mx, my, mw, mh;
+                glfwGetMonitorWorkarea(monitors[i], &mx, &my, &mw, &mh);
+                if (px + 100 > mx && px < mx + mw - 100 && py >= my - 10 && py < my + mh - 50) {
+                    glfwSetWindowPos(window, px, py);
+                    break;
+                }
+            }
+        }
+        glfwShowWindow(window);
+        if (pictur::Db().Get("window.maximized", "0") == "1")
+            glfwMaximizeWindow(window);
+    }
     const bool vsync = pictur::Conf().Bool("performance.vsync", true);
     glfwSwapInterval(vsync ? 1 : 0);
     const double frameTime = 1.0 / std::max(1.0, pictur::Conf().Number("performance.frame_rate", 60));
@@ -370,6 +397,21 @@ int main(int argc, char** argv)
             glfwSwapBuffers(window);
         }
 
+        // Remember the window (its normal size, not the maximized one) and the session.
+        if (!automated) {
+            const bool maximized = glfwGetWindowAttrib(window, GLFW_MAXIMIZED);
+            pictur::Db().Set("window.maximized", maximized ? "1" : "0");
+            if (!maximized) {
+                int x, y, w, h;
+                glfwGetWindowPos(window, &x, &y);
+                glfwGetWindowSize(window, &w, &h);
+                pictur::Db().Set("window.x", std::to_string(x));
+                pictur::Db().Set("window.y", std::to_string(y));
+                pictur::Db().Set("window.width", std::to_string(w));
+                pictur::Db().Set("window.height", std::to_string(h));
+            }
+            app->SaveSettings();
+        }
         g.app = nullptr;
         app.reset();
         Rml::Shutdown();

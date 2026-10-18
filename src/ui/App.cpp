@@ -407,6 +407,15 @@ void App::LoadSettings()
     fg_ = color("colors.fg", fg_);
     bg_ = color("colors.bg", bg_);
     // 16 custom colours of the Color dialog, comma separated.
+    windows_->LoadState();
+    menus_->SetChecked("view.rulers", windows_->Rulers());
+    tools_->LoadState();
+    for (const char* panel : {"toolstrip", "colorpanel"})
+        if (auto shown = db.Get(std::string("ui.") + panel + ".visible"); shown && *shown == "0") {
+            doc_->GetElementById(panel)->SetProperty("display", "none");
+            if (Rml::Element* b = doc_->GetElementById(std::string("tb-") + panel))
+                b->SetClass("checked", false);
+        }
     const std::string custom = db.Get("colors.custom", "");
     size_t pos = 0;
     for (size_t i = 0; i < 16 && pos < custom.size(); ++i) {
@@ -430,6 +439,11 @@ void App::SaveSettings() const
         custom += std::format("{}{:06x}", i ? "," : "", colors_->CustomColors()[i] & 0xFFFFFF);
     db.Set("colors.custom", custom);
     db.SetRecentFiles(recent_);
+    windows_->SaveState();
+    tools_->SaveState();
+    for (const char* panel : {"toolstrip", "colorpanel"})
+        db.Set(std::string("ui.") + panel + ".visible",
+            doc_->GetElementById(panel)->GetComputedValues().display() == Rml::Style::Display::None ? "0" : "1");
     db.Commit();
 }
 

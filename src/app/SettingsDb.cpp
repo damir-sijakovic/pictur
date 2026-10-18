@@ -180,6 +180,20 @@ void SettingsDb::Remove(const std::string& key)
     st.Step();
 }
 
+std::vector<std::pair<std::string, std::string>> SettingsDb::Prefixed(const std::string& prefix) const
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    // Range scan on the primary key: prefix <= key < prefix + U+FFFF.
+    Statement st(db_, "SELECT key, value FROM settings WHERE key >= ?1 AND key < ?2 ORDER BY key");
+    if (!st)
+        return out;
+    st.Bind(1, prefix);
+    st.Bind(2, prefix + "\xEF\xBF\xBF");
+    while (st.Step())
+        out.emplace_back(st.Text(0), st.Text(1));
+    return out;
+}
+
 std::vector<std::string> SettingsDb::RecentFiles() const
 {
     std::vector<std::string> out;

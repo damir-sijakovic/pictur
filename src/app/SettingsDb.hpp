@@ -10,6 +10,7 @@
 //   recent_files(position INTEGER PRIMARY KEY, path TEXT NOT NULL)
 
 #include <optional>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,8 @@ public:
     std::string Get(const std::string& key, const std::string& fallback) const;
     void Set(const std::string& key, const std::string& value);
     void Remove(const std::string& key);
+    // All settings whose key starts with prefix.
+    std::vector<std::pair<std::string, std::string>> Prefixed(const std::string& prefix) const;
 
     std::vector<std::string> RecentFiles() const;
     void SetRecentFiles(const std::vector<std::string>& paths);

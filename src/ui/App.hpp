@@ -48,6 +48,9 @@ public:
     // The window's close button: asks to save changed images first.
     void RequestQuit();
 
+    // Writes everything remembered between sessions to pictur.db (also called on exit).
+    void SaveSettings() const;
+
     // Opens an image file in a new window (also used for files given on the command line).
     bool OpenFile(const std::string& path);
 
@@ -95,7 +98,6 @@ private:
     void AddRecent(const std::string& path);
     void RebuildRecentMenu();
     void LoadSettings();
-    void SaveSettings() const;
     void EditImage(const char* name, const std::function<doc::IRect(doc::Document&)>& op);
 
     // Layers.

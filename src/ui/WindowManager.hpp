@@ -70,6 +70,10 @@ public:
     // Commands from caption buttons: win.min / win.max / win.close / palette.pin / palette.close.
     bool Command(const std::string& cmd, Rml::Element* source);
 
+    // Palette positions, pin state and visibility, in pictur.db.
+    void LoadState();
+    void SaveState() const;
+
     // Palettes.
     void SetPaletteVisible(const std::string& id, bool visible);
     bool IsPaletteVisible(const std::string& id) const;

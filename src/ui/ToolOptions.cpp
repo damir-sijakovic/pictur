@@ -1,9 +1,11 @@
 #include "ui/ToolOptions.hpp"
 
 #include "ui/UiUtil.hpp"
+#include "app/SettingsDb.hpp"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
 #include <charconv>
@@ -108,6 +110,8 @@ void ToolOptions::Select(const std::string& toolId)
             tool = &t;
     if (!tool)
         return;
+    if (current_)
+        Capture();
     current_ = tool;
 
     Rml::ElementList buttons;
@@ -120,8 +124,77 @@ void ToolOptions::Select(const std::string& toolId)
     if (Rml::Element* body = doc_->GetElementById("tooloptions-body")) {
         body->SetInnerRML(OptionsRml(*tool));
         BuildNumEdits(body);
+        Restore();
     }
     SyncPreview();
+}
+
+void ToolOptions::Capture()
+{
+    Rml::Element* body = doc_->GetElementById("tooloptions-body");
+    if (!body || !current_)
+        return;
+    auto& saved = values_[current_->id];
+    Rml::ElementList list;
+    body->QuerySelectorAll(list, "[id]");
+    for (Rml::Element* el : list) {
+        const std::string id = el->GetId();
+        if (!id.starts_with("opt-") || id == "opt-preview")
+            continue;
+        if (el->IsClassSet("numedit"))
+            saved[id] = Attr(el, "value");
+        else if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
+            saved[id] = sel->GetValue();
+        else if (el->IsClassSet("checkbox"))
+            saved[id] = el->HasAttribute("checked") ? "1" : "0";
+    }
+}
+
+void ToolOptions::Restore()
+{
+    auto it = values_.find(current_->id);
+    if (it == values_.end())
+        return;
+    for (const auto& [id, value] : it->second) {
+        Rml::Element* el = doc_->GetElementById(id);
+        if (!el)
+            continue;
+        if (el->IsClassSet("numedit"))
+            SetNumEditValue(el, ParseInt(value, NumEditValue(el)));
+        else if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
+            sel->SetValue(value);
+        else if (el->IsClassSet("checkbox")) {
+            if (value == "1")
+                el->SetAttribute("checked", "");
+            else
+                el->RemoveAttribute("checked");
+        }
+    }
+}
+
+void ToolOptions::LoadState()
+{
+    // Keys "tool.<tool id>.<option id>".
+    for (const auto& [key, value] : Db().Prefixed("tool.")) {
+        const auto dot = key.find('.', 5);
+        if (dot != std::string::npos)
+            values_[key.substr(5, dot - 5)][key.substr(dot + 1)] = value;
+    }
+    const std::string current = Db().Get("tools.current", "arrow");
+    current_ = nullptr;
+    Select(current);
+    if (!current_)
+        Select("arrow");
+}
+
+void ToolOptions::SaveState()
+{
+    Capture();
+    for (const auto& [tool, options] : values_)
+        for (const auto& [id, value] : options)
+            Db().Set("tool." + tool + "." + id, value);
+    if (current_)
+        Db().Set("tools.current", current_->id);
 }
 
 std::string ToolOptions::OptionsRml(const Tool& t) const
