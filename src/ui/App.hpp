@@ -44,6 +44,8 @@ public:
     // Mouse position and release straight from GLFW, so drags keep working outside elements.
     void OnRawMouseMove(float x, float y);
     void OnRawMouseUp();
+    // Mouse wheel; over an image window it zooms around the mouse. Returns true when used.
+    bool OnWheel(double steps);
 
     // The window's close button: asks to save changed images first.
     void RequestQuit();
@@ -124,6 +126,7 @@ private:
     std::unique_ptr<LayerPalette> layers_;
     std::unique_ptr<ColorDialog> colors_;
     bool refreshPending_ = false;  // RefreshImageState on the next frame
+    double wheel_ = 0;             // wheel movement not yet turned into zoom steps (touchpads send fractions)
     int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)
     std::function<void(int)> numberAction_; // run when the number dialog is accepted
     doc::ClipImage clipboard_;

@@ -90,6 +90,9 @@ void OnMouseButton(GLFWwindow*, int button, int action, int mods)
 
 void OnScroll(GLFWwindow*, double, double yoffset)
 {
+    // Over an image window the wheel zooms (as in PSP); elsewhere it scrolls.
+    if (g.app && g.app->OnWheel(yoffset))
+        return;
     RmlGLFW::ProcessScrollCallback(g.context, yoffset, 0);
 }
 
@@ -209,6 +212,12 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
             };
             if (root)
                 dump(root, 0);
+        } else if (cmd == "wheel") {
+            double amount = 0;
+            in >> amount;
+            OnScroll(window, 0, amount);
+            wait = 1;
+            return true;
         } else if (cmd == "save") {
             if (g.app)
                 g.app->SaveSettings();

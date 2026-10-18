@@ -1235,6 +1235,27 @@ void App::OnRawMouseMove(float x, float y)
     colors_->OnMouseMove(x, y);
 }
 
+bool App::OnWheel(double steps)
+{
+    if (!dialogs_.empty() || menus_->IsOpen() || canvas_->Busy())
+        return false;
+    WindowManager::Image* image = windows_->FindByElement(context_->GetHoverElement());
+    if (!image || image->minimized)
+        return false;
+    wheel_ += steps;
+    const int whole = int(wheel_); // towards zero
+    if (whole == 0)
+        return true;
+    wheel_ -= whole;
+    if (windows_->Active() != image)
+        windows_->Activate(image);
+    // Zoom around the mouse when it is over the image area, else around the view centre.
+    Rml::Element* viewport = windows_->Viewport(image);
+    const bool overView = viewport && Contains(viewport, mouse_);
+    windows_->SetZoom(image, WindowManager::StepZoom(image->zoom, whole), overView ? &mouse_ : nullptr);
+    return true;
+}
+
 void App::OnRawMouseUp()
 {
     windows_->OnMouseUp();
