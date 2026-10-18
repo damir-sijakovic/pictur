@@ -54,11 +54,11 @@ Config& Conf()
     return config;
 }
 
-void Config::Load()
+void Config::Load(const std::string& where)
 {
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
     const char* home = std::getenv("HOME");
-    const fs::path dir = (xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config") / "pictur";
+    const fs::path dir = !where.empty() ? fs::path(where) : (xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config") / "pictur";
     path_ = (dir / "pictur.conf").string();
 
     std::error_code ec;

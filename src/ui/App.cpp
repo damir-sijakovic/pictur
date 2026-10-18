@@ -1,5 +1,6 @@
 #include "ui/App.hpp"
 #include "app/Config.hpp"
+#include "app/SettingsDb.hpp"
 
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
@@ -17,7 +18,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
 
 namespace fs = std::filesystem;
@@ -35,14 +35,6 @@ void ForEachElement(Rml::Element* root, const std::function<void(Rml::Element*)>
     fn(root);
     for (int i = 0; i < root->GetNumChildren(); ++i)
         ForEachElement(root->GetChild(i), fn);
-}
-
-fs::path ConfigFile()
-{
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    const char* home = std::getenv("HOME");
-    fs::path dir = xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config";
-    return dir / "pictur" / "settings.txt";
 }
 
 std::string FileName(const std::string& path)
@@ -402,42 +394,43 @@ void App::UpdateColorReadout(Rml::Element* field, Rml::Vector2f mouse)
 
 void App::LoadSettings()
 {
-    std::ifstream in(ConfigFile());
-    for (std::string line; std::getline(in, line);) {
-        if (line.starts_with("dir="))
-            lastDir_ = line.substr(4);
-        else if (line.starts_with("recent=") && recent_.size() < kMaxRecent)
-            recent_.push_back(line.substr(7));
-        else if (line.starts_with("fg="))
-            fg_ = unsigned(std::strtoul(line.c_str() + 3, nullptr, 16));
-        else if (line.starts_with("bg="))
-            bg_ = unsigned(std::strtoul(line.c_str() + 3, nullptr, 16));
-        else if (line.starts_with("custom=")) {
-            // 16 custom colours of the Color dialog, comma separated.
-            size_t i = 0, pos = 7;
-            while (i < 16 && pos < line.size()) {
-                colors_->CustomColors()[i++] = unsigned(std::strtoul(line.c_str() + pos, nullptr, 16));
-                pos = line.find(',', pos);
-                if (pos == std::string::npos)
-                    break;
-                ++pos;
-            }
-        }
+    // Remembered state lives in pictur.db (see SettingsDb).
+    SettingsDb& db = Db();
+    lastDir_ = db.Get("files.last_dir", "");
+    recent_ = db.RecentFiles();
+    if (recent_.size() > kMaxRecent)
+        recent_.resize(kMaxRecent);
+    auto color = [&](const char* key, unsigned fallback) {
+        const std::string v = db.Get(key, "");
+        return v.size() == 6 ? unsigned(std::strtoul(v.c_str(), nullptr, 16)) : fallback;
+    };
+    fg_ = color("colors.fg", fg_);
+    bg_ = color("colors.bg", bg_);
+    // 16 custom colours of the Color dialog, comma separated.
+    const std::string custom = db.Get("colors.custom", "");
+    size_t pos = 0;
+    for (size_t i = 0; i < 16 && pos < custom.size(); ++i) {
+        colors_->CustomColors()[i] = unsigned(std::strtoul(custom.c_str() + pos, nullptr, 16));
+        pos = custom.find(',', pos);
+        if (pos == std::string::npos)
+            break;
+        ++pos;
     }
 }
 
 void App::SaveSettings() const
 {
-    std::error_code ec;
-    fs::create_directories(ConfigFile().parent_path(), ec);
-    std::ofstream out(ConfigFile());
-    out << "dir=" << lastDir_ << "\n" << std::format("fg={:06x}\nbg={:06x}\n", fg_, bg_);
-    for (const std::string& r : recent_)
-        out << "recent=" << r << "\n";
-    out << "custom=";
+    SettingsDb& db = Db();
+    db.Begin();
+    db.Set("files.last_dir", lastDir_);
+    db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
+    db.Set("colors.bg", std::format("{:06x}", bg_ & 0xFFFFFF));
+    std::string custom;
     for (size_t i = 0; i < 16; ++i)
-        out << std::format("{}{:06x}", i ? "," : "", colors_->CustomColors()[i]);
-    out << "\n";
+        custom += std::format("{}{:06x}", i ? "," : "", colors_->CustomColors()[i] & 0xFFFFFF);
+    db.Set("colors.custom", custom);
+    db.SetRecentFiles(recent_);
+    db.Commit();
 }
 
 void App::AddRecent(const std::string& path)

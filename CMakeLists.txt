@@ -29,10 +29,18 @@ add_subdirectory(vendor/RmlUi-master EXCLUDE_FROM_ALL)
 # --- vendor: pugixml (SVG icons) ------------------------------------------------
 add_subdirectory(vendor/pugixml-master EXCLUDE_FROM_ALL)
 
+# --- vendor: SQLite (user settings database) ------------------------------------
+add_library(sqlite3 STATIC vendor/sqlite/sqlite3.c)
+target_include_directories(sqlite3 SYSTEM PUBLIC vendor/sqlite)
+# Single-threaded use, no loadable extensions: no pthread/dl dependencies.
+target_compile_definitions(sqlite3 PRIVATE SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION SQLITE_DQS=0 SQLITE_DEFAULT_MEMSTATUS=0)
+target_compile_options(sqlite3 PRIVATE -w)
+
 # --- app ------------------------------------------------------------------------
 add_executable(pictur
     src/main.cpp
     src/app/Config.cpp
+    src/app/SettingsDb.cpp
     src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Paint.cpp
@@ -60,4 +68,4 @@ target_compile_definitions(pictur PRIVATE
     PICTUR_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
     PICTUR_ICON_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vendor/tabler-icons-main/icons")
 target_compile_options(pictur PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml PkgConfig::GLFW PkgConfig::GLES)
+target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml sqlite3 PkgConfig::GLFW PkgConfig::GLES)

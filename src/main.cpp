@@ -15,6 +15,7 @@
 
 #include "gfx/NvgFontEngine.hpp"
 #include "app/Config.hpp"
+#include "app/SettingsDb.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/SvgIcons.hpp"
@@ -23,6 +24,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -230,7 +232,10 @@ int main(int argc, char** argv)
     size_t scriptPos = 0;
     int scriptWait = 2;
 
-    pictur::Conf().Load();
+    if (!pictur::Db().Open())
+        std::fprintf(stderr, "Settings will not be remembered this session.\n");
+    // Portable mode keeps pictur.conf next to pictur.db and the executable.
+    pictur::Conf().Load(pictur::Db().Portable() ? std::filesystem::path(pictur::Db().Path()).parent_path().string() : std::string());
 
     if (!glfwInit()) {
         std::fprintf(stderr, "glfwInit failed\n");

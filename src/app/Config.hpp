@@ -14,8 +14,8 @@ namespace pictur {
 
 class Config {
 public:
-    // Loads the file, writing a commented default file first if there is none.
-    void Load();
+    // Loads <dir>/pictur.conf (default: ~/.config/pictur), writing a commented default file first if there is none.
+    void Load(const std::string& dir = {});
     const std::string& Path() const { return path_; }
 
     std::string String(const std::string& key, const std::string& fallback) const; // key: "section.name"
