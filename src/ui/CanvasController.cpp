@@ -313,6 +313,8 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
         cursorCanvas_ = nullptr;
     if (deform_.image == image)
         deform_ = {};
+    if (cloneImage_ == image)
+        cloneImage_ = nullptr;
     if (cropImage_ == image) {
         crop_ = {};
         cropImage_ = nullptr;
@@ -661,6 +663,50 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             host_.texture(rightButton_).get());
         d.EndEdit("Flood Fill", changed);
         host_.documentChanged();
+        return true;
+    }
+    if (id == "clone") {
+        if (rightButton_) {
+            // The right button sets the source (it may be in another image).
+            cloneImage_ = image;
+            cloneSource_ = startImage_;
+            cloneHasOffset_ = false;
+            host_.status(std::format("Clone source set at {}, {}.", int(startImage_.x), int(startImage_.y)));
+            return true;
+        }
+        if (!cloneImage_) { // cleared when its image closes
+            host_.status("Right click to set the clone source first.");
+            return true;
+        }
+        // Aligned: the first stroke's offset is kept; Non-Aligned: each stroke starts at the source.
+        if (!cloneHasOffset_ || ReadSelect("opt-clonemode", 0) == 1) {
+            cloneOffset_ = {cloneSource_.x - startImage_.x, cloneSource_.y - startImage_.y};
+            cloneHasOffset_ = true;
+        }
+        d.BeginEdit();
+        stroke_ = std::make_unique<doc::Stroke>(d, ReadBrush(), doc::BrushMode::Paint, doc::Rgba{0, 0, 0, 255});
+        stroke_->SetSource(std::make_shared<doc::CloneSource>(*cloneImage_->doc, int(std::lround(cloneOffset_.x)), int(std::lround(cloneOffset_.y)),
+            ReadCheck("opt-merged", false)));
+        stroke_->SetTexture(host_.texture(false));
+        strokeName_ = tool.name;
+        stroke_->MoveTo(startImage_.x, startImage_.y);
+        action_ = Action::Stroke;
+        return true;
+    }
+    if (id == "replacer") {
+        // Left: the background colour becomes the foreground colour; right: the other way round.
+        const unsigned target = rightButton_ ? host_.foreground() : host_.background();
+        const unsigned paint = rightButton_ ? host_.background() : host_.foreground();
+        doc::BrushSettings brush = ReadBrush();
+        brush.hardness = 100;
+        brush.opacity = 100;
+        brush.buildUp = true;
+        d.BeginEdit();
+        stroke_ = std::make_unique<doc::Stroke>(d, brush, doc::BrushMode::Replace, doc::Rgba::FromRgb(paint));
+        stroke_->SetReplace(doc::Rgba::FromRgb(target), ReadNum("opt-tolerance", 20));
+        strokeName_ = tool.name;
+        stroke_->MoveTo(startImage_.x, startImage_.y);
+        action_ = Action::Stroke;
         return true;
     }
     if (id == "paintbrush" || id == "airbrush" || id == "eraser") {

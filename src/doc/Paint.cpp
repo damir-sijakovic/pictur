@@ -120,8 +120,27 @@ Stroke::Stroke(Document& doc, const BrushSettings& brush, BrushMode mode, Rgba c
         mask_.assign(size_t(doc.Width()) * doc.Height(), 0.f);
 }
 
+Rgba CloneSource::At(int x, int y) const
+{
+    const int sx = x + offsetX_, sy = y + offsetY_;
+    if (sx < 0 || sy < 0 || sx >= source_.Width() || sy >= source_.Height())
+        return {0, 0, 0, 0};
+    return merged_ ? source_.CompositeAt(sx, sy) : source_.Current().px[size_t(sy) * source_.Width() + sx];
+}
+
 void Stroke::Apply(int x, int y, float k)
 {
+    if (mode_ == BrushMode::Replace) {
+        // Measured on PSP 7: a hard, full-strength swap of each matching pixel (largest channel
+        // difference at most tolerance * 255 / 200), keeping the pixel's alpha.
+        if (k <= 0 || doc_.SelectionAt(x, y) == 0)
+            return;
+        Rgba& p = doc_.Current().px[size_t(y) * doc_.Width() + x];
+        const int d = std::max({std::abs(p.r - replaceTarget_.r), std::abs(p.g - replaceTarget_.g), std::abs(p.b - replaceTarget_.b)});
+        if (p.a > 0 && d <= replaceLimit_)
+            p = {color_.r, color_.g, color_.b, p.a};
+        return;
+    }
     k *= doc_.SelectionAt(x, y) / 255.f;
     if (texture_)
         k *= texture_->At(x, y);

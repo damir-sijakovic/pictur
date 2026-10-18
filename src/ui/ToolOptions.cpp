@@ -306,11 +306,30 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Check("opt-merged", "Sample merged", false)) + R"(<div style="height: 76px;"/>)";
         break;
     case ToolKind::Brush:
-    case ToolKind::Eraser:
-        page = brushTop("Shape:") + Row(R"(<div class="optcell"/>)" + Num("opt-size", "Size:", 11, 1, 200) + Num("opt-hardness", "Hardness:", 0, 0, 100)) +
-            Row(Num("opt-opacity", "Opacity:", 100, 1, 100) + Num("opt-step", "Step:", 1, 1, 100) + Num("opt-density", "Density:", 100, 1, 100)) +
-            Row(Check("opt-buildup", "Build<br/>up", true));
+    case ToolKind::Eraser: {
+        // Greyed-out fields, as PSP shows for the Color Replacer (a hard, full-strength swap).
+        auto off = [](std::string html) {
+            const auto at = html.find("class=\"numedit\"");
+            if (at != std::string::npos)
+                html.replace(at, 15, "class=\"numedit off\"");
+            return html;
+        };
+        const bool clone = std::string(t.id) == "clone", replacer = std::string(t.id) == "replacer";
+        // PSP's Clone Brush and Color Replacer start as Round 32, step 25.
+        const bool psp32 = clone || replacer;
+        const std::string hardness = Num("opt-hardness", "Hardness:", replacer ? 100 : 0, 0, 100);
+        const std::string opacity = Num("opt-opacity", "Opacity:", 100, 1, 100);
+        page = brushTop("Shape:", psp32 ? 1 : 0) + Row(R"(<div class="optcell"/>)" + Num("opt-size", "Size:", psp32 ? 32 : 11, 1, 200) + (replacer ? off(hardness) : hardness)) +
+            Row((replacer ? off(opacity) : opacity) + Num("opt-step", "Step:", psp32 ? 25 : 1, 1, 100) + Num("opt-density", "Density:", 100, 1, 100)) +
+            Row(Check("opt-buildup", "Build<br/>up", !clone && !replacer, !replacer));
+        if (clone)
+            extra = R"(<div style="height: 18px;"/>)" +
+                std::string(R"(<div class="optrow" style="justify-content: center;">)") + Combo("opt-clonemode", "Clone mode:", {"Aligned", "Non-Aligned"}, 0, 90) + "</div>" +
+                R"(<div style="padding: 14px 0 0 40px;">)" + Check("opt-merged", "Sample merged", false) + "</div>";
+        if (replacer)
+            extra = R"(<div style="height: 30px;"/><div class="optrow" style="justify-content: center;">)" + Num("opt-tolerance", "Tolerance:", 20, 0, 200) + "</div>";
         break;
+    }
     case ToolKind::Retouch: {
         // As in PSP: the brush, then Build up (always off for retouching) beside the retouch mode.
         std::string modes = R"(<div class="optcell wide" style="width: 120px;"><select id="opt-retouch">)";

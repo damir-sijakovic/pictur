@@ -41,7 +41,22 @@ struct BrushTip {
 };
 BrushTip MakeBrushTip(const BrushSettings& brush);
 
-enum class BrushMode { Paint, Erase };
+// Replace: the Color Replacer (pixels near a target colour become the paint colour).
+enum class BrushMode { Paint, Erase, Replace };
+
+// The Clone Brush's source: the image at an offset, read as it is being painted (so a stroke that runs
+// into what it has just cloned repeats it, as in PSP 7). Pixels outside the source image are skipped.
+class CloneSource final : public PaintSource {
+public:
+    CloneSource(Document& source, int offsetX, int offsetY, bool sampleMerged)
+        : source_(source), offsetX_(offsetX), offsetY_(offsetY), merged_(sampleMerged) {}
+    Rgba At(int x, int y) const override;
+
+private:
+    Document& source_;
+    int offsetX_, offsetY_;
+    bool merged_;
+};
 
 class Stroke {
 public:
@@ -49,6 +64,12 @@ public:
     Stroke(Document& doc, const BrushSettings& brush, BrushMode mode, Rgba color);
     // Paints a pattern or gradient instead of the colour.
     void SetSource(std::shared_ptr<const PaintSource> source) { source_ = std::move(source); }
+    // Color Replacer: pixels whose channels are all within tolerance (0..200, as PSP) of target.
+    void SetReplace(Rgba target, int tolerance)
+    {
+        replaceTarget_ = target;
+        replaceLimit_ = tolerance * 255 / 200;
+    }
     // Paints through a texture (Textures swatch).
     void SetTexture(std::shared_ptr<const TextureMask> texture) { texture_ = std::move(texture); }
 
@@ -67,6 +88,8 @@ private:
     Rgba color_;
     std::shared_ptr<const PaintSource> source_;
     std::shared_ptr<const TextureMask> texture_;
+    Rgba replaceTarget_;
+    int replaceLimit_ = 0;
     BrushTip tip_;
     IRect area_;
     IRect changed_;

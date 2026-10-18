@@ -144,6 +144,11 @@ private:
     WindowManager::Image* cropImage_ = nullptr;
     doc::IRect cropFrom_;
 
+    // Clone Brush: the source set with the right button, and the offset kept between strokes (Aligned).
+    WindowManager::Image* cloneImage_ = nullptr;
+    Rml::Vector2f cloneSource_{};
+    bool cloneHasOffset_ = false;
+    Rml::Vector2f cloneOffset_{};
     // Deform tool: the layer content being deformed onto a quad until Apply or Cancel.
     struct DeformState {
         WindowManager::Image* image = nullptr;
