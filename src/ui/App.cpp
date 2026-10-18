@@ -93,12 +93,13 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     };
     host.paint = [this](bool background, doc::Document& d) { return styles_->Source(background, d); };
     host.nullStyle = [this](bool background) { return styles_->Get(background).kind == StylePalette::Kind::None; };
+    host.texture = [this](bool background) { return styles_->Texture(background); };
     host.status = [this](const std::string& s) { SetStatus(s); };
     host.documentChanged = [this] { RefreshImageState(); };
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
     colors_ = std::make_unique<ColorDialog>(doc_);
-    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt",
+    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt", resourceDir + "/textures",
         [this] { return std::pair{fg_, bg_}; });
     styles_->RegisterPainters(renderer);
 
@@ -658,6 +659,10 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             CloseDialog();
             colors_->Accept();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-texture") {
+            styles_->AcceptTextureDialog();
+            CloseDialog();
+            SaveSettings();
         } else if (cmd == "dialog.ok" && top == "dlg-gradient") {
             styles_->AcceptGradientDialog();
             CloseDialog();
@@ -783,6 +788,9 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 windows_->Command("win.max", im->el);
             windows_->Activate(im);
         }
+    } else if (cmd == "texture.swap") {
+        styles_->SwapTextures();
+        SaveSettings();
     } else if (cmd == "color.swap") {
         std::swap(fg_, bg_);
         styles_->Swap();
@@ -1073,6 +1081,12 @@ void App::SelectionCommand(const std::string& cmd)
     done();
 }
 
+void App::ShowTextureDialog(bool background)
+{
+    styles_->PrepareTextureDialog(background);
+    ShowDialog("dlg-texture");
+}
+
 void App::ShowGradientDialog(bool background)
 {
     styles_->PrepareGradientDialog(background);
@@ -1117,7 +1131,7 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture") && styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
     }
@@ -1144,7 +1158,7 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnClick(event)) {
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture") && styles_->OnClick(event)) {
         event.StopPropagation();
         return;
     }
@@ -1162,6 +1176,14 @@ void App::OnClick(Rml::Event& event)
     if (dialogs_.empty() && !ClosestClass(target, "arrow")) {
         for (Rml::Element* e = target; e; e = e->GetParentNode()) {
             const std::string id = e->GetId();
+            if (id == "cp-fgtex-style" || id == "cp-bgtex-style") {
+                // A Textures swatch edits its texture; the null texture has nothing to edit.
+                const bool background = id == "cp-bgtex-style";
+                if (styles_->GetTexture(background).on)
+                    ShowTextureDialog(background);
+                event.StopPropagation();
+                return;
+            }
             if (id == "cp-fg-style" || id == "cp-fg-small" || id == "cp-bg-style" || id == "cp-bg-small") {
                 // The Styles swatches edit their style (colour or pattern); the small swatches always the colour.
                 const bool background = id == "cp-bg-style" || id == "cp-bg-small";
@@ -1362,7 +1384,7 @@ void App::Update(double now)
     layers_->Update();
     if (TopDialog() == "dlg-color")
         colors_->Update();
-    if (TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient")
+    if (TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture")
         styles_->Update();
     menus_->Update(now);
     windows_->Update(now, mouse_);

@@ -123,6 +123,8 @@ Stroke::Stroke(Document& doc, const BrushSettings& brush, BrushMode mode, Rgba c
 void Stroke::Apply(int x, int y, float k)
 {
     k *= doc_.SelectionAt(x, y) / 255.f;
+    if (texture_)
+        k *= texture_->At(x, y);
     if (k <= 0)
         return;
     const size_t i = size_t(y) * doc_.Width() + x;
@@ -197,7 +199,7 @@ void Stroke::LineTo(float x, float y)
 }
 
 IRect FloodFill(Document& doc, int sx, int sy, Rgba color, MatchMode mode, int tolerance, int opacity, bool sampleMerged,
-    const PaintSource* source)
+    const PaintSource* source, const TextureMask* texture)
 {
     const IRect area = doc.EditArea();
     if (!area.Contains(sx, sy))
@@ -261,7 +263,7 @@ IRect FloodFill(Document& doc, int sx, int sy, Rgba color, MatchMode mode, int t
         for (int x = changed.x0; x < changed.x1; ++x)
             if (fill[size_t(y) * w + x])
                 layer.px[size_t(y) * w + x] = PaintPixel(layer, layer.px[size_t(y) * w + x], source ? source->At(x, y) : color,
-                    k * doc.SelectionAt(x, y) / 255.f);
+                    k * doc.SelectionAt(x, y) / 255.f * (texture ? texture->At(x, y) : 1.f));
     doc.Invalidate(changed);
     return changed;
 }

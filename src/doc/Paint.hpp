@@ -4,6 +4,7 @@
 
 #include "doc/Document.hpp"
 #include "doc/PaintSource.hpp"
+#include "doc/Texture.hpp"
 
 #include <memory>
 
@@ -48,6 +49,8 @@ public:
     Stroke(Document& doc, const BrushSettings& brush, BrushMode mode, Rgba color);
     // Paints a pattern or gradient instead of the colour.
     void SetSource(std::shared_ptr<const PaintSource> source) { source_ = std::move(source); }
+    // Paints through a texture (Textures swatch).
+    void SetTexture(std::shared_ptr<const TextureMask> texture) { texture_ = std::move(texture); }
 
     void MoveTo(float x, float y);
     void LineTo(float x, float y);
@@ -63,6 +66,7 @@ private:
     BrushMode mode_;
     Rgba color_;
     std::shared_ptr<const PaintSource> source_;
+    std::shared_ptr<const TextureMask> texture_;
     BrushTip tip_;
     IRect area_;
     IRect changed_;
@@ -77,7 +81,7 @@ enum class MatchMode { None, Rgb, Hue, Brightness, Opacity };
 // Fills the area of similar colour around (x, y). Returns the changed area.
 // With a source (pattern, gradient), the filled pixels take its colours instead of color.
 IRect FloodFill(Document& doc, int x, int y, Rgba color, MatchMode mode, int tolerance, int opacity, bool sampleMerged,
-    const PaintSource* source = nullptr);
+    const PaintSource* source = nullptr, const TextureMask* texture = nullptr);
 
 // Clears the edit area: transparent, or the background colour on a Background layer.
 IRect ClearArea(Document& doc, Rgba background);

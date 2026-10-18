@@ -42,16 +42,19 @@ add_library(pictur_doc STATIC
     src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Gradient.cpp
+    src/doc/ImageFile.cpp
     src/doc/Paint.cpp
     src/doc/Pattern.cpp
     src/doc/Retouch.cpp
+    src/doc/Texture.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
 )
 target_include_directories(pictur_doc PUBLIC src)
 target_include_directories(pictur_doc SYSTEM PRIVATE vendor/stb)
-target_link_libraries(pictur_doc PUBLIC nanovgx2)
+pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
+target_link_libraries(pictur_doc PUBLIC nanovgx2 PkgConfig::WEBP)
 target_compile_options(pictur_doc PRIVATE -Wall -Wextra -Wno-unused-parameter)
 set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
 
@@ -62,6 +65,10 @@ target_link_libraries(brush_tip_dump PRIVATE pictur_doc)
 add_executable(retouch_check tools/retouch_check.cpp)
 target_link_libraries(retouch_check PRIVATE pictur_doc)
 target_include_directories(retouch_check SYSTEM PRIVATE vendor/stb)
+# Paints textured strokes, to compare with PSP 7 screenshots.
+add_executable(texture_check tools/texture_check.cpp)
+target_link_libraries(texture_check PRIVATE pictur_doc)
+target_include_directories(texture_check SYSTEM PRIVATE vendor/stb)
 # Renders gradient fills, to compare with PSP 7 screenshots.
 add_executable(gradient_check tools/gradient_check.cpp)
 target_link_libraries(gradient_check PRIVATE pictur_doc)

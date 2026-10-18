@@ -4,6 +4,7 @@
 
 #include "doc/Gradient.hpp"
 #include "doc/Pattern.hpp"
+#include "doc/Texture.hpp"
 
 #include <functional>
 #include <map>
@@ -45,7 +46,7 @@ public:
 
     // patternDir: pattern images; gradientFile: gradient definitions (see doc::ParseGradients).
     // colors gives the current foreground and background colours (for the colour gradients).
-    StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile,
+    StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile, std::string textureDir,
         std::function<std::pair<unsigned, unsigned>()> colors);
     ~StylePalette();
 
@@ -58,6 +59,20 @@ public:
     // What a painting tool paints with on a document: null when the style is a solid colour.
     // Gradients span the selection's bounds, or the whole image.
     std::shared_ptr<const doc::PaintSource> Source(bool background, doc::Document& doc) const;
+
+    // Textures swatches: on (a texture) or null.
+    struct TextureStyle {
+        bool on = false;
+        std::string id; // "file:<file name>"
+        std::shared_ptr<const doc::PatternImage> image;
+        int strength = 100; // percent, 0..200 (100 = as in PSP)
+    };
+    const TextureStyle& GetTexture(bool background) const { return background ? bgTex_ : fgTex_; }
+    // The texture a painting tool paints through, or null.
+    std::shared_ptr<const doc::TextureMask> Texture(bool background) const;
+    void SwapTextures();
+    void PrepareTextureDialog(bool background);
+    void AcceptTextureDialog();
 
     // Mouse and form events; true when handled.
     bool OnMouseDown(Rml::Event& event, float x, float y);
@@ -85,7 +100,11 @@ private:
     void ScanPatterns();
     std::shared_ptr<const doc::PatternImage> Load(Entry& entry);
     Entry* Find(const std::string& id);
-    void OpenFlyout(bool background);
+    void OpenFlyout(bool background, bool texture = false);
+    void ScanTextures();
+    Entry* FindTexture(const std::string& id);
+    void UpdateTextureSwatches();
+    void OpenTexturePicker();
     void SetKind(Kind kind);
     void OpenPicker();
     void SelectPattern(size_t index);
@@ -108,6 +127,16 @@ private:
     bool scanned_ = false;
     bool flyoutBackground_ = false;
     bool flyoutOpen_ = false;
+    bool flyoutTexture_ = false; // the open flyout belongs to a Textures swatch
+
+    std::string textureDir_;
+    std::vector<Entry> textures_;
+    bool texturesScanned_ = false;
+    TextureStyle fgTex_, bgTex_, editTex_;
+    bool textureDialog_ = false;
+    // The texture as the dialog preview shows it (with its strength), and what it was made from.
+    std::shared_ptr<const doc::PatternImage> texturePreview_;
+    std::pair<const void*, int> texturePreviewKey_{};
 
     // Pattern dialog state.
     bool dialogBackground_ = false;

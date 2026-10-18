@@ -40,6 +40,8 @@ public:
         // gradient, or null for a solid colour.
         std::function<std::shared_ptr<const doc::PaintSource>(bool background, doc::Document& doc)> paint;
         std::function<bool(bool background)> nullStyle; // the null style paints nothing
+        // Texture the foreground (false) or background (true) paints through, or null.
+        std::function<std::shared_ptr<const doc::TextureMask>(bool background)> texture;
         std::function<void(const std::string&)> status;
         std::function<void()> documentChanged; // pixels, undo state, layers or selection changed
     };

@@ -509,6 +509,11 @@ input.checkbox[disabled] { background-color: #d4d0c8; }
 .checkrow.disabled span { text-emboss: disabled; }
 
 /* ---- Styles flyout ---------------------------------------------------------- */
+#texture-flyout { position: absolute; display: none; flex-direction: row; bevel: raised; background-color: #d4d0c8; padding: 2px; z-index: 1700; }
+#texture-flyout.shown { display: flex; }
+#texture-flyout .fly-btn { width: 24px; height: 24px; icon-size: 18; }
+#texture-flyout .fly-btn:hover { bevel: raised; }
+#texture-flyout .fly-btn.sel { bevel: thin-sunken; pattern: dither; }
 #style-flyout { position: absolute; display: none; flex-direction: row; bevel: raised; background-color: #d4d0c8; padding: 2px; z-index: 1700; }
 #style-flyout.shown { display: flex; }
 #style-flyout .fly-btn { width: 24px; height: 24px; icon-size: 18; }
@@ -547,3 +552,12 @@ input.checkbox[disabled] { background-color: #d4d0c8; }
 /* Draggable divider between two columns (.split-a | .vsplit | .split-b); the columns share the width by ratio. */
 .vsplit { width: 4px; flex-shrink: 0; cursor: ew-resize; }
 .split-a, .split-b { min-width: 0; }
+
+/* ---- Texture dialog ---------------------------------------------------------- */
+#td-body > div { position: absolute; }
+#td-box { display: flex; flex-direction: row; bevel: sunken; padding: 2px; box-sizing: border-box; }
+#td-preview { width: 72px; height: 82px; background-color: #ffffff; }
+#td-drop { width: 15px; height: 82px; bevel: raised; icon-size: 10; }
+#td-drop:active { bevel: pressed; }
+#td-picker { display: none; left: 108px; top: -183px; width: 245px; height: 421px; overflow-y: scroll; background-color: #ffffff; bevel: frame; padding: 1px; z-index: 1800; }
+#td-picker.shown { display: block; }

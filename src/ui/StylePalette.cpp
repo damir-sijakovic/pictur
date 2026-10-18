@@ -1,6 +1,7 @@
 #include "ui/StylePalette.hpp"
 
 #include "app/SettingsDb.hpp"
+#include "doc/ImageFile.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/UiUtil.hpp"
@@ -8,7 +9,6 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <nanovgx.h>
-#include <stb_image.h>
 
 #include <algorithm>
 #include <cstring>
@@ -35,7 +35,7 @@ const char* KindName(StylePalette::Kind kind)
 
 StylePalette::Kind KindFrom(const std::string& name)
 {
-    return name == "pattern" ? StylePalette::Kind::Pattern : name == "none" ? StylePalette::Kind::None
+    return name == "pattern" || name == "texture" ? StylePalette::Kind::Pattern : name == "none" ? StylePalette::Kind::None
         : name == "gradient"                                       ? StylePalette::Kind::Gradient
                                                                    : StylePalette::Kind::Color;
 }
@@ -66,9 +66,10 @@ int ParseInt(const std::string& s, int fallback)
 
 } // namespace
 
-StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile,
+StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile, std::string textureDir,
     std::function<std::pair<unsigned, unsigned>()> colors)
-    : doc_(doc), patternDir_(std::move(patternDir)), gradientFile_(std::move(gradientFile)), colors_(std::move(colors))
+    : doc_(doc), patternDir_(std::move(patternDir)), textureDir_(std::move(textureDir)), gradientFile_(std::move(gradientFile)),
+      colors_(std::move(colors))
 {
     std::ifstream in(gradientFile_);
     std::stringstream text;
@@ -107,7 +108,7 @@ void StylePalette::ScanPatterns()
     for (const auto& it : std::filesystem::directory_iterator(patternDir_, ec)) {
         std::string ext = it.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".gif")
+        if (doc::IsImageFileExtension(ext))
             files.push_back({"file:" + it.path().filename().string(), PrettyName(it.path()), it.path().string(), nullptr});
     }
     std::sort(files.begin(), files.end(), [](const Entry& a, const Entry& b) { return a.name < b.name; });
@@ -118,18 +119,131 @@ std::shared_ptr<const doc::PatternImage> StylePalette::Load(Entry& e)
 {
     if (e.image || e.path.empty())
         return e.image;
-    int w = 0, h = 0, n = 0;
-    unsigned char* data = stbi_load(e.path.c_str(), &w, &h, &n, 4);
     auto image = std::make_shared<doc::PatternImage>();
-    if (data) {
-        image->width = w;
-        image->height = h;
-        image->px.resize(size_t(w) * h);
-        std::memcpy(image->px.data(), data, image->px.size() * 4);
-        stbi_image_free(data);
-    }
+    doc::LoadImageFile(e.path, *image);
     e.image = image;
     return e.image;
+}
+
+// ---- textures ----------------------------------------------------------------------
+
+void StylePalette::ScanTextures()
+{
+    if (texturesScanned_)
+        return;
+    texturesScanned_ = true;
+    std::error_code ec;
+    for (const auto& it : std::filesystem::directory_iterator(textureDir_, ec)) {
+        std::string ext = it.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (!doc::IsImageFileExtension(ext))
+            continue;
+        // "Cracks 1 - 512x512.webp" -> "Cracks 1": drop a trailing size such as "512x512".
+        std::string name = PrettyName(it.path());
+        if (const auto sp = name.find_last_of(' '); sp != std::string::npos) {
+            const std::string tail = name.substr(sp + 1);
+            const auto x = tail.find('x');
+            if (x != std::string::npos && x > 0 && x + 1 < tail.size() &&
+                std::all_of(tail.begin(), tail.end(), [](char c) { return (c >= '0' && c <= '9') || c == 'x'; })) {
+                name.resize(sp);
+                while (!name.empty() && name.back() == ' ')
+                    name.pop_back();
+            }
+        }
+        textures_.push_back({"file:" + it.path().filename().string(), name, it.path().string(), nullptr});
+    }
+    // Natural order: "Cracks 2" before "Cracks 10".
+    std::sort(textures_.begin(), textures_.end(), [](const Entry& a, const Entry& b) {
+        auto split = [](const std::string& n) {
+            const auto sp = n.find_last_of(' ');
+            const std::string tail = sp == std::string::npos ? "" : n.substr(sp + 1);
+            const bool num = !tail.empty() && std::all_of(tail.begin(), tail.end(), [](char c) { return c >= '0' && c <= '9'; });
+            return std::pair{num ? n.substr(0, sp) : n, num ? std::stoi(tail) : -1};
+        };
+        return split(a.name) < split(b.name);
+    });
+}
+
+StylePalette::Entry* StylePalette::FindTexture(const std::string& id)
+{
+    ScanTextures();
+    for (Entry& e : textures_)
+        if (e.id == id)
+            return &e;
+    return nullptr;
+}
+
+std::shared_ptr<const doc::TextureMask> StylePalette::Texture(bool background) const
+{
+    const TextureStyle& t = GetTexture(background);
+    if (!t.on || !t.image || t.image->Empty())
+        return nullptr;
+    return std::make_shared<doc::TextureMask>(*t.image, t.strength);
+}
+
+void StylePalette::SwapTextures()
+{
+    std::swap(fgTex_, bgTex_);
+    UpdateTextureSwatches();
+}
+
+void StylePalette::UpdateTextureSwatches()
+{
+    // The swatch shows the texture; the null style shows its "no" sign (the stylesheet's icon).
+    for (bool background : {false, true})
+        if (Rml::Element* fill = doc_->GetElementById(background ? "cp-bgtex" : "cp-fgtex")) {
+            if (GetTexture(background).on)
+                fill->SetAttribute("icon", "none");
+            else
+                fill->RemoveAttribute("icon");
+        }
+}
+
+void StylePalette::PrepareTextureDialog(bool background)
+{
+    ScanTextures();
+    textureDialog_ = true;
+    gradientDialog_ = false;
+    dialogBackground_ = background;
+    editTex_ = GetTexture(background);
+    if (!FindTexture(editTex_.id) && !textures_.empty()) {
+        editTex_.id = textures_.front().id;
+        editTex_.image = Load(textures_.front());
+    }
+    ClosePicker();
+    if (Rml::Element* strength = doc_->GetElementById("td-strength"))
+        ToolOptions::SetNumEditValue(strength, editTex_.strength);
+    if (Rml::Element* name = doc_->GetElementById("td-name")) {
+        const Entry* e = FindTexture(editTex_.id);
+        name->SetInnerRML(Escape(e ? e->name : std::string("Current texture")));
+    }
+}
+
+void StylePalette::AcceptTextureDialog()
+{
+    Update();
+    TextureStyle& t = dialogBackground_ ? bgTex_ : fgTex_;
+    t = editTex_;
+    t.on = true;
+    textureDialog_ = false;
+    ClosePicker();
+    UpdateTextureSwatches();
+}
+
+void StylePalette::OpenTexturePicker()
+{
+    Rml::Element* picker = doc_->GetElementById("td-picker");
+    if (!picker)
+        return;
+    std::string rml;
+    for (size_t i = 0; i < textures_.size(); ++i)
+        rml += std::format(R"(<div class="pp-item tp-item{}" entry="{}" tip="{}"><div class="pp-thumb" paint="texture-thumb" entry="{}"/><div class="pp-name">{}</div></div>)",
+            textures_[i].id == editTex_.id ? " sel" : "", i, Escape(textures_[i].name), i, Escape(textures_[i].name));
+    picker->SetInnerRML(rml);
+    picker->SetClass("shown", true);
+    for (size_t i = 0; i < textures_.size(); ++i)
+        if (textures_[i].id == editTex_.id)
+            picker->SetScrollTop(float(i / 3) * 84.f);
 }
 
 StylePalette::Entry* StylePalette::Find(const std::string& id)
@@ -143,6 +257,16 @@ StylePalette::Entry* StylePalette::Find(const std::string& id)
 
 void StylePalette::LoadState()
 {
+    for (bool background : {false, true}) {
+        TextureStyle& t = background ? bgTex_ : fgTex_;
+        const std::string key = background ? "texture.bg." : "texture.fg.";
+        t.id = Db().Get(key + "id", "");
+        if (Entry* e = FindTexture(t.id))
+            t.image = Load(*e);
+        t.on = Db().Get(key + "on", "0") == "1" && t.image && !t.image->Empty();
+        t.strength = std::clamp(ParseInt(Db().Get(key + "strength", "100"), 100), 0, 200);
+    }
+    UpdateTextureSwatches();
     for (bool background : {false, true}) {
         Style& s = background ? bg_ : fg_;
         const std::string key = background ? "style.bg." : "style.fg.";
@@ -175,6 +299,13 @@ void StylePalette::LoadState()
 
 void StylePalette::SaveState() const
 {
+    for (bool background : {false, true}) {
+        const TextureStyle& t = GetTexture(background);
+        const std::string key = background ? "texture.bg." : "texture.fg.";
+        Db().Set(key + "on", t.on ? "1" : "0");
+        Db().Set(key + "id", t.id);
+        Db().Set(key + "strength", std::to_string(t.strength));
+    }
     for (bool background : {false, true}) {
         const Style& s = background ? bg_ : fg_;
         const std::string key = background ? "style.bg." : "style.fg.";
@@ -213,36 +344,57 @@ std::shared_ptr<const doc::PaintSource> StylePalette::Source(bool background, do
 
 // ---- flyout ----------------------------------------------------------------------
 
-void StylePalette::OpenFlyout(bool background)
+void StylePalette::OpenFlyout(bool background, bool texture)
 {
-    Rml::Element* flyout = doc_->GetElementById("style-flyout");
-    Rml::Element* swatch = doc_->GetElementById(background ? "cp-bg-style" : "cp-fg-style");
+    Rml::Element* flyout = doc_->GetElementById(texture ? "texture-flyout" : "style-flyout");
+    Rml::Element* swatch = doc_->GetElementById(texture ? (background ? "cp-bgtex-style" : "cp-fgtex-style") : (background ? "cp-bg-style" : "cp-fg-style"));
     if (!flyout || !swatch)
         return;
+    CloseFlyout();
     flyoutBackground_ = background;
+    flyoutTexture_ = texture;
     flyoutOpen_ = true;
     // Below the swatch, its right edge at the palette's right edge (as in PSP).
     const Rml::Vector2f p = Pos(swatch), s = Size(swatch);
-    const float width = 4 * 24 + 6;
+    const float width = (texture ? 2 : 4) * 24 + 6;
     const float right = std::min(p.x + s.x + 22, float(doc_->GetContext()->GetDimensions().x) - 2);
     SetPx(flyout, "left", right - width);
     SetPx(flyout, "top", p.y + s.y + 3);
     flyout->SetClass("shown", true);
     Rml::ElementList buttons;
     flyout->GetElementsByClassName(buttons, "fly-btn");
-    for (Rml::Element* b : buttons)
-        b->SetClass("sel", KindFrom(Attr(b, "kind")) == Get(background).kind);
+    for (Rml::Element* b : buttons) {
+        const std::string kind = Attr(b, "kind");
+        b->SetClass("sel", texture ? (kind == "texture") == GetTexture(background).on : KindFrom(kind) == Get(background).kind);
+    }
 }
 
 void StylePalette::CloseFlyout()
 {
     flyoutOpen_ = false;
-    if (Rml::Element* flyout = doc_->GetElementById("style-flyout"))
-        flyout->SetClass("shown", false);
+    for (const char* id : {"style-flyout", "texture-flyout"})
+        if (Rml::Element* flyout = doc_->GetElementById(id))
+            flyout->SetClass("shown", false);
 }
 
 void StylePalette::SetKind(Kind kind)
 {
+    if (flyoutTexture_) {
+        TextureStyle& t = flyoutBackground_ ? bgTex_ : fgTex_;
+        t.on = kind != Kind::None;
+        if (t.on && (!t.image || t.image->Empty())) {
+            ScanTextures();
+            if (!textures_.empty()) {
+                t.id = textures_.front().id;
+                t.image = Load(textures_.front());
+            } else {
+                t.on = false;
+            }
+        }
+        CloseFlyout();
+        UpdateTextureSwatches();
+        return;
+    }
     Style& s = flyoutBackground_ ? bg_ : fg_;
     s.kind = kind;
     if (kind == Kind::Pattern && (!s.image || s.image->Empty())) {
@@ -261,8 +413,9 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
 {
     Rml::Element* target = event.GetTargetElement();
     if (flyoutOpen_) {
-        if (Rml::Element* flyout = doc_->GetElementById("style-flyout"); flyout && IsInside(target, flyout))
-            return true;
+        for (const char* id : {"style-flyout", "texture-flyout"})
+            if (Rml::Element* flyout = doc_->GetElementById(id); flyout && IsInside(target, flyout))
+                return true;
         CloseFlyout();
         if (ClosestClass(target, "arrow") && Closest(target, "id"))
             return true; // pressing the arrow again closes it
@@ -271,6 +424,9 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
         for (Rml::Element* e = target; e; e = e->GetParentNode())
             if (e->GetId() == "cp-fg-style" || e->GetId() == "cp-bg-style") {
                 OpenFlyout(e->GetId() == "cp-bg-style");
+                return true;
+            } else if (e->GetId() == "cp-fgtex-style" || e->GetId() == "cp-bgtex-style") {
+                OpenFlyout(e->GetId() == "cp-bgtex-style", true);
                 return true;
             }
     }
@@ -284,6 +440,9 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
         GradientFromMouse(x, y);
         return true;
     }
+    if (Rml::Element* picker = doc_->GetElementById("td-picker");
+        picker && picker->IsClassSet("shown") && !IsInside(target, picker) && target->GetId() != "td-drop" && target->GetId() != "td-preview")
+        ClosePicker();
     if (Rml::Element* picker = doc_->GetElementById("gd-picker");
         picker && picker->IsClassSet("shown") && !IsInside(target, picker) && target->GetId() != "gd-drop")
         ClosePicker();
@@ -325,6 +484,25 @@ bool StylePalette::OnClick(Rml::Event& event)
             ClosePicker();
         else
             OpenPicker();
+        return true;
+    }
+    if (target->GetId() == "td-drop" || target->GetId() == "td-preview") {
+        Rml::Element* picker = doc_->GetElementById("td-picker");
+        if (picker && picker->IsClassSet("shown"))
+            ClosePicker();
+        else
+            OpenTexturePicker();
+        return true;
+    }
+    if (Rml::Element* item = ClosestClass(target, "tp-item")) {
+        const size_t i = size_t(ParseInt(Attr(item, "entry"), 0));
+        if (i < textures_.size()) {
+            editTex_.id = textures_[i].id;
+            editTex_.image = Load(textures_[i]);
+            if (Rml::Element* name = doc_->GetElementById("td-name"))
+                name->SetInnerRML(Escape(textures_[i].name));
+        }
+        ClosePicker();
         return true;
     }
     if (target->GetId() == "gd-drop") {
@@ -377,6 +555,11 @@ bool StylePalette::OnChange(Rml::Event& event)
 
 void StylePalette::Update()
 {
+    if (textureDialog_) {
+        if (Rml::Element* strength = doc_->GetElementById("td-strength"))
+            editTex_.strength = std::clamp(ToolOptions::NumEditValue(strength), 0, 200);
+        return;
+    }
     if (gradientDialog_) {
         auto& g = edit_.gradientSettings;
         auto read = [&](const char* id, int& value, int lo, int hi) {
@@ -596,7 +779,7 @@ void StylePalette::OpenPicker()
 
 void StylePalette::ClosePicker()
 {
-    for (const char* id : {"pd-picker", "gd-picker"})
+    for (const char* id : {"pd-picker", "gd-picker", "td-picker"})
         if (Rml::Element* picker = doc_->GetElementById(id)) {
             picker->SetClass("shown", false);
             picker->SetInnerRML("");
@@ -708,6 +891,40 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
             nvgStrokeWidth(vg, 1.5f);
             nvgStroke(vg);
         }
+    });
+
+    // Textures swatches and the Texture dialog.
+    renderer.SetPainter("texture-swatch", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const bool background = Attr(el, "which") == "bg";
+        const TextureStyle& t = GetTexture(background);
+        if (t.on)
+            drawThumb(vg, background ? "texswatch-bg" : "texswatch-fg", t.image, r, 100, 0);
+    });
+    renderer.SetPainter("texture-thumb", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const size_t i = size_t(ParseInt(Attr(el, "entry"), -1));
+        if (i < textures_.size())
+            drawThumb(vg, "tthumb:" + textures_[i].id, Load(textures_[i]), r, 100, 0);
+    });
+    // The preview shows the texture as it holds paint back: its brightness after the strength.
+    renderer.SetPainter("texture-preview", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        if (!editTex_.image || editTex_.image->Empty())
+            return;
+        const std::pair<const void*, int> key{editTex_.image.get(), editTex_.strength};
+        if (!texturePreview_ || texturePreviewKey_ != key) {
+            const doc::TextureMask mask(*editTex_.image, editTex_.strength);
+            auto img = std::make_shared<doc::PatternImage>();
+            img->width = editTex_.image->width;
+            img->height = editTex_.image->height;
+            img->px.resize(editTex_.image->px.size());
+            for (int y = 0; y < img->height; ++y)
+                for (int x = 0; x < img->width; ++x) {
+                    const uint8_t v = uint8_t(std::lround(mask.At(x, y) * 255));
+                    img->px[size_t(y) * img->width + x] = {v, v, v, 255};
+                }
+            texturePreview_ = img;
+            texturePreviewKey_ = key;
+        }
+        drawThumb(vg, "tpreview", texturePreview_, r, 100, 0);
     });
 
     renderer.SetPainter("pattern-thumb", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {

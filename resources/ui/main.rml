@@ -80,11 +80,11 @@
         </div>
         <div class="cp-label">Textures</div>
         <div class="cp-style-row">
-            <div class="cp-style tex" tip="Foreground texture" status="Foreground and stroke texture."><div class="fill"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
+            <div class="cp-style tex" id="cp-fgtex-style" tip="Foreground texture" status="Foreground and stroke texture: paint through a texture, or none."><div class="fill" id="cp-fgtex" paint="texture-swatch" which="fg"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
         </div>
         <div class="cp-style-row second">
             <div class="cp-swap" cmd="texture.swap" tip="Swap textures" status="Swap the foreground and background textures." style="margin-left: -21px;"/>
-            <div class="cp-style tex" tip="Background texture" status="Background and fill texture."><div class="fill"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
+            <div class="cp-style tex" id="cp-bgtex-style" tip="Background texture" status="Background and fill texture: paint through a texture, or none."><div class="fill" id="cp-bgtex" paint="texture-swatch" which="bg"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
         </div>
         <div id="cp-lock">
             <input type="checkbox" class="checkbox" id="cp-lock-check"/><span>Lock</span>
@@ -371,6 +371,23 @@
     </div>
 </div>
 
+<div class="dialog active" id="dlg-texture" style="width: 226px;">
+    <div class="caption"><div class="ctitle">Texture</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="td-body" style="position: relative; height: 152px; padding: 0;">
+        <div id="td-name" style="left: 8px; top: 9px; width: 120px; white-space: nowrap; overflow: hidden;">Current texture</div>
+        <div id="td-box" style="left: 12px; top: 29px; width: 93px; height: 86px;">
+            <div id="td-preview" paint="texture-preview" tip="Click to choose a texture"/>
+            <div id="td-drop" icon="filled/caret-down" tip="Choose a texture"/>
+        </div>
+        <div class="button default" cmd="dialog.ok" style="left: 138px; top: 12px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 138px; top: 41px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" disabled="" style="left: 138px; top: 69px; width: 75px; height: 23px;" tip="Texture folders (not available yet)">Edit Paths...</div>
+        <div style="left: 10px; top: 128px;" status="How much the texture's dark parts hold paint back: 100 as in Paint Shop Pro, 0 none, 200 twice as deep.">Strength (%):</div>
+        <div style="left: 92px; top: 122px;"><div class="numedit" id="td-strength" value="100" min="0" max="200" style="width: 55px;"/></div>
+        <div id="td-picker"></div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-msg" style="min-width: 300px; max-width: 460px;">
     <div class="caption"><div class="ctitle" id="msg-title">Pictur</div><div class="cbtn close" cmd="msg.cancel" icon="x"/></div>
     <div class="dbody">
@@ -390,6 +407,12 @@
     <div class="fly-btn" kind="color" icon="brush" tip="Solid color"/>
     <div class="fly-btn" kind="gradient" paint="gradient-glyph" tip="Gradient"/>
     <div class="fly-btn" kind="pattern" icon="grid-dots" tip="Pattern"/>
+    <div class="fly-btn" kind="none" icon="ban" tip="Null"/>
+</div>
+
+<!-- Textures flyout: a texture or null for a Textures swatch -->
+<div id="texture-flyout">
+    <div class="fly-btn" kind="texture" icon="texture" tip="Texture"/>
     <div class="fly-btn" kind="none" icon="ban" tip="Null"/>
 </div>
 
