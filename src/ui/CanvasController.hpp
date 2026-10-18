@@ -98,6 +98,9 @@ private:
     WindowManager::Image* target_ = nullptr;
     std::unique_ptr<doc::Stroke> stroke_;
     std::string strokeName_;
+    // Where the last brush stroke ended: Shift+click paints a straight line from there.
+    WindowManager::Image* strokeEndImage_ = nullptr;
+    Rml::Vector2f strokeEnd_{};
     bool rightButton_ = false;
     doc::Combine combine_ = doc::Combine::Replace;
     Rml::Vector2f startMouse_{}, lastMouse_{};

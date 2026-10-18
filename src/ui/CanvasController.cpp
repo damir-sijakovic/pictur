@@ -298,6 +298,8 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
         stroke_.reset();
         target_ = nullptr;
     }
+    if (strokeEndImage_ == image)
+        strokeEndImage_ = nullptr;
     if (pointsImage_ == image) {
         points_.clear();
         pointsImage_ = nullptr;
@@ -627,7 +629,13 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         d.BeginEdit();
         stroke_ = std::make_unique<doc::Stroke>(d, ReadBrush(), erase ? doc::BrushMode::Erase : doc::BrushMode::Paint, doc::Rgba::FromRgb(rgb));
         strokeName_ = tool.name;
-        stroke_->MoveTo(startImage_.x, startImage_.y);
+        if (shift && strokeEndImage_ == image) {
+            // Shift+click: a straight line from the end of the previous stroke, as in PSP.
+            stroke_->MoveTo(strokeEnd_.x, strokeEnd_.y);
+            stroke_->LineTo(startImage_.x, startImage_.y);
+        } else {
+            stroke_->MoveTo(startImage_.x, startImage_.y);
+        }
         action_ = id == "airbrush" ? Action::Airbrush : Action::Stroke;
         lastDab_ = now_;
         return true;
@@ -751,6 +759,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 void CanvasController::OnMouseUp()
 {
     if (stroke_ && target_) {
+        strokeEndImage_ = target_;
+        strokeEnd_ = lastImage_;
         target_->doc->EndEdit(strokeName_, stroke_->Changed());
         stroke_.reset();
         host_.documentChanged();
