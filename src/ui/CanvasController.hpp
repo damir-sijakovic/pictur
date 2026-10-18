@@ -2,6 +2,7 @@
 // Draws image windows' canvases and runs the painting and selection tools on them.
 
 #include "doc/Paint.hpp"
+#include "doc/Retouch.hpp"
 #include "doc/Selection.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
@@ -97,6 +98,7 @@ private:
     Action action_ = Action::None;
     WindowManager::Image* target_ = nullptr;
     std::unique_ptr<doc::Stroke> stroke_;
+    std::unique_ptr<doc::RetouchStroke> retouch_;
     std::string strokeName_;
     // Where the last brush stroke ended: Shift+click paints a straight line from there.
     WindowManager::Image* strokeEndImage_ = nullptr;

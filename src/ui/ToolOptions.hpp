@@ -60,7 +60,8 @@ public:
 
 private:
     std::string OptionsRml(const Tool& tool) const;
-    void ShowTab(int tab);
+    void ShowTab(const std::string& tab);
+    void SwitchRetouchMode();
     void SyncPreview();
     void Restore(); // apply remembered values to the options just built
 
@@ -69,7 +70,8 @@ private:
     std::map<std::string, std::map<std::string, std::string>> values_; // tool id -> option id -> value
     Rml::Element* barDrag_ = nullptr;
     CursorOptions cursor_;
-    int tab_ = 0; // shown Tool Options tab, kept when switching tools
+    std::string retouchMode_ = "0"; // retouch mode whose brush the options show
+    std::string tab_ = "main"; // shown Tool Options page ("main", "extra", "cursor"), kept when switching tools
 };
 
 } // namespace pictur::ui

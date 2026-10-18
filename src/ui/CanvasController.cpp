@@ -296,6 +296,7 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
     if (target_ == image) {
         action_ = Action::None;
         stroke_.reset();
+        retouch_.reset();
         target_ = nullptr;
     }
     if (strokeEndImage_ == image)
@@ -640,6 +641,20 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         lastDab_ = now_;
         return true;
     }
+    if (id == "retouch") {
+        d.BeginEdit();
+        retouch_ = std::make_unique<doc::RetouchStroke>(d, ReadBrush(), doc::RetouchMode(std::clamp(ReadSelect("opt-retouch", 0), 0, doc::kRetouchModeCount - 1)),
+            doc::Rgba::FromRgb(host_.foreground()), ReadCheck("opt-merged", false));
+        strokeName_ = tool.name;
+        if (shift && strokeEndImage_ == image) {
+            retouch_->MoveTo(strokeEnd_.x, strokeEnd_.y);
+            retouch_->LineTo(startImage_.x, startImage_.y);
+        } else {
+            retouch_->MoveTo(startImage_.x, startImage_.y);
+        }
+        action_ = Action::Stroke;
+        return true;
+    }
     host_.status(std::format("The {} tool is not available yet.", tool.name));
     return true;
 }
@@ -748,6 +763,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     case Action::Airbrush:
         if (stroke_)
             stroke_->LineTo(ip.x, ip.y);
+        if (retouch_)
+            retouch_->LineTo(ip.x, ip.y);
         break;
     default:
         break;
@@ -758,11 +775,12 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 
 void CanvasController::OnMouseUp()
 {
-    if (stroke_ && target_) {
+    if ((stroke_ || retouch_) && target_) {
         strokeEndImage_ = target_;
         strokeEnd_ = lastImage_;
-        target_->doc->EndEdit(strokeName_, stroke_->Changed());
+        target_->doc->EndEdit(strokeName_, stroke_ ? stroke_->Changed() : retouch_->Changed());
         stroke_.reset();
+        retouch_.reset();
         host_.documentChanged();
     }
     const float dragged = std::hypot(lastMouse_.x - startMouse_.x, lastMouse_.y - startMouse_.y);

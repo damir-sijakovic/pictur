@@ -1,4 +1,5 @@
 #include "ui/ToolOptions.hpp"
+#include "doc/Retouch.hpp"
 
 #include "ui/UiUtil.hpp"
 #include "app/SettingsDb.hpp"
@@ -8,6 +9,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -44,11 +46,13 @@ std::string Row(const std::string& content)
     return R"(<div class="optrow">)" + content + "</div>";
 }
 
-std::string Tabs(const char* icon, const char* second, int selected)
+// Tab strip: one tab per page (id, icon, tooltip); 'selected' is the shown page's id.
+std::string Tabs(const std::vector<std::array<const char*, 3>>& pages, const std::string& selected)
 {
-    return std::format(R"(<div class="tabs"><tab class="{}" tab="0" icon="{}" tip="Tool options"/><tab class="{}" tab="1" icon="{}" tip="Cursor and tablet options"/>)"
-                       R"(<div class="fill"/><div class="help" tip="Help" status="Show help for this tool."/></div>)",
-        selected == 0 ? "sel" : "", icon, selected == 1 ? "sel" : "", second);
+    std::string rml = R"(<div class="tabs">)";
+    for (const auto& [id, icon, tip] : pages)
+        rml += std::format(R"(<tab class="{}" tab="{}" icon="{}" tip="{}"/>)", selected == id ? "sel" : "", id, icon, tip);
+    return rml + R"(<div class="fill"/><div class="help" tip="Help" status="Show help for this tool."/></div>)";
 }
 
 int ParseInt(const std::string& s, int fallback)
@@ -125,7 +129,38 @@ void ToolOptions::Select(const std::string& toolId)
     if (Rml::Element* body = doc_->GetElementById("tooloptions-body")) {
         body->SetInnerRML(OptionsRml(*tool));
         BuildNumEdits(body);
+        // The retouch mode being restored is the one whose brush is shown (Restore sends change events).
+        const auto saved = values_[tool->id].find("opt-retouch");
+        retouchMode_ = saved != values_[tool->id].end() ? saved->second : "0";
         Restore();
+    }
+    SyncPreview();
+}
+
+void ToolOptions::SwitchRetouchMode()
+{
+    // As in PSP, each retouch mode keeps its own brush (stored as tool "retouch-<mode>").
+    auto* mode = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-retouch"));
+    // Restoring remembered values also sends a change event, for the mode already shown.
+    if (!mode || mode->GetValue() == retouchMode_)
+        return;
+    static const std::pair<const char*, const char*> brush[] = {
+        {"opt-shape", "1"}, {"opt-size", "32"}, {"opt-hardness", "0"}, {"opt-opacity", "100"}, {"opt-step", "25"}, {"opt-density", "100"}};
+    auto& before = values_["retouch-" + retouchMode_];
+    for (const auto& [id, fallback] : brush)
+        if (Rml::Element* el = doc_->GetElementById(id))
+            before[id] = el->IsClassSet("numedit") ? Attr(el, "value") : el->GetAttribute<Rml::String>("value", fallback);
+    retouchMode_ = mode->GetValue();
+    const auto& after = values_["retouch-" + retouchMode_];
+    for (const auto& [id, fallback] : brush) {
+        const auto it = after.find(id);
+        const std::string value = it != after.end() ? it->second : fallback;
+        if (Rml::Element* el = doc_->GetElementById(id)) {
+            if (el->IsClassSet("numedit"))
+                SetNumEditValue(el, ParseInt(value, ParseInt(fallback, 0)));
+            else if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
+                sel->SetValue(value);
+        }
     }
     SyncPreview();
 }
@@ -211,11 +246,12 @@ void ToolOptions::SaveState()
 std::string ToolOptions::OptionsRml(const Tool& t) const
 {
     std::string page;
-    auto brushTop = [&](const char* shapeLabel) {
+    auto brushTop = [&](const char* shapeLabel, size_t shape = 0) {
         return Row(std::format(R"(<div style="width: 50px;"><div class="brushprev" id="opt-preview" paint="brush-preview" size="11" hardness="0" shape="square"/><div id="opt-preview-scale" style="text-align: center; margin-top: 2px;">1:1</div></div>)") +
-            Combo("opt-shape", shapeLabel, {"Square", "Round", "Left Slash", "Right Slash", "Horizontal", "Vertical"}, 0, 80) +
+            Combo("opt-shape", shapeLabel, {"Square", "Round", "Left Slash", "Right Slash", "Horizontal", "Vertical"}, shape, 80) +
             R"(<div class="custom-brush" icon="brush" tip="Custom brushes" style="color: #800000;"/>)");
     };
+    std::string extra; // a middle tab between the options and the cursor tab
 
     switch (t.kind) {
     case ToolKind::Arrow:
@@ -259,14 +295,23 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Check("opt-merged", "Sample merged", false)) + R"(<div style="height: 76px;"/>)";
         break;
     case ToolKind::Brush:
-    case ToolKind::Retouch:
     case ToolKind::Eraser:
         page = brushTop("Shape:") + Row(R"(<div class="optcell"/>)" + Num("opt-size", "Size:", 11, 1, 200) + Num("opt-hardness", "Hardness:", 0, 0, 100)) +
             Row(Num("opt-opacity", "Opacity:", 100, 1, 100) + Num("opt-step", "Step:", 1, 1, 100) + Num("opt-density", "Density:", 100, 1, 100)) +
-            (t.kind == ToolKind::Retouch
-                    ? Row(Combo("opt-retouch", "Retouch mode:", {"Lighten RGB", "Darken RGB", "Soften", "Sharpen", "Emboss", "Smudge", "Push"}, 0, 166))
-                    : Row(Check("opt-buildup", "Build<br/>up", true)));
+            Row(Check("opt-buildup", "Build<br/>up", true));
         break;
+    case ToolKind::Retouch: {
+        // As in PSP: the brush, then Build up (always off for retouching) beside the retouch mode.
+        std::string modes = R"(<div class="optcell wide" style="width: 120px;"><select id="opt-retouch">)";
+        for (int i = 0; i < doc::kRetouchModeCount; ++i)
+            modes += std::format(R"(<option value="{}"{}>{}</option>)", i, i == 0 ? R"( selected="")" : "", doc::RetouchModeName(doc::RetouchMode(i)));
+        modes += "</select></div>";
+        page = brushTop("Shape:", 1) + Row(R"(<div class="optcell"/>)" + Num("opt-size", "Size:", 32, 1, 200) + Num("opt-hardness", "Hardness:", 0, 0, 100)) +
+            Row(Num("opt-opacity", "Opacity:", 100, 1, 100) + Num("opt-step", "Step:", 25, 1, 100) + Num("opt-density", "Density:", 100, 1, 100)) +
+            Row(Check("opt-buildup-off", "Build<br/>up", false, false) + modes);
+        extra = R"(<div style="padding: 14px 0 0 30px;">)" + Check("opt-merged", "Sample merged", false) + R"(</div><div style="height: 120px;"/>)";
+        break;
+    }
     case ToolKind::Tube:
         page = Row(Combo("opt-tube", "Tube:", {"Coins", "Fall leaves", "Flowers", "Ladybugs", "Party favors", "Rain"}, 2, 166)) +
             Row(Num("opt-scale", "Scale:", 100, 10, 250) + Num("opt-step", "Step:", 200, 1, 500) + R"(<div class="optcell"/>)") +
@@ -303,9 +348,16 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         R"(</fieldset><fieldset style="margin-top: 12px;"><div class="legend">Pressure sensitive tablet</div>)" +
         Check("tab-opacity", "Vary opacity", cursor_.varyOpacity, painting) + Check("tab-color", "Vary color", cursor_.varyColor, painting) +
         Check("tab-width", "Vary width", cursor_.varyWidth, painting) + "</fieldset>";
-    return Tabs(t.icon, "settings", tab_) +
-        std::format(R"(<div class="tabpage" id="tabpage-0"{}>)", tab_ == 0 ? "" : R"( style="display: none;")") + page + "</div>" +
-        std::format(R"(<div class="tabpage" id="tabpage-1"{}>)", tab_ == 1 ? "" : R"( style="display: none;")") + cursorPage + "</div>";
+    std::vector<std::array<const char*, 3>> tabs{{"main", t.icon, "Tool options"}};
+    if (!extra.empty())
+        tabs.push_back({"extra", "stack-2", "Sample merged"});
+    tabs.push_back({"cursor", "settings", "Cursor and tablet options"});
+    // A tool without the remembered page shows its first page.
+    const std::string shown = tab_ == "extra" && extra.empty() ? "main" : tab_;
+    auto pageRml = [&](const char* id, const std::string& content) {
+        return std::format(R"(<div class="tabpage" id="tabpage-{}"{}>)", id, shown == id ? "" : R"( style="display: none;")") + content + "</div>";
+    };
+    return Tabs(tabs, shown) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) + pageRml("cursor", cursorPage);
 }
 
 void ToolOptions::BuildNumEdits(Rml::Element* root)
@@ -370,17 +422,17 @@ void ToolOptions::SyncPreview()
     }
 }
 
-void ToolOptions::ShowTab(int tab)
+void ToolOptions::ShowTab(const std::string& tab)
 {
     tab_ = tab;
     Rml::ElementList tabs;
     if (Rml::Element* body = doc_->GetElementById("tooloptions-body"))
         body->QuerySelectorAll(tabs, ".tabs tab");
     for (Rml::Element* t : tabs)
-        t->SetClass("sel", ParseInt(Attr(t, "tab", "0"), 0) == tab);
-    for (int i = 0; i < 2; ++i)
-        if (Rml::Element* page = doc_->GetElementById("tabpage-" + std::to_string(i))) {
-            if (i == tab)
+        t->SetClass("sel", Attr(t, "tab") == tab);
+    for (const char* id : {"main", "extra", "cursor"})
+        if (Rml::Element* page = doc_->GetElementById(std::string("tabpage-") + id)) {
+            if (tab == id)
                 page->RemoveProperty("display");
             else
                 page->SetProperty("display", "none");
@@ -392,7 +444,7 @@ bool ToolOptions::OnClick(Rml::Event& event)
     Rml::Element* target = event.GetTargetElement();
     Rml::Element* body = doc_->GetElementById("tooloptions-body");
     if (target->GetTagName() == "tab" && target->HasAttribute("tab") && body && body->Contains(target)) {
-        ShowTab(ParseInt(Attr(target, "tab", "0"), 0));
+        ShowTab(Attr(target, "tab"));
         return true;
     }
     Rml::Element* ne = ClosestClass(target, "numedit");
@@ -460,6 +512,10 @@ bool ToolOptions::OnChange(Rml::Event& event)
     }
     if (target->GetId() == "opt-shape") {
         SyncPreview();
+        return true;
+    }
+    if (target->GetId() == "opt-retouch") {
+        SwitchRetouchMode();
         return true;
     }
     const std::string id = target->GetId();

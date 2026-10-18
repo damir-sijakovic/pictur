@@ -42,6 +42,7 @@ add_library(pictur_doc STATIC
     src/doc/Blend.cpp
     src/doc/Document.cpp
     src/doc/Paint.cpp
+    src/doc/Retouch.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -55,6 +56,10 @@ set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
 # Prints brush tips as numbers, to compare with measurements of PSP 7.
 add_executable(brush_tip_dump tools/brush_tip_dump.cpp)
 target_link_libraries(brush_tip_dump PRIVATE pictur_doc)
+# Applies Retouch dabs to an image, to compare with PSP 7 screenshots.
+add_executable(retouch_check tools/retouch_check.cpp)
+target_link_libraries(retouch_check PRIVATE pictur_doc)
+target_include_directories(retouch_check SYSTEM PRIVATE vendor/stb)
 
 # --- app ------------------------------------------------------------------------
 add_executable(pictur
