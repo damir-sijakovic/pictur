@@ -269,7 +269,9 @@ void ImageDialogs::PrepareInfo(const doc::Document& d)
     set("ii-dim", std::format("{} x {} Pixels", d.Width(), d.Height()));
     set("ii-size", std::format("{:.3f} x {:.3f} Inches", d.Width() / ppi, d.Height() / ppi));
     set("ii-ppi", std::format("{}", int(ppi)));
-    set("ii-depth", "24/16 Million");
+    set("ii-depth", d.colorMode == doc::ColorMode::Rgb ? "24/16 Million"
+            : d.colorMode == doc::ColorMode::Greyscale  ? "8/256 Greys"
+                                                        : std::format("8/{} Colors", d.palette.size()));
     set("ii-mod", d.modified ? "Yes" : "No");
     set("ii-sel", d.HasSelection() ? "Yes" : "No");
     set("ii-layers", std::to_string(d.LayerCount()));

@@ -9,6 +9,7 @@
 #include "ui/MenuController.hpp"
 #include "ui/AdjustDialogs.hpp"
 #include "ui/ImageDialogs.hpp"
+#include "ui/PaletteDialogs.hpp"
 #include "ui/StylePalette.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
@@ -116,6 +117,7 @@ private:
     // Selections menu, Edit clipboard commands, Crop.
     void SelectionCommand(const std::string& cmd);
     void ShowColorDialog(bool background);
+    unsigned ImageColor(unsigned rgb); // the colour as the active image can hold it (its nearest palette colour)
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
     void ShowTextureDialog(bool background);
@@ -139,6 +141,8 @@ private:
     std::unique_ptr<StylePalette> styles_;
     std::unique_ptr<ImageDialogs> imageDialogs_;
     std::unique_ptr<AdjustDialogs> adjust_;
+    std::unique_ptr<PaletteDialogs> palettes_;
+    bool pickBackground_ = false; // Select Color From Palette is for the background colour
     std::string tubeDir_;
     std::map<std::string, std::unique_ptr<doc::Tube>> tubes_; // loaded picture tubes by name
     std::map<std::string, std::pair<std::string, int>> tubeThumbs_; // painter slot -> (what it shows, NanoVG image)

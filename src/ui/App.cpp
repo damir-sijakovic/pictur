@@ -6,6 +6,7 @@
 #include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/EditOps.hpp"
+#include "doc/Palette.hpp"
 #include "doc/Selection.hpp"
 
 #include <GLFW/glfw3.h>
@@ -117,8 +118,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     ToolOptions::BuildNumEdits(doc_);
 
     CanvasController::Host host;
-    host.foreground = [this] { return fg_; };
-    host.background = [this] { return bg_; };
+    host.foreground = [this] { return ImageColor(fg_); };
+    host.background = [this] { return ImageColor(bg_); };
     host.setColor = [this](unsigned rgb, bool background) {
         (background ? bg_ : fg_) = rgb;
         UpdateColors();
@@ -133,11 +134,13 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     files_ = std::make_unique<FileDialog>(doc_);
     colors_ = std::make_unique<ColorDialog>(doc_);
     styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt", resourceDir + "/textures",
-        [this] { return std::pair{fg_, bg_}; });
+        [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; });
     styles_->RegisterPainters(renderer);
     imageDialogs_ = std::make_unique<ImageDialogs>(doc_);
     adjust_ = std::make_unique<AdjustDialogs>(doc_);
     adjust_->RegisterPainters(renderer);
+    palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
+    palettes_->RegisterPainters(renderer);
 
     LayerPalette::Host layerHost;
     layerHost.document = [this] { return ActiveDocument(); };
@@ -279,6 +282,18 @@ void App::RefreshImageState()
              "smod.similar", "image.crop"})
         SetEnabled(c, selection);
     SetEnabled("sel.float", selection && !floating);
+    // Image types: Grey Scale for colour images, back to 16 million colours and Edit Palette for palette ones;
+    // colour-only adjustments are not for greyscale images.
+    const bool paletted = d && d->Paletted(), grey = d && d->colorMode == doc::ColorMode::Greyscale;
+    SetEnabled("col.grey", d && !grey);
+    SetEnabled("depth.inc24", paletted);
+    SetEnabled("col.editpal", paletted);
+    for (const char* c : {"col.colorize", "adj.mixer", "adj.balance", "adj.hsl", "adj.huemap", "adj.rgb"})
+        SetEnabled(c, d && !grey);
+    // The colour panel shows the image's palette, and the swatches the colours it can hold.
+    if (Rml::Element* field = doc_->GetElementById("cp-field-inner"); field && Attr(field, "paint") != (paletted ? "palette-field" : "hsl-field"))
+        field->SetAttribute("paint", paletted ? "palette-field" : "hsl-field");
+    UpdateColors();
     SetEnabled("sel.defloat", floating);
     for (const char* c : {"paste.newimage", "paste.newlayer", "paste.newselection", "paste.transparent", "paste.into"})
         SetEnabled(c, !clipboard_.Empty() && (d || std::string(c) == "paste.newimage"));
@@ -303,7 +318,10 @@ void App::RefreshImageState()
 
     // Status bar, window title, layer palette and overview.
     if (Rml::Element* info = doc_->GetElementById("status-img")) {
-        const std::string text = d ? std::format("Image:  {} x {} x 16 Million - {:.1f} KBytes", d->Width(), d->Height(),
+        const std::string colors = !d || d->colorMode == doc::ColorMode::Rgb ? "16 Million"
+            : d->colorMode == doc::ColorMode::Greyscale                       ? "256 Greys"
+                                                                              : std::format("{} Colors", d->palette.size());
+        const std::string text = d ? std::format("Image:  {} x {} x {} - {:.1f} KBytes", d->Width(), d->Height(), colors,
                                          double(d->Width()) * d->Height() * 4 / 1024.0 + 1.0)
                                    : "Image: None";
         if (info->GetInnerRML() != text)
@@ -437,10 +455,11 @@ void App::UpdateColors()
         if (Rml::Element* el = doc_->GetElementById(id))
             el->SetProperty("background-color", Hex(rgb));
     };
-    set("cp-fg", fg_);
-    set("cp-fg-small", fg_);
-    set("cp-bg", bg_);
-    set("cp-bg-small", bg_);
+    // As the active image can hold them: greys for a Greyscale image, the nearest entries of a palette.
+    set("cp-fg", ImageColor(fg_));
+    set("cp-fg-small", ImageColor(fg_));
+    set("cp-bg", ImageColor(bg_));
+    set("cp-bg-small", ImageColor(bg_));
 }
 
 void App::ShowPixelReadout(const doc::Rgba* c)
@@ -472,6 +491,11 @@ void App::UpdateColorReadout(Rml::Element* field, Rml::Vector2f mouse)
 {
     if (!field) {
         ShowPixelReadout(nullptr);
+        return;
+    }
+    if (doc::Document* d = ActiveDocument(); d && d->Paletted()) {
+        const int i = palettes_->FieldCell(field, mouse.x, mouse.y);
+        ShowPixelReadout(i >= 0 ? &d->palette[size_t(i)] : nullptr);
         return;
     }
     const Rml::Vector2f p = Pos(field), s = Size(field);
@@ -744,6 +768,15 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             CloseDialog();
             colors_->Accept();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-palpick") {
+            (pickBackground_ ? bg_ : fg_) = palettes_->Picked();
+            CloseDialog();
+            UpdateColors();
+        } else if (cmd == "dialog.ok" && top == "dlg-paledit") {
+            if (doc::Document* d = ActiveDocument())
+                palettes_->AcceptEdit(*d);
+            CloseDialog();
+            RefreshImageState();
         } else if (cmd == "dialog.ok" && AdjustDialogs::Handles(top)) {
             if (doc::Document* d = ActiveDocument(); d && !adjust_->Apply(top).empty())
                 d->modified = true;
@@ -838,7 +871,24 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage("Flip", [](doc::Document& d) { return doc::FlipArea(d, true); });
     } else if (cmd == "image.mirror") {
         EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
-    } else if (cmd.starts_with("adj.")) {
+    } else if (cmd == "col.grey" || cmd == "depth.inc24") {
+        doc::Document* d = ActiveDocument();
+        if (!d || (cmd == "col.grey") == (d->colorMode == doc::ColorMode::Greyscale) || (cmd == "depth.inc24" && !d->Paletted()))
+            return;
+        d->PushCanvasUndo(cmd == "col.grey" ? "Grey Scale" : "Increase Color Depth");
+        if (cmd == "col.grey")
+            doc::ConvertToGreyscale(*d);
+        else
+            doc::ConvertToRgb(*d);
+        RefreshImageState();
+    } else if (cmd == "col.editpal") {
+        if (doc::Document* d = ActiveDocument(); d && d->Paletted()) {
+            palettes_->PrepareEdit(*d);
+            ShowDialog("dlg-paledit");
+        }
+    } else if (cmd == "pal.revert") {
+        palettes_->Revert();
+    } else if (cmd.starts_with("adj.") || cmd == "col.colorize") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1353,8 +1403,21 @@ void App::ShowPatternDialog(bool background)
     ShowDialog("dlg-pattern");
 }
 
+unsigned App::ImageColor(unsigned rgb)
+{
+    doc::Document* d = ActiveDocument();
+    return d && d->Paletted() ? doc::SnapColor(d->colorMode, d->palette, doc::Rgba::FromRgb(rgb)).Rgb() : rgb;
+}
+
 void App::ShowColorDialog(bool background)
 {
+    // Greyscale and Palette images choose from their palette.
+    if (doc::Document* d = ActiveDocument(); d && d->Paletted()) {
+        pickBackground_ = background;
+        palettes_->PreparePick(d->palette, background ? bg_ : fg_);
+        ShowDialog("dlg-palpick");
+        return;
+    }
     colors_->Prepare("Color", background ? bg_ : fg_, [this, background](unsigned rgb) {
         (background ? bg_ : fg_) = rgb;
         UpdateColors();
@@ -1390,7 +1453,12 @@ void App::OnMouseDown(Rml::Event& event)
         return;
     }
     // Colour field: left click picks the foreground, right click the background.
-    if (target->GetId() == "cp-field-inner") {
+    if (target->GetId() == "cp-field-inner" && ActiveDocument() && ActiveDocument()->Paletted()) {
+        if (const int i = palettes_->FieldCell(target, mouse_.x, mouse_.y); i >= 0) {
+            (event.GetParameter<int>("button", 0) == 1 ? bg_ : fg_) = ActiveDocument()->palette[size_t(i)].Rgb();
+            UpdateColors();
+        }
+    } else if (target->GetId() == "cp-field-inner") {
         const Rml::Vector2f p = Pos(target), s = Size(target);
         unsigned char rgb[3];
         HslFieldColor((mouse_.x - p.x) / std::max(1.f, s.x - 1), (mouse_.y - p.y) / std::max(1.f, s.y), rgb);
@@ -1404,6 +1472,10 @@ void App::OnClick(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
     if (menus_->OnClick(event)) {
+        event.StopPropagation();
+        return;
+    }
+    if ((TopDialog() == "dlg-palpick" || TopDialog() == "dlg-paledit") && palettes_->OnClick(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
     }
@@ -1490,6 +1562,17 @@ void App::OnClick(Rml::Event& event)
 void App::OnDoubleClick(Rml::Event& event)
 {
     if (windows_->OnDoubleClick(event) || layers_->OnDoubleClick(event) || canvas_->OnDoubleClick(event, mouse_)) {
+        event.StopPropagation();
+        return;
+    }
+    // Palette grids: double click picks (Select Color) or edits the entry in the Color dialog (Edit Palette).
+    if (const std::string top = TopDialog(); (top == "dlg-palpick" || top == "dlg-paledit") && event.GetTargetElement()->GetId().ends_with("-grid")) {
+        if (top == "dlg-palpick") {
+            Execute("dialog.ok");
+        } else if (const int i = palettes_->GridCell(event.GetTargetElement(), mouse_.x, mouse_.y); i >= 0) {
+            colors_->Prepare("Color", palettes_->Entry(i), [this, i](unsigned rgb) { palettes_->SetEntry(i, rgb); });
+            ShowDialog("dlg-color");
+        }
         event.StopPropagation();
         return;
     }
@@ -1663,6 +1746,8 @@ void App::Update(double now)
         imageDialogs_->Update(TopDialog());
     if (AdjustDialogs::Handles(TopDialog()))
         adjust_->Update(TopDialog());
+    if (TopDialog() == "dlg-palpick" || TopDialog() == "dlg-paledit")
+        palettes_->Update(TopDialog());
     if (TopDialog() == "dlg-tube") {
         // Cell size follows the arrangement being edited.
         const doc::Tube* t = GetTube(tubeDialogName_);
@@ -1770,6 +1855,8 @@ bool App::OnKey(int key, int action, int mods)
         {true, true, false, GLFW_KEY_C, "edit.copymerged", true},
         {true, false, false, GLFW_KEY_V, "paste.newimage", false},
         {true, false, false, GLFW_KEY_L, "paste.newlayer", true},
+        {false, true, false, GLFW_KEY_L, "col.colorize", true},
+        {false, true, false, GLFW_KEY_P, "col.editpal", true},
         {true, false, false, GLFW_KEY_E, "paste.newselection", true},
         {true, true, false, GLFW_KEY_E, "paste.transparent", true},
         {true, true, false, GLFW_KEY_L, "paste.into", true},

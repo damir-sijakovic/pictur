@@ -27,6 +27,7 @@ struct Rgba {
     uint8_t r = 0, g = 0, b = 0, a = 255;
     static Rgba FromRgb(unsigned rgb, uint8_t a = 255) { return {uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb), a}; }
     unsigned Rgb() const { return unsigned(r) << 16 | unsigned(g) << 8 | b; }
+    bool operator==(const Rgba&) const = default;
 };
 
 struct Layer {
@@ -40,6 +41,9 @@ struct Layer {
     int group = 0;           // layer group number (0 = none)
     bool floating = false;   // a floating selection (moved with the Mover, merged down by Defloat)
 };
+
+// Image type: 16 million colours, 256 greys, or a palette of up to 256 colours (see doc/Palette.hpp).
+enum class ColorMode { Rgb, Greyscale, Palette };
 
 // A piece of the marching-ants outline: a horizontal (y0 == y1) or vertical (x0 == x1) segment on pixel edges.
 struct OutlineRun {
@@ -132,6 +136,14 @@ public:
     void PushSelectionUndo(const std::string& name);
     void PushCanvasUndo(const std::string& name); // layers, size and selection
 
+    // Image type. Greyscale and Palette images keep their colours in 'palette' and every edit is snapped to it.
+    ColorMode colorMode = ColorMode::Rgb;
+    std::vector<Rgba> palette;
+    bool Paletted() const { return colorMode != ColorMode::Rgb; }
+    // The current layer's pixels in r to the nearest palette colours (nothing for RGB images); all layers when
+    // allLayers.
+    void SnapToPalette(const IRect& r, bool allLayers = false);
+
     std::string path;   // file it was loaded from or saved to; empty for new images
     // Creator information (Image > Image Information). Loaded files start with the file's time.
     struct CreatorInfo {
@@ -162,6 +174,8 @@ private:
         std::vector<uint8_t> mask;     // Selection, Canvas: the other selection mask
         IRect maskBounds;
         int width = 0, height = 0;     // Canvas: the other canvas size
+        ColorMode colorMode = ColorMode::Rgb; // Canvas: the other image type and palette
+        std::vector<Rgba> palette;
     };
     void Swap(UndoStep& step);
     void PushUndo(UndoStep step);

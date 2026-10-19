@@ -51,6 +51,7 @@ add_library(pictur_doc STATIC
     src/doc/Tube.cpp
     src/doc/Transform.cpp
     src/doc/Adjust.cpp
+    src/doc/Palette.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -105,6 +106,7 @@ add_executable(pictur
     src/ui/StylePalette.cpp
     src/ui/ImageDialogs.cpp
     src/ui/AdjustDialogs.cpp
+    src/ui/PaletteDialogs.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)

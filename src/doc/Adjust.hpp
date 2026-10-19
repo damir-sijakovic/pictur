@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace pictur::doc {
@@ -41,6 +42,60 @@ struct BalanceRange {
 };
 enum class Tone { Shadows, Midtones, Highlights };
 PixelOp ColorBalanceOp(const std::array<BalanceRange, 3>& ranges, bool preserveLuminosity);
+
+// Gamma Correction: out = in^(1/gamma) (gamma above 1 brightens the middle levels).
+Lut GammaLut(double gamma);
+
+// Red/Green/Blue: -100..100 percent; a positive amount moves the level that far towards full, a negative one
+// that far towards none, so no level is clipped.
+Lut PercentLut(int percent);
+
+// Threshold: pixels whose luminance is at least 'level' (1..255) become white, the rest black.
+PixelOp ThresholdOp(int level);
+
+// Highlight/Midtone/Shadow (0..100 each): shadow and highlight set where black and white fall (0 and 100 change
+// nothing), midtone bends the levels between (50 changes nothing, higher is lighter). Linear works on each
+// channel; Dynamic on the lightness, keeping each pixel's colour.
+PixelOp HighlightMidtoneShadowOp(int shadow, int midtone, int highlight, bool dynamic);
+
+// Levels: input levels inLow..inHigh stretched to outLow..outHigh, with gamma bending the middle.
+struct LevelsChannel {
+    int inLow = 0;
+    double gamma = 1;
+    int inHigh = 255, outLow = 0, outHigh = 255;
+    bool operator==(const LevelsChannel&) const = default;
+};
+Lut LevelsLut(const LevelsChannel& levels);
+
+// Curves: a smooth curve (natural cubic spline) through points (input, output) in 0..255, sorted by input;
+// flat beyond the first and last point.
+using CurvePoints = std::vector<std::pair<int, int>>;
+Lut CurveLut(const CurvePoints& points);
+
+// 'first' then 'then'.
+Lut Compose(const Lut& first, const Lut& then);
+
+// Hue/Saturation/Lightness: edits for Master and the six colour ranges (Reds, Yellows, Greens, Cyans, Blues,
+// Magentas). Hue -180..180 degrees, saturation and lightness -100..100. A range edit acts fully within 15
+// degrees of its colour and fades out over the next 30. Colorize: every pixel takes the Master hue
+// (0..360 counted from -180) and saturation ((value + 100) / 2 percent), keeping its lightness.
+struct HslEdit {
+    int hue = 0, saturation = 0, lightness = 0;
+    bool operator==(const HslEdit&) const = default;
+};
+PixelOp HueSaturationLightnessOp(const std::array<HslEdit, 7>& edits, bool colorize);
+
+// Hue Map: hues 0, 36, ... 324 move to targets[i] (degrees), the hues between following smoothly;
+// then saturation and lightness shifts (-100..100).
+PixelOp HueMapOp(const std::array<int, 10>& targets, int saturation, int lightness);
+
+// Colorize: every pixel takes one hue and saturation (0..255 each, as PSP counts them), keeping its luminance,
+// so saturation 0 gives the grey picture.
+PixelOp ColorizeOp(int hue, int saturation);
+
+// HSL of r, g, b (0..1): hue in degrees, saturation and lightness 0..1; and back.
+void RgbToHsl(float r, float g, float b, float& h, float& s, float& l);
+void HslToRgb(float h, float s, float l, float& r, float& g, float& b);
 
 void ApplyOp(std::vector<Rgba>& px, const PixelOp& op);
 

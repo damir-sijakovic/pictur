@@ -1,8 +1,7 @@
 #pragma once
 // The Colors > Adjust dialogs of Paint Shop Pro 7 (Brightness/Contrast, Channel Mixer, Color Balance, Curves,
 // Gamma Correction, Highlight/Midtone/Shadow, Hue/Saturation/Lightness, Hue Map, Levels, Red/Green/Blue,
-// Threshold): their before/after previews, trackbars and graphs. Made so far: Brightness/Contrast; the
-// other dialogs only close on OK.
+// Threshold) and Colors > Colorize: their before/after previews, trackbars and graphs, and the adjustments they make.
 //
 // The right preview shows the change; Proof shows it on the image itself, and Auto proof keeps doing so as the
 // values change. Cancel puts the image back; OK makes the change as one undo step.
@@ -47,7 +46,7 @@ public:
     // Trackbar dragging. OnMouseDown returns true when it took the press.
     bool OnMouseDown(Rml::Event& event, float x, float y);
     void OnMouseMove(float x, float y);
-    void OnMouseUp() { drag_ = nullptr; }
+    void OnMouseUp();
 
     // adj.proof, adj.autoproof and adj.reset from the dialog's buttons.
     void Command(const std::string& dialog, const std::string& cmd);
@@ -66,8 +65,18 @@ private:
     // Color Balance: the sliders show one tone range's settings.
     void SyncBalance();
     void ShowTracks(const std::vector<std::pair<const char*, int>>& values);
-    std::string Values(const std::string& dialog) const;
-    bool Checked(const char* id) const; // a check box or radio button is on // the dialog's settings, to notice changes
+    // Levels, Curves and Hue/Saturation/Lightness: settings per channel or colour range, shown one at a time.
+    void SyncLevels();
+    void SyncCurves();
+    void SyncHsl();
+    void SyncHueMap();
+    // Dragging a Levels marker or a Curves point.
+    void DragLevels(float x);
+    void DragCurve(float x, float y, bool release);
+    void ShowCurvePoint(); // the chosen point in the Input and Output boxes
+    int Selected(const char* selectId) const; // a select box's value as a number
+    std::string Values(const std::string& dialog) const; // the dialog's settings, to notice changes
+    bool Checked(const char* id) const;                  // a check box or radio button is on
     void ShowProof(const std::string& dialog);
     void RestoreImage();
     void SetTrackFromMouse(Rml::Element* track, float x, float y);
@@ -96,6 +105,20 @@ private:
     // Color Balance settings for shadows, midtones and highlights; which range the sliders show.
     std::array<doc::BalanceRange, 3> balance_{};
     int balanceShown_ = -1;
+    // Levels for RGB, red, green and blue; the channel shown.
+    std::array<doc::LevelsChannel, 4> levels_{};
+    int levelsShown_ = -1;
+    Rml::Element* levelsDrag_ = nullptr;
+    int levelsMarker_ = 0; // marker being dragged: 0 low, 1 gamma (input only), 2 high
+    doc::Lut levelsRamp_{};
+    // Curves for RGB, red, green and blue; the channel shown and the chosen point.
+    std::array<doc::CurvePoints, 4> curves_;
+    int curvesShown_ = -1, curvePoint_ = -1;
+    bool curveDrag_ = false;
+    float mouseX_ = 0, mouseY_ = 0;
+    // Hue/Saturation/Lightness for Master and the six colour ranges; the one shown.
+    std::array<doc::HslEdit, 7> hsl_{};
+    int hslShown_ = -1;
 };
 
 } // namespace pictur::ui

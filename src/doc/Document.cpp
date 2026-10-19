@@ -1,4 +1,5 @@
 #include "doc/Document.hpp"
+#include "doc/Palette.hpp"
 #include "doc/Selection.hpp"
 #include "app/Config.hpp"
 
@@ -211,6 +212,8 @@ void Document::EndEdit(const std::string& name, const IRect& changed)
         snapshot_.clear();
         return;
     }
+    // Greyscale and Palette images keep to their colours.
+    SnapToPalette(r);
     UndoStep step;
     step.name = name;
     step.layer = current_;
@@ -274,6 +277,8 @@ void Document::Swap(UndoStep& step)
         std::swap(selBounds_, step.maskBounds);
         std::swap(width_, step.width);
         std::swap(height_, step.height);
+        std::swap(colorMode, step.colorMode);
+        std::swap(palette, step.palette);
         composite_.assign(size_t(width_) * height_, Rgba{});
         compositeDirty_ = {};
         outlineDirty_ = true;
@@ -328,7 +333,27 @@ void Document::PushCanvasUndo(const std::string& name)
     step.maskBounds = selBounds_;
     step.width = width_;
     step.height = height_;
+    step.colorMode = colorMode;
+    step.palette = palette;
     PushUndo(std::move(step));
+}
+
+void Document::SnapToPalette(const IRect& rect, bool allLayers)
+{
+    if (!Paletted())
+        return;
+    const IRect r = rect.Intersect(Bounds());
+    for (size_t li = 0; li < layers_.size(); ++li) {
+        if (!allLayers && int(li) != current_)
+            continue;
+        std::vector<Rgba>& px = layers_[li].px;
+        for (int y = r.y0; y < r.y1; ++y)
+            for (int x = r.x0; x < r.x1; ++x) {
+                Rgba& p = px[size_t(y) * width_ + x];
+                p = SnapColor(colorMode, palette, p);
+            }
+    }
+    Invalidate(r);
 }
 
 // ---- selection ---------------------------------------------------------------
@@ -520,6 +545,7 @@ void Document::SetCanvas(int width, int height, std::vector<std::vector<Rgba>> l
     compositeDirty_ = {};
     displayDirty_ = {};
     ++generation_;
+    SnapToPalette(Bounds(), true); // resampled edges back to the palette
     Invalidate(Bounds());
     modified = true;
 }

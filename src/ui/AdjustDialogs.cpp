@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <numbers>
@@ -157,7 +158,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
     static const std::map<std::string, std::string> dialogs{{"adj.brightness", "dlg-adj-brightness"}, {"adj.mixer", "dlg-adj-mixer"},
         {"adj.balance", "dlg-adj-balance"}, {"adj.curves", "dlg-adj-curves"}, {"adj.gamma", "dlg-adj-gamma"}, {"adj.hms", "dlg-adj-hms"},
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
-        {"adj.threshold", "dlg-adj-threshold"}};
+        {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -177,6 +178,9 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     original_.clear();
     mixerShown_ = -1;
     balanceShown_ = -1;
+    levelsShown_ = -1;
+    curvesShown_ = -1;
+    hslShown_ = -1;
     values_.clear();
     lastTrack_.clear();
     lastText_.clear();
@@ -184,6 +188,10 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     if (Rml::Element* root = doc_->GetElementById(dialog)) {
         Rml::ElementList list;
         root->GetElementsByClassName(list, "numedit");
+        for (Rml::Element* el : list)
+            if (!el->HasAttribute("default"))
+                el->SetAttribute("default", Attr(el, "value", "0"));
+        root->GetElementsByClassName(list, "trackbar");
         for (Rml::Element* el : list)
             if (!el->HasAttribute("default"))
                 el->SetAttribute("default", Attr(el, "value", "0"));
@@ -214,6 +222,54 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
         op = doc::ColorBalanceOp(balance_, Checked("cb-lum"));
         return true;
     }
+    auto text = [&](const char* id, double fallback) {
+        auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = box ? box->GetValue() : std::string();
+        return v.empty() ? fallback : std::atof(v.c_str());
+    };
+    auto track = [&](const std::string& id) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? std::atoi(Attr(el, "value", "0").c_str()) : 0;
+    };
+    if (dialog == "dlg-adj-gamma") {
+        op = doc::LutOp(doc::GammaLut(text("gm-r-v", 1)), doc::GammaLut(text("gm-g-v", 1)), doc::GammaLut(text("gm-b-v", 1)));
+        return true;
+    }
+    if (dialog == "dlg-adj-hms") {
+        op = doc::HighlightMidtoneShadowOp(num("hm-shadow"), num("hm-mid"), num("hm-high"), Checked("hm-dynamic"));
+        return true;
+    }
+    if (dialog == "dlg-adj-rgb") {
+        op = doc::LutOp(doc::PercentLut(num("rgb-r")), doc::PercentLut(num("rgb-g")), doc::PercentLut(num("rgb-b")));
+        return true;
+    }
+    if (dialog == "dlg-adj-threshold") {
+        op = doc::ThresholdOp(num("th-value"));
+        return true;
+    }
+    if (dialog == "dlg-adj-colorize") {
+        op = doc::ColorizeOp(num("cz-hue"), num("cz-sat"));
+        return true;
+    }
+    if (dialog == "dlg-adj-levels" || dialog == "dlg-adj-curves") {
+        // Each channel's own table, then the RGB one.
+        const bool levels = dialog == "dlg-adj-levels";
+        auto lut = [&](size_t i) { return levels ? doc::LevelsLut(levels_[i]) : doc::CurveLut(curves_[i]); };
+        const doc::Lut master = lut(0);
+        op = doc::LutOp(doc::Compose(lut(1), master), doc::Compose(lut(2), master), doc::Compose(lut(3), master));
+        return true;
+    }
+    if (dialog == "dlg-adj-hsl") {
+        op = doc::HueSaturationLightnessOp(hsl_, Checked("hs-colorize"));
+        return true;
+    }
+    if (dialog == "dlg-adj-huemap") {
+        std::array<int, 10> targets;
+        for (size_t i = 0; i < 10; ++i)
+            targets[i] = track("hm-" + std::to_string(i));
+        op = doc::HueMapOp(targets, num("hm-sat"), num("hm-light"));
+        return true;
+    }
     return false;
 }
 
@@ -221,6 +277,218 @@ bool AdjustDialogs::Checked(const char* id) const
 {
     Rml::Element* el = doc_->GetElementById(id);
     return el && el->HasAttribute("checked");
+}
+
+int AdjustDialogs::Selected(const char* selectId) const
+{
+    auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(selectId));
+    return select ? std::atoi(select->GetValue().c_str()) : 0;
+}
+
+// ---- Levels -----------------------------------------------------------------------
+
+namespace {
+
+void SetText(Rml::ElementDocument* doc, const char* id, const std::string& v)
+{
+    if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc->GetElementById(id)); box && box->GetValue() != v)
+        box->SetValue(v);
+}
+
+// A box holding a whole number (or a decimal when 'decimal'); false while it does not.
+bool ReadNumber(Rml::ElementDocument* doc, const char* id, double& out, bool decimal = false)
+{
+    auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc->GetElementById(id));
+    if (!box)
+        return false;
+    const std::string v = box->GetValue();
+    char* end = nullptr;
+    const double d = std::strtod(v.c_str(), &end);
+    if (v.empty() || *end != '\0' || (!decimal && d != std::floor(d)))
+        return false;
+    out = d;
+    return true;
+}
+
+} // namespace
+
+void AdjustDialogs::SyncLevels()
+{
+    const int ch = std::clamp(Selected("lv-channel"), 0, 3);
+    doc::LevelsChannel& lv = levels_[size_t(ch)];
+    auto show = [&] {
+        SetText(doc_, "lv-in-lo", std::to_string(lv.inLow));
+        SetText(doc_, "lv-in-gamma", std::format("{:.2f}", lv.gamma));
+        SetText(doc_, "lv-in-hi", std::to_string(lv.inHigh));
+        SetText(doc_, "lv-out-lo", std::to_string(lv.outLow));
+        SetText(doc_, "lv-out-hi", std::to_string(lv.outHigh));
+    };
+    if (levelsShown_ != ch) {
+        levelsShown_ = ch;
+        show();
+    } else if (!levelsDrag_) {
+        // Typed values, when they are numbers in range.
+        double v;
+        if (ReadNumber(doc_, "lv-in-lo", v) && v >= 0 && v < lv.inHigh)
+            lv.inLow = int(v);
+        if (ReadNumber(doc_, "lv-in-hi", v) && v > lv.inLow && v <= 255)
+            lv.inHigh = int(v);
+        if (ReadNumber(doc_, "lv-in-gamma", v, true) && v >= 0.1 && v <= 9.99)
+            lv.gamma = v;
+        if (ReadNumber(doc_, "lv-out-lo", v) && v >= 0 && v <= 255)
+            lv.outLow = int(v);
+        if (ReadNumber(doc_, "lv-out-hi", v) && v >= 0 && v <= 255)
+            lv.outHigh = int(v);
+    }
+    // Markers: the gamma marker sits where the output reaches half way.
+    const double mid = lv.inLow + (lv.inHigh - lv.inLow) * std::pow(0.5, lv.gamma);
+    if (Rml::Element* bar = doc_->GetElementById("lv-in-bar"))
+        bar->SetAttribute("markers", std::format("{} {:.1f} {}", lv.inLow, mid, lv.inHigh));
+    if (Rml::Element* bar = doc_->GetElementById("lv-out-bar"))
+        bar->SetAttribute("markers", std::format("{} {}", lv.outLow, lv.outHigh));
+    const doc::Lut master = doc::LevelsLut(levels_[0]);
+    levelsRamp_ = ch == 0 ? master : doc::Compose(doc::LevelsLut(lv), master);
+}
+
+void AdjustDialogs::DragLevels(float x)
+{
+    if (!levelsDrag_ || levelsShown_ < 0)
+        return;
+    const float x0 = Pos(levelsDrag_).x + 5, x1 = Pos(levelsDrag_).x + Size(levelsDrag_).x - 6;
+    const int v = std::clamp(int(std::lround((x - x0) / std::max(1.f, x1 - x0) * 255)), 0, 255);
+    doc::LevelsChannel& lv = levels_[size_t(levelsShown_)];
+    if (levelsDrag_->GetId() == "lv-in-bar") {
+        if (levelsMarker_ == 0)
+            lv.inLow = std::min(v, lv.inHigh - 2);
+        else if (levelsMarker_ == 2)
+            lv.inHigh = std::max(v, lv.inLow + 2);
+        else {
+            const double t = std::clamp(double(v - lv.inLow) / std::max(1, lv.inHigh - lv.inLow), 0.01, 0.99);
+            lv.gamma = std::clamp(std::log(t) / std::log(0.5), 0.1, 9.99);
+        }
+    } else if (levelsMarker_ == 0)
+        lv.outLow = v;
+    else
+        lv.outHigh = v;
+    levelsShown_ = -1; // the next sync shows the new values in the boxes
+}
+
+// ---- Curves -----------------------------------------------------------------------
+
+void AdjustDialogs::SyncCurves()
+{
+    for (doc::CurvePoints& c : curves_)
+        if (c.size() < 2)
+            c = {{0, 0}, {255, 255}};
+    const int ch = std::clamp(Selected("cv-channel"), 0, 3);
+    doc::CurvePoints& pts = curves_[size_t(ch)];
+    Rml::Element* in = doc_->GetElementById("cv-in");
+    Rml::Element* out = doc_->GetElementById("cv-outv");
+    if (curvesShown_ != ch) {
+        curvesShown_ = ch;
+        curvePoint_ = 0;
+        ShowCurvePoint();
+    } else if (curveDrag_) {
+        ShowCurvePoint();
+    } else if (curvePoint_ >= 0 && curvePoint_ < int(pts.size()) && in && out) {
+        // Typed input and output move the chosen point, staying between its neighbours.
+        const int lo = curvePoint_ > 0 ? pts[size_t(curvePoint_ - 1)].first + 1 : 0;
+        const int hi = curvePoint_ + 1 < int(pts.size()) ? pts[size_t(curvePoint_ + 1)].first - 1 : 255;
+        auto& p = pts[size_t(curvePoint_)];
+        p = {std::clamp(ToolOptions::NumEditValue(in), lo, hi), std::clamp(ToolOptions::NumEditValue(out), 0, 255)};
+        if (ToolOptions::NumEditValue(in) != p.first)
+            ToolOptions::SetNumEditValue(in, p.first);
+    }
+    if (Rml::Element* graph = doc_->GetElementById("cv-graph")) {
+        std::string list;
+        for (const auto& [x, y] : pts)
+            list += std::format("{},{} ", x, y);
+        if (Attr(graph, "points") != list)
+            graph->SetAttribute("points", list);
+        graph->SetAttribute("selected", std::to_string(curvePoint_));
+    }
+}
+
+void AdjustDialogs::ShowCurvePoint()
+{
+    if (curvesShown_ < 0)
+        return;
+    const doc::CurvePoints& pts = curves_[size_t(curvesShown_)];
+    Rml::Element* in = doc_->GetElementById("cv-in");
+    Rml::Element* out = doc_->GetElementById("cv-outv");
+    if (curvePoint_ < 0 || curvePoint_ >= int(pts.size()) || !in || !out)
+        return;
+    ToolOptions::SetNumEditValue(in, pts[size_t(curvePoint_)].first);
+    ToolOptions::SetNumEditValue(out, pts[size_t(curvePoint_)].second);
+}
+
+void AdjustDialogs::DragCurve(float x, float y, bool release)
+{
+    Rml::Element* graph = doc_->GetElementById("cv-graph");
+    if (!graph || curvesShown_ < 0 || curvePoint_ < 0)
+        return;
+    doc::CurvePoints& pts = curves_[size_t(curvesShown_)];
+    if (curvePoint_ >= int(pts.size()))
+        return;
+    const Rml::Vector2f p = Pos(graph), sz = Size(graph);
+    // Dragged well off the graph: an inner point goes away.
+    const bool outside = x < p.x - 16 || x > p.x + sz.x + 16 || y < p.y - 16 || y > p.y + sz.y + 16;
+    const bool inner = curvePoint_ > 0 && curvePoint_ + 1 < int(pts.size());
+    if (release) {
+        if (outside && inner) {
+            pts.erase(pts.begin() + curvePoint_);
+            curvePoint_ = std::max(0, curvePoint_ - 1);
+        }
+        curveDrag_ = false;
+        ShowCurvePoint();
+        return;
+    }
+    const int gx = int(std::lround((x - p.x - 1) / std::max(1.f, sz.x - 3) * 255));
+    const int gy = int(std::lround((1 - (y - p.y - 1) / std::max(1.f, sz.y - 3)) * 255));
+    const int lo = curvePoint_ > 0 ? pts[size_t(curvePoint_ - 1)].first + 1 : 0;
+    const int hi = curvePoint_ + 1 < int(pts.size()) ? pts[size_t(curvePoint_ + 1)].first - 1 : 255;
+    pts[size_t(curvePoint_)] = {std::clamp(gx, lo, hi), std::clamp(gy, 0, 255)};
+    ShowCurvePoint();
+}
+
+// ---- Hue/Saturation/Lightness and Hue Map --------------------------------------------
+
+void AdjustDialogs::SyncHsl()
+{
+    const bool colorize = Checked("hs-colorize");
+    // Colorize has one setting (the Master one).
+    const int e = colorize ? 0 : std::clamp(Selected("hs-edit"), 0, 6);
+    if (Rml::Element* edit = doc_->GetElementById("hs-edit"))
+        edit->SetClass("off", colorize);
+    if (hslShown_ != e) {
+        hslShown_ = e;
+        const doc::HslEdit& h = hsl_[size_t(e)];
+        ShowTracks({{"hs-hue", h.hue}, {"hs-sat", h.saturation}, {"hs-light", h.lightness}});
+        return;
+    }
+    auto track = [&](const char* id) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? std::atoi(Attr(el, "value", "0").c_str()) : 0;
+    };
+    hsl_[size_t(e)] = {track("hs-hue"), track("hs-sat"), track("hs-light")};
+}
+
+void AdjustDialogs::SyncHueMap()
+{
+    // The lower swatches show where each hue goes.
+    for (int i = 0; i < 10; ++i) {
+        Rml::Element* track = doc_->GetElementById(std::format("hm-{}", i));
+        Rml::Element* swatch = doc_->GetElementById(std::format("hm-to-{}", i));
+        if (!track || !swatch)
+            continue;
+        float r, g, b;
+        doc::HslToRgb(float(std::atoi(Attr(track, "value", "0").c_str())), 1, 0.5f, r, g, b);
+        const std::string color = std::format("#{:02x}{:02x}{:02x}", int(std::lround(r * 255)), int(std::lround(g * 255)), int(std::lround(b * 255)));
+        if (Attr(swatch, "shown") != color) {
+            swatch->SetProperty("background-color", color);
+            swatch->SetAttribute("shown", color);
+        }
+    }
 }
 
 // ---- Color Balance ------------------------------------------------------------------
@@ -328,6 +596,18 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
     if (dialog == "dlg-adj-balance")
         for (const doc::BalanceRange& b : balance_)
             out += std::format("{},{},{};", b.cyanRed, b.magentaGreen, b.yellowBlue);
+    if (dialog == "dlg-adj-levels")
+        for (const doc::LevelsChannel& l : levels_)
+            out += std::format("{},{},{},{},{};", l.inLow, l.gamma, l.inHigh, l.outLow, l.outHigh);
+    if (dialog == "dlg-adj-curves")
+        for (const doc::CurvePoints& c : curves_) {
+            for (const auto& [x, y] : c)
+                out += std::format("{},{} ", x, y);
+            out += ";";
+        }
+    if (dialog == "dlg-adj-hsl")
+        for (const doc::HslEdit& h : hsl_)
+            out += std::format("{},{},{};", h.hue, h.saturation, h.lightness);
     return out;
 }
 
@@ -378,6 +658,44 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
                 mono->RemoveAttribute("checked");
             ShowMixerFields(mixer_[size_t(std::max(0, mixerShown_))]);
         }
+        root->GetElementsByClassName(list, "trackbar");
+        for (Rml::Element* el : list)
+            if (el->HasAttribute("default"))
+                el->SetAttribute("value", Attr(el, "default"));
+        auto first = [&](const char* id) {
+            if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id)))
+                select->SetSelection(0);
+        };
+        auto check = [&](const char* id, bool on) {
+            if (Rml::Element* el = doc_->GetElementById(id)) {
+                if (on)
+                    el->SetAttribute("checked", "");
+                else
+                    el->RemoveAttribute("checked");
+            }
+        };
+        if (dialog == "dlg-adj-gamma")
+            check("gm-link", true);
+        if (dialog == "dlg-adj-hms") {
+            check("hm-linear", true);
+            check("hm-dynamic", false);
+        }
+        if (dialog == "dlg-adj-levels") {
+            levels_ = {};
+            first("lv-channel");
+            levelsShown_ = -1;
+        }
+        if (dialog == "dlg-adj-curves") {
+            curves_ = {};
+            first("cv-channel");
+            curvesShown_ = -1;
+        }
+        if (dialog == "dlg-adj-hsl") {
+            hsl_ = {};
+            first("hs-edit");
+            check("hs-colorize", false);
+            hslShown_ = -1;
+        }
         if (dialog == "dlg-adj-balance") {
             balance_ = {};
             for (const char* id : {"cb-shadows", "cb-highlights"})
@@ -405,9 +723,13 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
     const std::vector<doc::Rgba> before = target_->Current().px;
     target_->BeginEdit();
     const doc::IRect changed = doc::AdjustLayer(*target_, before, op);
-    const std::string name = dialog == "dlg-adj-brightness" ? "Brightness/Contrast" : dialog == "dlg-adj-mixer" ? "Channel Mixer"
-        : dialog == "dlg-adj-balance"                                                                       ? "Color Balance"
-                                                                                                            : "Adjust";
+    static const std::map<std::string, std::string> names{{"dlg-adj-brightness", "Brightness/Contrast"},
+        {"dlg-adj-mixer", "Channel Mixer"}, {"dlg-adj-balance", "Color Balance"}, {"dlg-adj-curves", "Curves"}, {"dlg-adj-gamma", "Gamma Correction"},
+        {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
+        {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
+        {"dlg-adj-colorize", "Colorize"}};
+    const auto it = names.find(dialog);
+    const std::string name = it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
     target_ = nullptr;
     return name;
@@ -477,31 +799,52 @@ void AdjustDialogs::RegisterPainters(NvgRenderer& renderer)
             DrawThumb(vg, pos, mid, false, before);
     });
 
-    // Curves graph: white, a 4 x 4 grid and the curve through its points (attr points = "x,y x,y ..." in 0..255).
+    // Curves graph: white, a 4 x 4 grid and the curve through its points (attr points = "x,y x,y ..." in 0..255;
+    // attr selected = the chosen point, drawn filled).
     renderer.SetPainter("curve-graph", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         Fill(vg, r.x, r.y, r.w, r.h, 0xFFFFFF);
         for (int i = 1; i < 4; ++i) {
             Fill(vg, std::round(r.x + r.w * i / 4), r.y, 1, r.h, 0x000000);
             Fill(vg, r.x, std::round(r.y + r.h * i / 4), r.w, 1, 0x000000);
         }
-        std::vector<float> pts = Numbers(Attr(el, "points", "0,0 255,255"));
-        auto at = [&](size_t i) { return std::pair{r.x + pts[i] / 255.f * (r.w - 1), r.Bottom() - 1 - pts[i + 1] / 255.f * (r.h - 1)}; };
-        // A dotted red line: a pixel every other pixel along each segment.
-        for (size_t i = 2; i + 1 < pts.size(); i += 2) {
-            const auto [xa, ya] = at(i - 2);
-            const auto [xb, yb] = at(i);
-            const int n = std::max(1, int(std::hypot(xb - xa, yb - ya) / 2));
-            for (int k = 0; k <= n; ++k)
-                Fill(vg, std::round(xa + (xb - xa) * k / n), std::round(ya + (yb - ya) * k / n), 1, 1, 0xFF0000);
+        const std::vector<float> n = Numbers(Attr(el, "points", "0,0 255,255"));
+        doc::CurvePoints pts;
+        for (size_t i = 0; i + 1 < n.size(); i += 2)
+            pts.push_back({int(n[i]), int(n[i + 1])});
+        auto at = [&](float x, float y) { return std::pair{r.x + x / 255.f * (r.w - 1), r.Bottom() - 1 - y / 255.f * (r.h - 1)}; };
+        // The curve dotted in red: every other step along it.
+        const doc::Lut lut = doc::CurveLut(pts);
+        auto prev = at(0, lut[0]);
+        float travelled = 0;
+        for (int i = 1; i < 256; ++i) {
+            const auto next = at(float(i), lut[size_t(i)]);
+            const float len = std::hypot(next.first - prev.first, next.second - prev.second);
+            for (float t = 0; t < len; t += 1) {
+                if (int(travelled + t) % 2 == 0)
+                    Fill(vg, std::round(prev.first + (next.first - prev.first) * t / len), std::round(prev.second + (next.second - prev.second) * t / len),
+                        1, 1, 0xFF0000);
+            }
+            travelled += len;
+            prev = next;
         }
-        for (size_t i = 0; i + 1 < pts.size(); i += 2) {
-            const auto [x, y] = at(i);
+        const int selected = int(FloatAttr(el, "selected", -1));
+        for (size_t i = 0; i < pts.size(); ++i) {
+            const auto [x, y] = at(float(pts[i].first), float(pts[i].second));
             nvgBeginPath(vg);
             nvgRect(vg, std::round(x) - 2.5f, std::round(y) - 2.5f, 5, 5);
-            nvgFillColor(vg, Rgb(0xFFFFFF));
+            nvgFillColor(vg, Rgb(int(i) == selected ? 0x000000 : 0xFFFFFF));
             nvgFill(vg);
             nvgStrokeColor(vg, Rgb(0x000000));
+            nvgStrokeWidth(vg, 1);
             nvgStroke(vg);
+        }
+    });
+
+    // Levels "Result": the grey ramp through the levels being set.
+    renderer.SetPainter("lut-ramp", [this](NVGcontext* vg, Rml::Element*, const Rect& r) {
+        for (int x = 0; x < int(r.w); ++x) {
+            const int level = levelsRamp_[size_t(std::clamp(int(x * 255 / std::max(1.f, r.w - 1)), 0, 255))];
+            Fill(vg, r.x + float(x), r.y, 1, r.h, unsigned(level) * 0x010101u);
         }
     });
 
@@ -584,7 +927,50 @@ void AdjustDialogs::SetTrackFromMouse(Rml::Element* track, float x, float y)
 
 bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
 {
-    Rml::Element* track = ClosestClass(event.GetTargetElement(), "trackbar");
+    mouseX_ = x;
+    mouseY_ = y;
+    Rml::Element* target = event.GetTargetElement();
+    // Levels markers: the nearest one follows the mouse.
+    if (target->GetAttribute<Rml::String>("paint", "") == "levels-bar" && levelsShown_ >= 0) {
+        const float x0 = Pos(target).x + 5, x1 = Pos(target).x + Size(target).x - 6;
+        const std::vector<float> m = Numbers(Attr(target, "markers"));
+        int best = 0;
+        float bestDist = 1e9f;
+        for (size_t i = 0; i < m.size(); ++i) {
+            const float dist = std::abs(x0 + m[i] / 255.f * (x1 - x0) - x);
+            if (dist < bestDist)
+                bestDist = dist, best = int(i);
+        }
+        levelsDrag_ = target;
+        levelsMarker_ = m.size() == 2 && best == 1 ? 2 : best;
+        DragLevels(x);
+        return true;
+    }
+    // Curves: press a point to move it, or anywhere else to add one there.
+    if (target->GetId() == "cv-graph" && curvesShown_ >= 0) {
+        doc::CurvePoints& pts = curves_[size_t(curvesShown_)];
+        const Rml::Vector2f p = Pos(target), sz = Size(target);
+        auto screen = [&](const std::pair<int, int>& q) {
+            return Rml::Vector2f{p.x + 1 + q.first / 255.f * (sz.x - 3), p.y + 1 + (1 - q.second / 255.f) * (sz.y - 3)};
+        };
+        curvePoint_ = -1;
+        for (size_t i = 0; i < pts.size(); ++i) {
+            const Rml::Vector2f q = screen(pts[i]);
+            if (std::abs(q.x - x) <= 5 && std::abs(q.y - y) <= 5)
+                curvePoint_ = int(i);
+        }
+        if (curvePoint_ < 0) {
+            const int gx = std::clamp(int(std::lround((x - p.x - 1) / std::max(1.f, sz.x - 3) * 255)), 0, 255);
+            if (std::any_of(pts.begin(), pts.end(), [gx](const auto& q) { return q.first == gx; }))
+                return true;
+            const auto at = std::lower_bound(pts.begin(), pts.end(), std::pair{gx, 0});
+            curvePoint_ = int(std::distance(pts.begin(), pts.insert(at, std::pair<int, int>{gx, 0})));
+        }
+        curveDrag_ = true;
+        DragCurve(x, y, false);
+        return true;
+    }
+    Rml::Element* track = ClosestClass(target, "trackbar");
     if (!track)
         return false;
     drag_ = track;
@@ -594,8 +980,22 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
 
 void AdjustDialogs::OnMouseMove(float x, float y)
 {
+    mouseX_ = x;
+    mouseY_ = y;
     if (drag_)
         SetTrackFromMouse(drag_, x, y);
+    if (levelsDrag_)
+        DragLevels(x);
+    if (curveDrag_)
+        DragCurve(x, y, false);
+}
+
+void AdjustDialogs::OnMouseUp()
+{
+    drag_ = nullptr;
+    levelsDrag_ = nullptr;
+    if (curveDrag_)
+        DragCurve(mouseX_, mouseY_, true);
 }
 
 void AdjustDialogs::Update(const std::string& dialog)
@@ -646,6 +1046,14 @@ void AdjustDialogs::Update(const std::string& dialog)
         SyncMixer();
     if (dialog == "dlg-adj-balance")
         SyncBalance();
+    if (dialog == "dlg-adj-levels")
+        SyncLevels();
+    if (dialog == "dlg-adj-curves")
+        SyncCurves();
+    if (dialog == "dlg-adj-hsl")
+        SyncHsl();
+    if (dialog == "dlg-adj-huemap")
+        SyncHueMap();
     // The result preview (and the image, with auto proof) follow the values.
     if (const std::string values = Values(dialog); values != values_) {
         values_ = values;

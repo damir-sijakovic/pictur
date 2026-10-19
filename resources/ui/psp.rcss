@@ -607,3 +607,7 @@ textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3
 .adj-btn:active, .adj-btn.on { bevel: pressed; }
 .adj-swatch { border: 1px #000000; box-sizing: border-box; }
 .adj-body .off { text-emboss: disabled; }
+
+/* ---- palette dialogs (Select Color From Palette, Edit Palette) ---------------- */
+.pal-body > div, .pal-body > select { position: absolute; }
+.pal-grid { bevel: sunken; padding: 2px; box-sizing: border-box; background-color: #d4d0c8; }

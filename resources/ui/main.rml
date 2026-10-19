@@ -883,7 +883,7 @@
         <div style="left: 37px; top: 316px;">Original:</div>
         <div class="adj-frame" paint="ramp" style="left: 38px; top: 337px; width: 256px; height: 14px;"/>
         <div style="left: 37px; top: 360px;">Result:</div>
-        <div class="adj-frame" id="lv-result" paint="ramp" style="left: 38px; top: 381px; width: 256px; height: 14px;"/>
+        <div class="adj-frame" id="lv-result" paint="lut-ramp" style="left: 38px; top: 381px; width: 256px; height: 14px;"/>
         <div class="button default" cmd="dialog.ok" style="left: 34px; top: 411px; width: 75px; height: 21px;">OK</div>
         <div class="button" cmd="dialog.cancel" style="left: 120px; top: 411px; width: 75px; height: 21px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 206px; top: 411px; width: 75px; height: 21px;">Help</div>
@@ -935,7 +935,60 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-adj-colorize" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Colorize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 272px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 30px; top: 171px;"><u>H</u>ue:</div>
+        <div style="left: 31px; top: 194px;"><div class="numedit" id="cz-hue" value="0" min="0" max="255" style="width: 69px;"/></div>
+        <div style="left: 196px; top: 171px;"><u>S</u>aturation:</div>
+        <div style="left: 198px; top: 194px;"><div class="numedit" id="cz-sat" value="0" min="0" max="255" style="width: 69px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 36px; top: 240px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 122px; top: 240px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 208px; top: 240px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 294px; top: 239px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- ==== /Colors > Adjust dialogs ==== -->
+
+<div class="dialog active" id="dlg-palpick" style="width: 405px;">
+    <div class="caption"><div class="ctitle">Select Color From Palette</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody pal-body" style="position: relative; height: 372px; padding: 0;">
+        <div style="left: 52px; top: 17px;">Sort <u>o</u>rder:</div>
+        <select id="pp-sort" style="left: 112px; top: 13px; width: 112px;"><option value="0">Palette Order</option><option value="1" selected="">By Luminance</option><option value="2">By Hue</option></select>
+        <div class="pal-grid" id="pp-grid" paint="palette-grid" style="left: 8px; top: 42px; width: 296px; height: 294px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 314px; top: 42px; width: 75px; height: 22px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 314px; top: 72px; width: 75px; height: 22px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 314px; top: 131px; width: 75px; height: 22px;">Help</div>
+        <div style="left: 10px; top: 349px;">Palette index:</div><div id="pp-index" style="left: 86px; top: 349px;"></div>
+        <div style="left: 121px; top: 349px;">Color:</div><div id="pp-color" style="left: 156px; top: 349px; white-space: nowrap;"></div>
+        <div style="left: 286px; top: 349px;">HTML:</div><div id="pp-html" style="left: 328px; top: 349px;"></div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-paledit" style="width: 405px;">
+    <div class="caption"><div class="ctitle">Edit Palette</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody pal-body" style="position: relative; height: 372px; padding: 0;">
+        <div style="left: 52px; top: 17px;">Sort <u>o</u>rder:</div>
+        <select id="pe-sort" style="left: 112px; top: 13px; width: 112px;"><option value="0" selected="">Palette Order</option><option value="1">By Luminance</option><option value="2">By Hue</option></select>
+        <div class="pal-grid" id="pe-grid" paint="palette-grid" style="left: 8px; top: 42px; width: 296px; height: 294px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 314px; top: 42px; width: 75px; height: 22px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 314px; top: 72px; width: 75px; height: 22px;">Cancel</div>
+        <div class="button" cmd="pal.revert" id="pe-revert" disabled="" style="left: 314px; top: 101px; width: 75px; height: 22px;">Revert</div>
+        <div class="button" cmd="dialog.help" style="left: 314px; top: 131px; width: 75px; height: 22px;">Help</div>
+        <div style="left: 10px; top: 349px;">Palette index:</div><div id="pe-index" style="left: 86px; top: 349px;"></div>
+        <div style="left: 121px; top: 349px;">Color:</div><div id="pe-color" style="left: 156px; top: 349px; white-space: nowrap;"></div>
+        <div style="left: 286px; top: 349px;">HTML:</div><div id="pe-html" style="left: 328px; top: 349px;"></div>
+    </div>
+</div>
 
 <div class="dialog active" id="dlg-msg" style="min-width: 300px; max-width: 460px;">
     <div class="caption"><div class="ctitle" id="msg-title">Pictur</div><div class="cbtn close" cmd="msg.cancel" icon="x"/></div>
