@@ -881,6 +881,23 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         else
             doc::ConvertToRgb(*d);
         RefreshImageState();
+    } else if (cmd == "col.negative") {
+        doc::Document* d = ActiveDocument();
+        if (!d)
+            return;
+        if (d->colorMode == doc::ColorMode::Palette) {
+            // A palette image inverts its palette: every pixel keeps its entry.
+            std::vector<doc::Rgba> inverted = d->palette;
+            doc::ApplyOp(inverted, doc::NegativeOp());
+            d->PushCanvasUndo("Negative Image");
+            doc::ReplacePalette(*d, inverted);
+            RefreshImageState();
+        } else {
+            EditImage("Negative Image", [](doc::Document& doc) {
+                const std::vector<doc::Rgba> before = doc.Current().px;
+                return doc::AdjustLayer(doc, before, doc::NegativeOp());
+            });
+        }
     } else if (cmd == "col.editpal") {
         if (doc::Document* d = ActiveDocument(); d && d->Paletted()) {
             palettes_->PrepareEdit(*d);
@@ -888,7 +905,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
-    } else if (cmd.starts_with("adj.") || cmd == "col.colorize") {
+    } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1857,6 +1874,7 @@ bool App::OnKey(int key, int action, int mods)
         {true, false, false, GLFW_KEY_L, "paste.newlayer", true},
         {false, true, false, GLFW_KEY_L, "col.colorize", true},
         {false, true, false, GLFW_KEY_P, "col.editpal", true},
+        {false, true, false, GLFW_KEY_Z, "col.posterize", true},
         {true, false, false, GLFW_KEY_E, "paste.newselection", true},
         {true, true, false, GLFW_KEY_E, "paste.transparent", true},
         {true, true, false, GLFW_KEY_L, "paste.into", true},

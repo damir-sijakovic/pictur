@@ -329,6 +329,29 @@ PixelOp HueMapOp(const std::array<int, 10>& targets, int saturation, int lightne
     };
 }
 
+Lut PosterizeLut(int levels)
+{
+    const int steps = std::clamp(levels, 2, 255) - 1;
+    Lut lut;
+    for (int i = 0; i < 256; ++i)
+        lut[size_t(i)] = Level(std::round(i * steps / 255.0) * 255.0 / steps);
+    return lut;
+}
+
+Lut SolarizeLut(int threshold)
+{
+    threshold = std::clamp(threshold, 0, 254);
+    Lut lut;
+    for (int i = 0; i < 256; ++i)
+        lut[size_t(i)] = uint8_t(i > threshold ? 255 - i : i);
+    return lut;
+}
+
+PixelOp NegativeOp()
+{
+    return [](Rgba p) { return Rgba{uint8_t(255 - p.r), uint8_t(255 - p.g), uint8_t(255 - p.b), p.a}; };
+}
+
 PixelOp ColorizeOp(int hue, int saturation)
 {
     const float h = std::clamp(hue, 0, 255) * 360.f / 256.f, s = std::clamp(saturation, 0, 255) / 255.f;

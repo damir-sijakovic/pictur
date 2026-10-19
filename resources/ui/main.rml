@@ -957,6 +957,46 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-adj-posterize" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Posterize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 259px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 60px; top: 154px; width: 120px; text-align: center;"><u>L</u>evels:</div>
+        <div style="left: 95px; top: 175px;"><div class="numedit" id="po-levels" value="4" min="2" max="255" style="width: 74px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 26px; top: 225px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 112px; top: 225px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 225px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 224px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-solarize" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Solarize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 259px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 60px; top: 154px; width: 120px; text-align: center;"><u>T</u>hreshold:</div>
+        <div style="left: 95px; top: 175px;"><div class="numedit" id="so-threshold" value="128" min="0" max="254" style="width: 74px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 26px; top: 225px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 112px; top: 225px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 225px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 224px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- ==== /Colors > Adjust dialogs ==== -->
 
 <div class="dialog active" id="dlg-palpick" style="width: 405px;">

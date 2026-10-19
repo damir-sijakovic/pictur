@@ -158,7 +158,8 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
     static const std::map<std::string, std::string> dialogs{{"adj.brightness", "dlg-adj-brightness"}, {"adj.mixer", "dlg-adj-mixer"},
         {"adj.balance", "dlg-adj-balance"}, {"adj.curves", "dlg-adj-curves"}, {"adj.gamma", "dlg-adj-gamma"}, {"adj.hms", "dlg-adj-hms"},
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
-        {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"}};
+        {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
+        {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -245,6 +246,11 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
     }
     if (dialog == "dlg-adj-threshold") {
         op = doc::ThresholdOp(num("th-value"));
+        return true;
+    }
+    if (dialog == "dlg-adj-posterize" || dialog == "dlg-adj-solarize") {
+        const doc::Lut lut = dialog == "dlg-adj-posterize" ? doc::PosterizeLut(num("po-levels")) : doc::SolarizeLut(num("so-threshold"));
+        op = doc::LutOp(lut, lut, lut);
         return true;
     }
     if (dialog == "dlg-adj-colorize") {
@@ -727,7 +733,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-mixer", "Channel Mixer"}, {"dlg-adj-balance", "Color Balance"}, {"dlg-adj-curves", "Curves"}, {"dlg-adj-gamma", "Gamma Correction"},
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
-        {"dlg-adj-colorize", "Colorize"}};
+        {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"}};
     const auto it = names.find(dialog);
     const std::string name = it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);

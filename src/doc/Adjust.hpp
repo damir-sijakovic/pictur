@@ -89,6 +89,14 @@ PixelOp HueSaturationLightnessOp(const std::array<HslEdit, 7>& edits, bool color
 // then saturation and lightness shifts (-100..100).
 PixelOp HueMapOp(const std::array<int, 10>& targets, int saturation, int lightness);
 
+// Posterize: each channel cut to 'levels' (2..255) evenly spaced levels, black and white included.
+Lut PosterizeLut(int levels);
+// Solarize: levels above 'threshold' (0..254) inverted, the rest kept.
+Lut SolarizeLut(int threshold);
+
+// Negative Image: every channel inverted (255 - level).
+PixelOp NegativeOp();
+
 // Colorize: every pixel takes one hue and saturation (0..255 each, as PSP counts them), keeping its luminance,
 // so saturation 0 gives the grey picture.
 PixelOp ColorizeOp(int hue, int saturation);
