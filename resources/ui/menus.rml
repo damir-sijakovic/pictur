@@ -170,11 +170,7 @@
     <mi cmd="fx.user" icon="adjustments-cog"><u>U</u>ser Defined...</mi>
 </div>
 <div class="menu" id="m-fx-blur">
-    <mi cmd="fx.blur.average"><u>A</u>verage...</mi>
-    <mi cmd="fx.blur.blur"><u>B</u>lur</mi>
-    <mi cmd="fx.blur.more">Blur <u>M</u>ore</mi>
     <mi cmd="fx.blur.gaussian"><u>G</u>aussian Blur...</mi>
-    <mi cmd="fx.blur.motion">M<u>o</u>tion Blur...</mi>
 </div>
 <div class="menu" id="m-fx-sharpen">
     <mi cmd="fx.sharpen"><u>S</u>harpen</mi>

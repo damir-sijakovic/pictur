@@ -159,7 +159,8 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"adj.balance", "dlg-adj-balance"}, {"adj.curves", "dlg-adj-curves"}, {"adj.gamma", "dlg-adj-gamma"}, {"adj.hms", "dlg-adj-hms"},
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
         {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
-        {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"}};
+        {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
+        {"fx.blur.gaussian", "dlg-fx-gaussian"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -178,6 +179,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     target_ = &d;
     original_.clear();
     mixerShown_ = -1;
+    gaussX_.clear();
     balanceShown_ = -1;
     levelsShown_ = -1;
     curvesShown_ = -1;
@@ -277,6 +279,43 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
         return true;
     }
     return false;
+}
+
+bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
+{
+    if (dialog == "dlg-fx-gaussian") {
+        auto size = [&](const char* id) {
+            auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+            return box ? std::clamp(std::atof(box->GetValue().c_str()), 0.0, 1500.0) : 0.0;
+        };
+        const double sx = size("gb-x"), sy = size("gb-y");
+        const auto filter = doc::GaussFilter(std::clamp(Selected("gb-filter"), 0, 2));
+        const auto abyss = Selected("gb-abyss") == 0 ? doc::Abyss::None : doc::Abyss::Clamp;
+        fn = [sx, sy, filter, abyss](std::vector<doc::Rgba>& px, int w, int h) { doc::GaussianBlur(px, w, h, sx, sy, filter, abyss); };
+        return true;
+    }
+    doc::PixelOp op;
+    if (!Op(dialog, op))
+        return false;
+    fn = [op](std::vector<doc::Rgba>& px, int, int) { doc::ApplyOp(px, op); };
+    return true;
+}
+
+void AdjustDialogs::SyncGaussian()
+{
+    // With Link, a size set in one box (or by its slider) goes into the other.
+    auto* x = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("gb-x"));
+    auto* y = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("gb-y"));
+    if (!x || !y)
+        return;
+    if (Checked("gb-link") && !gaussX_.empty()) {
+        if (x->GetValue() != gaussX_ && x->GetValue() != y->GetValue())
+            y->SetValue(x->GetValue());
+        else if (y->GetValue() != gaussY_ && y->GetValue() != x->GetValue())
+            x->SetValue(y->GetValue());
+    }
+    gaussX_ = x->GetValue();
+    gaussY_ = y->GetValue();
 }
 
 bool AdjustDialogs::Checked(const char* id) const
@@ -596,6 +635,10 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
     for (Rml::Element* el : list)
         if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(el))
             out += input->GetValue() + (el->HasAttribute("checked") ? "*" : "") + ";";
+    root->GetElementsByTagName(list, "select");
+    for (Rml::Element* el : list)
+        if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
+            out += select->GetValue() + ";";
     if (dialog == "dlg-adj-mixer") // all channels' settings, not just the ones shown
         for (const doc::MixerChannel& m : {mixer_[0], mixer_[1], mixer_[2], mono_})
             out += std::format("{},{},{},{};", m.red, m.green, m.blue, m.constant);
@@ -619,12 +662,12 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
 
 void AdjustDialogs::ShowProof(const std::string& dialog)
 {
-    doc::PixelOp op;
-    if (!target_ || !Op(dialog, op))
+    doc::AreaFn fn;
+    if (!target_ || !Effect(dialog, fn))
         return;
     if (original_.empty())
         original_ = target_->Current().px;
-    doc::AdjustLayer(*target_, original_, op);
+    doc::FilterLayer(*target_, original_, fn);
 }
 
 void AdjustDialogs::RestoreImage()
@@ -682,6 +725,16 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         };
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
+        if (dialog == "dlg-fx-gaussian") {
+            for (const char* id : {"gb-x", "gb-y"})
+                if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id)))
+                    box->SetValue("1.50");
+            if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gb-filter")))
+                select->SetSelection(0);
+            if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gb-abyss")))
+                select->SetSelection(1);
+            check("gb-link", true);
+        }
         if (dialog == "dlg-adj-hms") {
             check("hm-linear", true);
             check("hm-dynamic", false);
@@ -719,8 +772,8 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
 
 std::string AdjustDialogs::Apply(const std::string& dialog)
 {
-    doc::PixelOp op;
-    if (!target_ || !Op(dialog, op)) {
+    doc::AreaFn fn;
+    if (!target_ || !Effect(dialog, fn)) {
         RestoreImage();
         return {};
     }
@@ -728,12 +781,13 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
     RestoreImage();
     const std::vector<doc::Rgba> before = target_->Current().px;
     target_->BeginEdit();
-    const doc::IRect changed = doc::AdjustLayer(*target_, before, op);
+    const doc::IRect changed = doc::FilterLayer(*target_, before, fn);
     static const std::map<std::string, std::string> names{{"dlg-adj-brightness", "Brightness/Contrast"},
         {"dlg-adj-mixer", "Channel Mixer"}, {"dlg-adj-balance", "Color Balance"}, {"dlg-adj-curves", "Curves"}, {"dlg-adj-gamma", "Gamma Correction"},
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
-        {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"}};
+        {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
+        {"dlg-fx-gaussian", "Gaussian Blur"}};
     const auto it = names.find(dialog);
     const std::string name = it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -1018,18 +1072,25 @@ void AdjustDialogs::Update(const std::string& dialog)
         auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(Attr(t, "for")));
         if (!box)
             continue;
-        const bool gamma = Attr(t, "gamma") == "1";
+        // gamma="1": the box holds 5^(value/100); squared="1": the box holds 100 * (value/1000)^2 (fine steps at
+        // the small end, as GIMP's blur sizes), and the box leads when the dialog opens.
+        const bool gamma = Attr(t, "gamma") == "1", squared = Attr(t, "squared") == "1";
         const std::string value = Attr(t, "value", "0"), text = box->GetValue();
         auto shown = [&](const std::string& v) {
-            return gamma ? std::format("{:.2f}", std::pow(5.0, std::atof(v.c_str()) / 100.0)) : v;
+            const double d = std::atof(v.c_str());
+            return gamma ? std::format("{:.2f}", std::pow(5.0, d / 100.0)) : squared ? std::format("{:.2f}", 100 * (d / 1000) * (d / 1000)) : v;
         };
+        if (squared && lastText_[t].empty()) {
+            lastTrack_[t] = value; // the box leads: the slider follows it
+            lastText_[t] = "\x01";
+        }
         if (lastTrack_[t] != value || lastText_[t].empty()) {
             box->SetValue(shown(value));
             if (lastTrack_[t] != value && !lastTrack_[t].empty())
                 linkedValue = value;
         } else if (lastText_[t] != text && !text.empty()) {
             const double v = std::atof(text.c_str());
-            const double track = gamma ? std::log(std::max(0.01, v)) / std::log(5.0) * 100.0 : v;
+            const double track = gamma ? std::log(std::max(0.01, v)) / std::log(5.0) * 100.0 : squared ? std::sqrt(std::max(0.0, v) / 100) * 1000 : v;
             const float min = FloatAttr(t, "min", 0), max = FloatAttr(t, "max", 100);
             t->SetAttribute("value", std::to_string(int(std::lround(std::clamp(track, double(min), double(max))))));
             linkedValue = Attr(t, "value");
@@ -1060,13 +1121,15 @@ void AdjustDialogs::Update(const std::string& dialog)
         SyncHsl();
     if (dialog == "dlg-adj-huemap")
         SyncHueMap();
+    if (dialog == "dlg-fx-gaussian")
+        SyncGaussian();
     // The result preview (and the image, with auto proof) follow the values.
     if (const std::string values = Values(dialog); values != values_) {
         values_ = values;
-        doc::PixelOp op;
-        if (Op(dialog, op)) {
+        doc::AreaFn fn;
+        if (Effect(dialog, fn)) {
             result_ = preview_;
-            doc::ApplyOp(result_, op);
+            fn(result_, previewW_, previewH_);
             resultDirty_ = true;
             if (autoProof_)
                 ShowProof(dialog);

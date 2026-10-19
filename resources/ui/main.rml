@@ -997,6 +997,32 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-gaussian" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Gaussian Blur</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 354px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 158px;">Size <u>X</u> (px):</div><input type="text" class="text" id="gb-x" value="1.50" style="left: 92px; top: 154px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="gb-xt" orient="h" side="before" min="0" max="1000" value="122" ticks="11" for="gb-x" squared="1" style="left: 146px; top: 152px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 188px;">Size <u>Y</u> (px):</div><input type="text" class="text" id="gb-y" value="1.50" style="left: 92px; top: 184px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="gb-yt" orient="h" side="before" min="0" max="1000" value="122" ticks="11" for="gb-y" squared="1" style="left: 146px; top: 182px; width: 182px; height: 22px;"/>
+        <div class="checkrow" style="left: 90px; top: 210px;"><input type="checkbox" class="checkbox" id="gb-link" checked=""/><span><u>L</u>ink</span></div>
+        <div style="left: 16px; top: 243px;"><u>F</u>ilter:</div><select id="gb-filter" style="left: 92px; top: 239px; width: 116px;"><option value="0" selected="">Auto</option><option value="1">IIR</option><option value="2">FIR</option></select>
+        <div style="left: 16px; top: 271px;"><u>A</u>byss policy:</div><select id="gb-abyss" style="left: 92px; top: 267px; width: 116px;"><option value="0">None</option><option value="1" selected="">Clamp</option></select>
+        <div class="checkrow disabled" tip="The result always stays on the layer" style="left: 14px; top: 295px;"><input type="checkbox" class="checkbox" id="gb-clip" checked="" disabled=""/><span>Clip to the input extent</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 324px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 324px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 324px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 323px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- ==== /Colors > Adjust dialogs ==== -->
 
 <div class="dialog active" id="dlg-palpick" style="width: 405px;">

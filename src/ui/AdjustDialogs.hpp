@@ -1,13 +1,14 @@
 #pragma once
 // The Colors > Adjust dialogs of Paint Shop Pro 7 (Brightness/Contrast, Channel Mixer, Color Balance, Curves,
 // Gamma Correction, Highlight/Midtone/Shadow, Hue/Saturation/Lightness, Hue Map, Levels, Red/Green/Blue,
-// Threshold) and Colors > Colorize: their before/after previews, trackbars and graphs, and the adjustments they make.
+// Threshold), Colors > Colorize, Posterize, Solarize and Effects > Blur > Gaussian Blur: their before/after previews, trackbars and graphs, and the adjustments they make.
 //
 // The right preview shows the change; Proof shows it on the image itself, and Auto proof keeps doing so as the
 // values change. Cancel puts the image back; OK makes the change as one undo step.
 
 #include "doc/Adjust.hpp"
 #include "doc/Document.hpp"
+#include "doc/Filter.hpp"
 
 #include <array>
 #include <map>
@@ -37,7 +38,7 @@ public:
 
     // The dialog for an "adj.*" command ("" when there is none).
     static std::string DialogFor(const std::string& cmd);
-    static bool Handles(const std::string& dialog) { return dialog.starts_with("dlg-adj-"); }
+    static bool Handles(const std::string& dialog) { return dialog.starts_with("dlg-adj-") || dialog.starts_with("dlg-fx-"); }
     // Takes the preview picture from the image and resets the dialog's previews.
     void Prepare(const std::string& dialog, doc::Document& d);
     // Keeps trackbars and their number boxes in step; call every frame while the dialog is on top.
@@ -58,6 +59,9 @@ public:
 private:
     // The dialog's colour change; false for dialogs that do not adjust anything yet.
     bool Op(const std::string& dialog, doc::PixelOp& op) const;
+    // The dialog's change as a filter over a whole buffer (per-pixel changes included).
+    bool Effect(const std::string& dialog, doc::AreaFn& fn) const;
+    void SyncGaussian();
     // Channel Mixer: the fields show one output channel's settings (or the monochrome ones).
     void SyncMixer();
     void ShowMixerFields(const doc::MixerChannel& m);
@@ -119,6 +123,8 @@ private:
     // Hue/Saturation/Lightness for Master and the six colour ranges; the one shown.
     std::array<doc::HslEdit, 7> hsl_{};
     int hslShown_ = -1;
+    // Gaussian Blur: sizes seen last frame, for the chain link.
+    std::string gaussX_, gaussY_;
 };
 
 } // namespace pictur::ui

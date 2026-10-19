@@ -52,6 +52,7 @@ add_library(pictur_doc STATIC
     src/doc/Transform.cpp
     src/doc/Adjust.cpp
     src/doc/Palette.cpp
+    src/doc/Filter.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -82,6 +83,10 @@ target_include_directories(deform_check SYSTEM PRIVATE vendor/stb)
 add_executable(transform_check tools/transform_check.cpp)
 target_link_libraries(transform_check PRIVATE pictur_doc)
 target_include_directories(transform_check SYSTEM PRIVATE vendor/stb)
+# Runs Gaussian Blur on an image, to compare with GIMP.
+add_executable(filter_check tools/filter_check.cpp)
+target_link_libraries(filter_check PRIVATE pictur_doc)
+target_include_directories(filter_check SYSTEM PRIVATE vendor/stb)
 # Renders gradient fills, to compare with PSP 7 screenshots.
 add_executable(gradient_check tools/gradient_check.cpp)
 target_link_libraries(gradient_check PRIVATE pictur_doc)

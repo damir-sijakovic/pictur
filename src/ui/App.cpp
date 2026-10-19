@@ -905,7 +905,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
-    } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize") {
+    } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
+               cmd == "fx.blur.gaussian") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
