@@ -32,6 +32,16 @@ struct MixerChannel {
 };
 PixelOp ChannelMixerOp(const std::array<MixerChannel, 3>& outputs, bool monochrome, const MixerChannel& mono);
 
+// Color Balance: for shadows, midtones and highlights, shifts from -100 (cyan, magenta, yellow) to 100 (red,
+// green, blue). Each range's shift is weighted by the pixel's lightness through smooth overlapping masks, so
+// shadows mostly move dark pixels and highlights bright ones. Preserve luminosity keeps every pixel's lightness.
+struct BalanceRange {
+    int cyanRed = 0, magentaGreen = 0, yellowBlue = 0;
+    bool operator==(const BalanceRange&) const = default;
+};
+enum class Tone { Shadows, Midtones, Highlights };
+PixelOp ColorBalanceOp(const std::array<BalanceRange, 3>& ranges, bool preserveLuminosity);
+
 void ApplyOp(std::vector<Rgba>& px, const PixelOp& op);
 
 // The current layer becomes 'original' (the layer as it was) through the operation inside the edit area,

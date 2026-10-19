@@ -51,6 +51,57 @@ PixelOp ChannelMixerOp(const std::array<MixerChannel, 3>& outputs, bool monochro
     };
 }
 
+namespace {
+
+// HSL lightness of r, g, b in 0..1.
+float Lightness(float r, float g, float b)
+{
+    return (std::max({r, g, b}) + std::min({r, g, b})) / 2;
+}
+
+// r, g, b (0..1) moved to lightness l keeping hue and saturation.
+void SetLightness(float& r, float& g, float& b, float l)
+{
+    const float mx = std::max({r, g, b}), mn = std::min({r, g, b});
+    const float l0 = (mx + mn) / 2, d = mx - mn;
+    if (d <= 1e-6f) {
+        r = g = b = l;
+        return;
+    }
+    const float s = l0 <= 0.5f ? d / (mx + mn) : d / (2 - mx - mn);
+    // Each channel's place between the extremes stays; the extremes follow the new lightness.
+    const float hiNew = l <= 0.5f ? l * (1 + s) : l + s - l * s, loNew = 2 * l - hiNew;
+    auto map = [&](float v) { return loNew + (v - mn) / d * (hiNew - loNew); };
+    r = map(r);
+    g = map(g);
+    b = map(b);
+}
+
+} // namespace
+
+PixelOp ColorBalanceOp(const std::array<BalanceRange, 3>& ranges, bool preserveLuminosity)
+{
+    // Shift per range and channel as fractions of full level.
+    std::array<std::array<float, 3>, 3> shift;
+    for (size_t i = 0; i < 3; ++i)
+        shift[i] = {ranges[i].cyanRed / 100.f, ranges[i].magentaGreen / 100.f, ranges[i].yellowBlue / 100.f};
+    return [shift, preserveLuminosity](Rgba p) {
+        float c[3] = {p.r / 255.f, p.g / 255.f, p.b / 255.f};
+        const float l = Lightness(c[0], c[1], c[2]);
+        // Masks: shadows fade out by mid-dark, highlights fade in from mid-light, midtones in between.
+        constexpr float a = 0.25f, b = 0.333f, scale = 0.7f;
+        const float ws = std::clamp((l - b) / -a + 0.5f, 0.f, 1.f) * scale;
+        const float wm = std::clamp((l - b) / a + 0.5f, 0.f, 1.f) * std::clamp((l + b - 1) / -a + 0.5f, 0.f, 1.f) * scale;
+        const float wh = std::clamp((l + b - 1) / a + 0.5f, 0.f, 1.f) * scale;
+        for (size_t k = 0; k < 3; ++k)
+            c[k] = std::clamp(c[k] + shift[0][k] * ws + shift[1][k] * wm + shift[2][k] * wh, 0.f, 1.f);
+        if (preserveLuminosity)
+            SetLightness(c[0], c[1], c[2], l);
+        auto out = [](float v) { return uint8_t(std::clamp(std::lround(v * 255.f), 0L, 255L)); };
+        return Rgba{out(c[0]), out(c[1]), out(c[2]), p.a};
+    };
+}
+
 void ApplyOp(std::vector<Rgba>& px, const PixelOp& op)
 {
     for (Rgba& p : px) {

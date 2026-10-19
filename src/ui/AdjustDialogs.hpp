@@ -63,7 +63,11 @@ private:
     void SyncMixer();
     void ShowMixerFields(const doc::MixerChannel& m);
     doc::MixerChannel MixerFields() const;
-    std::string Values(const std::string& dialog) const; // the dialog's settings, to notice changes
+    // Color Balance: the sliders show one tone range's settings.
+    void SyncBalance();
+    void ShowTracks(const std::vector<std::pair<const char*, int>>& values);
+    std::string Values(const std::string& dialog) const;
+    bool Checked(const char* id) const; // a check box or radio button is on // the dialog's settings, to notice changes
     void ShowProof(const std::string& dialog);
     void RestoreImage();
     void SetTrackFromMouse(Rml::Element* track, float x, float y);
@@ -89,6 +93,9 @@ private:
     doc::MixerChannel mono_{100, 0, 0, 0};
     bool mixerMono_ = false;
     int mixerShown_ = -1; // output channel in the fields (-1: none yet)
+    // Color Balance settings for shadows, midtones and highlights; which range the sliders show.
+    std::array<doc::BalanceRange, 3> balance_{};
+    int balanceShown_ = -1;
 };
 
 } // namespace pictur::ui

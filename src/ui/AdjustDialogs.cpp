@@ -176,6 +176,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     target_ = &d;
     original_.clear();
     mixerShown_ = -1;
+    balanceShown_ = -1;
     values_.clear();
     lastTrack_.clear();
     lastText_.clear();
@@ -209,7 +210,38 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
         op = doc::ChannelMixerOp(mixer_, mixerMono_, mono_);
         return true;
     }
+    if (dialog == "dlg-adj-balance") {
+        op = doc::ColorBalanceOp(balance_, Checked("cb-lum"));
+        return true;
+    }
     return false;
+}
+
+bool AdjustDialogs::Checked(const char* id) const
+{
+    Rml::Element* el = doc_->GetElementById(id);
+    return el && el->HasAttribute("checked");
+}
+
+// ---- Color Balance ------------------------------------------------------------------
+
+void AdjustDialogs::SyncBalance()
+{
+    const int range = Checked("cb-shadows") ? 0 : Checked("cb-highlights") ? 2 : 1;
+    auto show = [&] {
+        const doc::BalanceRange& b = balance_[size_t(range)];
+        ShowTracks({{"cb-0", b.cyanRed}, {"cb-1", b.magentaGreen}, {"cb-2", b.yellowBlue}});
+    };
+    if (balanceShown_ != range) {
+        balanceShown_ = range;
+        show();
+        return;
+    }
+    auto track = [&](const char* id) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? std::atoi(Attr(el, "value", "0").c_str()) : 0;
+    };
+    balance_[size_t(range)] = {track("cb-0"), track("cb-1"), track("cb-2")};
 }
 
 // ---- Channel Mixer ------------------------------------------------------------------
@@ -223,10 +255,10 @@ doc::MixerChannel AdjustDialogs::MixerFields() const
     return {track("cm-r"), track("cm-g"), track("cm-b"), track("cm-c")};
 }
 
-void AdjustDialogs::ShowMixerFields(const doc::MixerChannel& m)
+void AdjustDialogs::ShowTracks(const std::vector<std::pair<const char*, int>>& values)
 {
-    const std::pair<const char*, int> fields[] = {{"cm-r", m.red}, {"cm-g", m.green}, {"cm-b", m.blue}, {"cm-c", m.constant}};
-    for (const auto& [id, value] : fields) {
+    // Trackbar "id" with its box "id-v".
+    for (const auto& [id, value] : values) {
         Rml::Element* track = doc_->GetElementById(id);
         auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById((std::string(id) + "-v").c_str()));
         if (!track || !box)
@@ -237,6 +269,11 @@ void AdjustDialogs::ShowMixerFields(const doc::MixerChannel& m)
         lastTrack_[track] = std::to_string(value);
         lastText_[track] = box->GetValue();
     }
+}
+
+void AdjustDialogs::ShowMixerFields(const doc::MixerChannel& m)
+{
+    ShowTracks({{"cm-r", m.red}, {"cm-g", m.green}, {"cm-b", m.blue}, {"cm-c", m.constant}});
 }
 
 void AdjustDialogs::SyncMixer()
@@ -288,6 +325,9 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
     if (dialog == "dlg-adj-mixer") // all channels' settings, not just the ones shown
         for (const doc::MixerChannel& m : {mixer_[0], mixer_[1], mixer_[2], mono_})
             out += std::format("{},{},{},{};", m.red, m.green, m.blue, m.constant);
+    if (dialog == "dlg-adj-balance")
+        for (const doc::BalanceRange& b : balance_)
+            out += std::format("{},{},{};", b.cyanRed, b.magentaGreen, b.yellowBlue);
     return out;
 }
 
@@ -338,6 +378,18 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
                 mono->RemoveAttribute("checked");
             ShowMixerFields(mixer_[size_t(std::max(0, mixerShown_))]);
         }
+        if (dialog == "dlg-adj-balance") {
+            balance_ = {};
+            for (const char* id : {"cb-shadows", "cb-highlights"})
+                if (Rml::Element* el = doc_->GetElementById(id))
+                    el->RemoveAttribute("checked");
+            if (Rml::Element* el = doc_->GetElementById("cb-midtones"))
+                el->SetAttribute("checked", "");
+            if (Rml::Element* el = doc_->GetElementById("cb-lum"))
+                el->SetAttribute("checked", "");
+            balanceShown_ = -1;
+            SyncBalance();
+        }
     }
 }
 
@@ -353,7 +405,9 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
     const std::vector<doc::Rgba> before = target_->Current().px;
     target_->BeginEdit();
     const doc::IRect changed = doc::AdjustLayer(*target_, before, op);
-    const std::string name = dialog == "dlg-adj-brightness" ? "Brightness/Contrast" : dialog == "dlg-adj-mixer" ? "Channel Mixer" : "Adjust";
+    const std::string name = dialog == "dlg-adj-brightness" ? "Brightness/Contrast" : dialog == "dlg-adj-mixer" ? "Channel Mixer"
+        : dialog == "dlg-adj-balance"                                                                       ? "Color Balance"
+                                                                                                            : "Adjust";
     target_->EndEdit(name, changed);
     target_ = nullptr;
     return name;
@@ -590,6 +644,8 @@ void AdjustDialogs::Update(const std::string& dialog)
             }
     if (dialog == "dlg-adj-mixer")
         SyncMixer();
+    if (dialog == "dlg-adj-balance")
+        SyncBalance();
     // The result preview (and the image, with auto proof) follow the values.
     if (const std::string values = Values(dialog); values != values_) {
         values_ = values;
