@@ -135,6 +135,9 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt", resourceDir + "/textures",
         [this] { return std::pair{fg_, bg_}; });
     styles_->RegisterPainters(renderer);
+    imageDialogs_ = std::make_unique<ImageDialogs>(doc_);
+    adjust_ = std::make_unique<AdjustDialogs>(doc_);
+    adjust_->RegisterPainters(renderer);
 
     LayerPalette::Host layerHost;
     layerHost.document = [this] { return ActiveDocument(); };
@@ -741,6 +744,20 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             CloseDialog();
             colors_->Accept();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && AdjustDialogs::Handles(top)) {
+            if (doc::Document* d = ActiveDocument(); d && !adjust_->Apply(top).empty())
+                d->modified = true;
+            CloseDialog();
+            RefreshImageState();
+        } else if (cmd == "dialog.ok" && ImageDialogs::Handles(top)) {
+            WindowManager::Image* image = windows_->Active();
+            std::string error;
+            if (image && !imageDialogs_->Apply(top, *image->doc, doc::Rgba::FromRgb(bg_), error)) {
+                MessageBox("Pictur", error, "warning", {"OK"}, {});
+                return;
+            }
+            CloseDialog();
+            RefreshImageState();
         } else if (cmd == "dialog.ok" && top == "dlg-tube") {
             AcceptTubeOptions();
         } else if (cmd == "dialog.ok" && top == "dlg-texture") {
@@ -783,6 +800,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             case FileDialog::Result::Stay: break;
             }
         } else {
+            if (AdjustDialogs::Handles(top))
+                adjust_->Cancel();
             CloseDialog();
         }
         return;
@@ -819,6 +838,33 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage("Flip", [](doc::Document& d) { return doc::FlipArea(d, true); });
     } else if (cmd == "image.mirror") {
         EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
+    } else if (cmd.starts_with("adj.")) {
+        doc::Document* d = ActiveDocument();
+        const std::string dialog = AdjustDialogs::DialogFor(cmd);
+        if (dialog.empty()) {
+            // The dialog's own buttons: proof, auto proof, reset.
+            if (AdjustDialogs::Handles(TopDialog()))
+                adjust_->Command(TopDialog(), cmd);
+            return;
+        }
+        if (!d)
+            return;
+        adjust_->Prepare(dialog, *d);
+        ShowDialog(dialog);
+    } else if (cmd == "image.info") {
+        if (doc::Document* d = ActiveDocument()) {
+            imageDialogs_->PrepareInfo(*d);
+            ShowDialog("dlg-info");
+        }
+    } else if (cmd == "image.rotate" || cmd == "image.canvas" || cmd == "image.resize") {
+        doc::Document* d = ActiveDocument();
+        if (!d)
+            return;
+        if (cmd == "image.canvas")
+            imageDialogs_->PrepareCanvas(*d);
+        else if (cmd == "image.resize")
+            imageDialogs_->PrepareResize(*d);
+        ShowDialog(cmd == "image.rotate" ? "dlg-rotate" : cmd == "image.canvas" ? "dlg-canvas" : "dlg-resize");
     } else if (cmd.starts_with("layer.") || cmd.starts_with("arrange.") || cmd.starts_with("lview.") || cmd.starts_with("merge.")) {
         LayerCommand(cmd, source);
     } else if (cmd.starts_with("sel.") || cmd.starts_with("smod.") || cmd.starts_with("paste.") || cmd == "edit.cut" || cmd == "edit.copy" ||
@@ -1334,6 +1380,10 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    if (AdjustDialogs::Handles(TopDialog()) && adjust_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+        event.StopPropagation();
+        return;
+    }
     if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event) || layers_->OnMouseDown(event, mouse_) || windows_->OnMouseDown(event, mouse_) ||
         canvas_->OnMouseDown(event, mouse_)) {
         event.StopPropagation();
@@ -1356,6 +1406,28 @@ void App::OnClick(Rml::Event& event)
     if (menus_->OnClick(event)) {
         event.StopPropagation();
         return;
+    }
+    // Dialog tabs: <tab page="id"> shows that page and hides its sibling pages.
+    if (target->GetTagName() == "tab" && target->HasAttribute("page") && !target->HasAttribute("disabled")) {
+        for (int i = 0; i < target->GetParentNode()->GetNumChildren(); ++i) {
+            Rml::Element* tab = target->GetParentNode()->GetChild(i);
+            if (!tab->HasAttribute("page"))
+                continue;
+            tab->SetClass("sel", tab == target);
+            if (Rml::Element* page = doc_->GetElementById(Attr(tab, "page")))
+                page->SetProperty("display", tab == target ? "block" : "none");
+        }
+        event.StopPropagation();
+        return;
+    }
+    // A check box or radio button's label clicks it.
+    if (Rml::Element* row = ClosestClass(target, "checkrow"); row && target->GetTagName() != "input" && !row->IsClassSet("off") &&
+        !row->IsClassSet("disabled")) {
+        if (Rml::Element* input = row->QuerySelector("input"); input && !input->HasAttribute("disabled")) {
+            input->Click();
+            event.StopPropagation();
+            return;
+        }
     }
     if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture") && styles_->OnClick(event)) {
         event.StopPropagation();
@@ -1510,6 +1582,7 @@ void App::OnRawMouseMove(float x, float y)
     layers_->OnMouseMove(mouse_);
     colors_->OnMouseMove(x, y);
     styles_->OnMouseMove(x, y);
+    adjust_->OnMouseMove(x, y);
 }
 
 bool App::OnWheel(double steps)
@@ -1541,6 +1614,7 @@ void App::OnRawMouseUp()
     layers_->OnMouseUp();
     colors_->OnMouseUp();
     styles_->OnMouseUp();
+    adjust_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)
@@ -1585,6 +1659,10 @@ void App::Update(double now)
         colors_->Update();
     if (TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture")
         styles_->Update();
+    if (ImageDialogs::Handles(TopDialog()))
+        imageDialogs_->Update(TopDialog());
+    if (AdjustDialogs::Handles(TopDialog()))
+        adjust_->Update(TopDialog());
     if (TopDialog() == "dlg-tube") {
         // Cell size follows the arrangement being edited.
         const doc::Tube* t = GetTube(tubeDialogName_);
@@ -1697,6 +1775,9 @@ bool App::OnKey(int key, int action, int mods)
         {true, true, false, GLFW_KEY_L, "paste.into", true},
         {false, true, false, GLFW_KEY_R, "image.crop", true},
         {true, false, false, GLFW_KEY_I, "image.flip", true},
+        {true, false, false, GLFW_KEY_R, "image.rotate", true},
+        {false, true, false, GLFW_KEY_I, "image.info", true},
+        {false, true, false, GLFW_KEY_S, "image.resize", true},
         {true, false, false, GLFW_KEY_M, "image.mirror", true},
         {true, false, true, GLFW_KEY_R, "view.rulers", false},
         {true, false, true, GLFW_KEY_N, "view.normal", true},

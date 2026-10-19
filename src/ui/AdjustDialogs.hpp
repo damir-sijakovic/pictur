@@ -1,0 +1,94 @@
+#pragma once
+// The Colors > Adjust dialogs of Paint Shop Pro 7 (Brightness/Contrast, Channel Mixer, Color Balance, Curves,
+// Gamma Correction, Highlight/Midtone/Shadow, Hue/Saturation/Lightness, Hue Map, Levels, Red/Green/Blue,
+// Threshold): their before/after previews, trackbars and graphs. Made so far: Brightness/Contrast; the
+// other dialogs only close on OK.
+//
+// The right preview shows the change; Proof shows it on the image itself, and Auto proof keeps doing so as the
+// values change. Cancel puts the image back; OK makes the change as one undo step.
+
+#include "doc/Adjust.hpp"
+#include "doc/Document.hpp"
+
+#include <array>
+#include <map>
+#include <string>
+#include <vector>
+
+struct NVGcontext;
+
+namespace Rml {
+class Element;
+class ElementDocument;
+class Event;
+} // namespace Rml
+
+namespace pictur {
+class NvgRenderer;
+struct Rect;
+} // namespace pictur
+
+namespace pictur::ui {
+
+class AdjustDialogs {
+public:
+    explicit AdjustDialogs(Rml::ElementDocument* doc) : doc_(doc) {}
+
+    void RegisterPainters(NvgRenderer& renderer);
+
+    // The dialog for an "adj.*" command ("" when there is none).
+    static std::string DialogFor(const std::string& cmd);
+    static bool Handles(const std::string& dialog) { return dialog.starts_with("dlg-adj-"); }
+    // Takes the preview picture from the image and resets the dialog's previews.
+    void Prepare(const std::string& dialog, doc::Document& d);
+    // Keeps trackbars and their number boxes in step; call every frame while the dialog is on top.
+    void Update(const std::string& dialog);
+
+    // Trackbar dragging. OnMouseDown returns true when it took the press.
+    bool OnMouseDown(Rml::Event& event, float x, float y);
+    void OnMouseMove(float x, float y);
+    void OnMouseUp() { drag_ = nullptr; }
+
+    // adj.proof, adj.autoproof and adj.reset from the dialog's buttons.
+    void Command(const std::string& dialog, const std::string& cmd);
+    // OK: makes the change (with an undo step) and returns its name; "" when the dialog changes nothing yet.
+    std::string Apply(const std::string& dialog);
+    // Cancel: the image as it was.
+    void Cancel();
+
+private:
+    // The dialog's colour change; false for dialogs that do not adjust anything yet.
+    bool Op(const std::string& dialog, doc::PixelOp& op) const;
+    // Channel Mixer: the fields show one output channel's settings (or the monochrome ones).
+    void SyncMixer();
+    void ShowMixerFields(const doc::MixerChannel& m);
+    doc::MixerChannel MixerFields() const;
+    std::string Values(const std::string& dialog) const; // the dialog's settings, to notice changes
+    void ShowProof(const std::string& dialog);
+    void RestoreImage();
+    void SetTrackFromMouse(Rml::Element* track, float x, float y);
+    void DrawPreview(NVGcontext* vg, Rml::Element* el, const Rect& r);
+
+    Rml::ElementDocument* doc_;
+    Rml::Element* drag_ = nullptr;
+    std::map<Rml::Element*, std::string> lastTrack_, lastText_; // values seen last frame, to tell which side changed
+    // Preview: the middle of the image, taken when the dialog opens.
+    std::vector<doc::Rgba> preview_;
+    int previewW_ = 0, previewH_ = 0;
+    int previewImage_ = 0;
+    bool previewDirty_ = false;
+    std::vector<doc::Rgba> result_; // the preview through the adjustment
+    int resultImage_ = 0;
+    bool resultDirty_ = false;
+    std::string values_;            // settings the result preview was made for
+    doc::Document* target_ = nullptr;
+    std::vector<doc::Rgba> original_; // the current layer before a proof changed it (empty: not proofed)
+    bool autoProof_ = false;
+    // Channel Mixer settings for the red, green and blue outputs and for monochrome; which one the fields show.
+    std::array<doc::MixerChannel, 3> mixer_{doc::MixerChannel{100, 0, 0, 0}, {0, 100, 0, 0}, {0, 0, 100, 0}};
+    doc::MixerChannel mono_{100, 0, 0, 0};
+    bool mixerMono_ = false;
+    int mixerShown_ = -1; // output channel in the fields (-1: none yet)
+};
+
+} // namespace pictur::ui

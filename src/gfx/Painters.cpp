@@ -202,6 +202,35 @@ void RegisterPainters(NvgRenderer& renderer)
         nvgStroke(vg);
     });
 
+    // Classic radio button: a sunken ring (grey and dark grey top-left, white and face colour bottom-right),
+    // white inside (face colour when disabled) and a black dot when checked.
+    renderer.SetPainter("radio", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const float cx = std::round(r.x) + 6, cy = std::round(r.y) + 6;
+        auto arc = [&](float radius, float a0, float a1, unsigned color) {
+            nvgBeginPath(vg);
+            nvgArc(vg, cx, cy, radius, a0, a1, NVG_CW);
+            nvgStrokeColor(vg, Hex(color));
+            nvgStrokeWidth(vg, 1);
+            nvgStroke(vg);
+        };
+        constexpr float pi = 3.14159265f;
+        const bool disabled = el->HasAttribute("disabled") || el->IsClassSet("off");
+        nvgBeginPath(vg);
+        nvgCircle(vg, cx, cy, 4.5f);
+        nvgFillColor(vg, Hex(disabled ? 0xD4D0C8 : 0xFFFFFF));
+        nvgFill(vg);
+        arc(5.5f, pi * 0.75f, pi * 1.75f, 0x808080);
+        arc(5.5f, pi * 1.75f, pi * 2.75f, 0xFFFFFF);
+        arc(4.5f, pi * 0.75f, pi * 1.75f, 0x404040);
+        arc(4.5f, pi * 1.75f, pi * 2.75f, 0xD4D0C8);
+        if (el->HasAttribute("checked")) {
+            nvgBeginPath(vg);
+            nvgCircle(vg, cx, cy, 2);
+            nvgFillColor(vg, Hex(disabled ? 0x808080 : 0x000000));
+            nvgFill(vg);
+        }
+    });
+
     renderer.SetPainter("brush-preview", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
         doc::BrushSettings brush;

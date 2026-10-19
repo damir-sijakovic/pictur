@@ -186,9 +186,9 @@
                 </select>
             </div>
             <div class="form-row"><div class="lbl">Image type:</div>
-                <select style="flex: 1;">
-                    <option>2 Colors (1 Bit)</option><option>16 Colors (4 Bit)</option><option>Greyscale (8 Bit)</option>
-                    <option>256 Colors (8 Bit)</option><option selected="">16.7 Million Colors (24 Bit)</option>
+                <select id="new-type" style="flex: 1;">
+                    <option value="1">2 Colors (1 Bit)</option><option value="4">16 Colors (4 Bit)</option><option value="8g">Greyscale (8 Bit)</option>
+                    <option value="8">256 Colors (8 Bit)</option><option value="24" selected="">16.7 Million Colors (24 Bit)</option>
                 </select>
             </div>
             <div style="text-align: center; margin-top: 6px;" id="new-mem">Memory Required: 352.6 KBytes</div>
@@ -411,6 +411,531 @@
         <div class="button" cmd="dialog.help" style="left: 337px; top: 221px; width: 75px; height: 23px;">Help</div>
     </div>
 </div>
+
+<div class="dialog active" id="dlg-rotate" style="width: 377px;">
+    <div class="caption"><div class="ctitle">Rotate</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="rt-body" style="position: relative; height: 132px; padding: 0;">
+        <fieldset style="left: 13px; top: 15px; width: 71px; height: 78px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Direction</div></fieldset>
+        <div class="checkrow" style="left: 22px; top: 35px;"><input type="radio" class="radio" paint="radio" name="rt-dir" value="right" id="rt-right" checked=""/><span><u>R</u>ight</span></div>
+        <div class="checkrow" style="left: 22px; top: 61px;"><input type="radio" class="radio" paint="radio" name="rt-dir" value="left" id="rt-left"/><span><u>L</u>eft</span></div>
+        <fieldset style="left: 95px; top: 15px; width: 188px; height: 78px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Degrees</div></fieldset>
+        <div class="checkrow" style="left: 106px; top: 35px;"><input type="radio" class="radio" paint="radio" name="rt-deg" value="90" id="rt-90" checked=""/><span><u>9</u>0</span></div>
+        <div class="checkrow" style="left: 151px; top: 35px;"><input type="radio" class="radio" paint="radio" name="rt-deg" value="180" id="rt-180"/><span><u>1</u>80</span></div>
+        <div class="checkrow" style="left: 202px; top: 35px;"><input type="radio" class="radio" paint="radio" name="rt-deg" value="270" id="rt-270"/><span><u>2</u>70</span></div>
+        <div class="checkrow" style="left: 106px; top: 61px;"><input type="radio" class="radio" paint="radio" name="rt-deg" value="free" id="rt-free"/><span><u>F</u>ree:</span></div>
+        <input type="text" class="text" id="rt-angle" value="45" style="left: 154px; top: 59px; width: 48px; height: 20px;"/>
+        <div style="left: 211px; top: 62px;">(.01-359.99)</div>
+        <div class="checkrow" style="left: 138px; top: 104px;"><input type="checkbox" class="checkbox" id="rt-all"/><span><u>A</u>ll layers</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 295px; top: 11px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 295px; top: 41px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 295px; top: 70px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-canvas" style="width: 257px;">
+    <div class="caption"><div class="ctitle">Change Canvas Size</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="cs-body" style="position: relative; height: 380px; padding: 0;">
+        <fieldset style="left: 13px; top: 11px; width: 237px; height: 132px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Dimensions</div></fieldset>
+        <div style="left: 70px; top: 37px;">New <u>w</u>idth:</div>
+        <div style="left: 142px; top: 33px;"><div class="numedit plain" id="cs-width" value="200" min="1" max="20000" style="width: 52px;"/></div>
+        <div style="left: 70px; top: 63px;">New <u>h</u>eight:</div>
+        <div style="left: 142px; top: 59px;"><div class="numedit plain" id="cs-height" value="200" min="1" max="20000" style="width: 52px;"/></div>
+        <div style="left: 70px; top: 95px;">Current width:</div>
+        <div id="cs-curw" style="left: 163px; top: 95px;">200</div>
+        <div style="left: 70px; top: 116px;">Current height:</div>
+        <div id="cs-curh" style="left: 163px; top: 116px;">200</div>
+        <fieldset style="left: 13px; top: 154px; width: 237px; height: 187px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image placement</div></fieldset>
+        <div class="checkrow" style="left: 67px; top: 180px;"><input type="checkbox" class="checkbox" id="cs-hcenter" checked=""/><span>Center image <u>h</u>orizontally</span></div>
+        <div class="checkrow" style="left: 67px; top: 206px;"><input type="checkbox" class="checkbox" id="cs-vcenter" checked=""/><span>Center image <u>v</u>ertically</span></div>
+        <div id="cs-ltop" class="cs-place" style="left: 76px; top: 238px;"><u>T</u>op:</div>
+        <div style="left: 136px; top: 234px;"><div class="numedit plain" id="cs-top" value="0" min="-20000" max="20000" style="width: 53px;"/></div>
+        <div id="cs-lbottom" class="cs-place" style="left: 76px; top: 264px;"><u>B</u>ottom:</div>
+        <div style="left: 136px; top: 260px;"><div class="numedit plain" id="cs-bottom" value="0" min="-20000" max="20000" style="width: 53px;"/></div>
+        <div id="cs-lleft" class="cs-place" style="left: 76px; top: 290px;"><u>L</u>eft:</div>
+        <div style="left: 136px; top: 286px;"><div class="numedit plain" id="cs-left" value="0" min="-20000" max="20000" style="width: 53px;"/></div>
+        <div id="cs-lright" class="cs-place" style="left: 76px; top: 316px;"><u>R</u>ight:</div>
+        <div style="left: 136px; top: 312px;"><div class="numedit plain" id="cs-right" value="0" min="-20000" max="20000" style="width: 53px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 13px; top: 347px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 94px; top: 347px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 175px; top: 347px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-resize" style="width: 298px;">
+    <div class="caption"><div class="ctitle">Resize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="rs-body" style="position: relative; height: 400px; padding: 0;">
+        <fieldset style="left: 13px; top: 13px; width: 274px; height: 57px; margin: 0; padding: 0; box-sizing: border-box;"></fieldset>
+        <div class="checkrow rs-legend" style="left: 28px; top: 4px;"><input type="radio" class="radio" paint="radio" name="rs-mode" value="pixel" id="rs-pixel" checked=""/><span>Pi<u>x</u>el size</span></div>
+        <div class="rs-g-pixel" style="left: 21px; top: 41px;"><u>W</u>idth:</div>
+        <div style="left: 57px; top: 37px;"><div class="numedit rs-g-pixel" id="rs-w" value="200" min="1" max="20000" style="width: 78px;"/></div>
+        <div style="left: 145px; top: 41px;">x</div>
+        <div class="rs-g-pixel" style="left: 159px; top: 41px;">H<u>e</u>ight:</div>
+        <div style="left: 197px; top: 37px;"><div class="numedit rs-g-pixel" id="rs-h" value="200" min="1" max="20000" style="width: 78px;"/></div>
+        <fieldset style="left: 13px; top: 75px; width: 274px; height: 55px; margin: 0; padding: 0; box-sizing: border-box;"></fieldset>
+        <div class="checkrow rs-legend" style="left: 28px; top: 66px;"><input type="radio" class="radio" paint="radio" name="rs-mode" value="percent" id="rs-pct"/><span><u>P</u>ercentage of original</span></div>
+        <div class="rs-g-pct" style="left: 21px; top: 102px;">Wi<u>d</u>th:</div>
+        <div style="left: 57px; top: 98px;"><div class="numedit rs-g-pct" id="rs-pw" value="100" min="1" max="10000" style="width: 78px;"/></div>
+        <div style="left: 145px; top: 102px;">x</div>
+        <div class="rs-g-pct" style="left: 159px; top: 102px;">Hei<u>g</u>ht:</div>
+        <div style="left: 197px; top: 98px;"><div class="numedit rs-g-pct" id="rs-ph" value="100" min="1" max="10000" style="width: 78px;"/></div>
+        <fieldset style="left: 13px; top: 137px; width: 274px; height: 131px; margin: 0; padding: 0; box-sizing: border-box;"></fieldset>
+        <div class="checkrow rs-legend" style="left: 28px; top: 128px;"><input type="radio" class="radio" paint="radio" name="rs-mode" value="print" id="rs-print"/><span><u>A</u>ctual / print size</span></div>
+        <div class="rs-g-print" style="left: 23px; top: 162px;">Width:</div>
+        <input type="text" class="text rs-g-print" id="rs-iw" value="2.778" style="left: 91px; top: 158px; width: 79px; height: 20px;"/>
+        <div class="rs-g-print" style="left: 23px; top: 202px;">Height:</div>
+        <input type="text" class="text rs-g-print" id="rs-ih" value="2.778" style="left: 91px; top: 198px; width: 79px; height: 20px;"/>
+        <div class="rs-g-print" style="left: 23px; top: 241px;">Resolution:</div>
+        <input type="text" class="text rs-g-print" id="rs-res" value="72.000" style="left: 91px; top: 237px; width: 79px; height: 20px;"/>
+        <select id="rs-units" class="rs-g-print" style="left: 187px; top: 178px; width: 89px;"><option value="in" selected="">Inches</option><option value="cm">Centimeters</option></select>
+        <select id="rs-resunits" class="rs-g-print" style="left: 187px; top: 238px; width: 89px;"><option value="in" selected="">Pixels / inch</option><option value="cm">Pixels / cm</option></select>
+        <div style="left: 34px; top: 286px;">Resize <u>t</u>ype:</div>
+        <select id="rs-type" style="left: 103px; top: 282px; width: 143px;"><option value="0" selected="">Smart size</option><option value="1">Bilinear resample</option><option value="2">Bicubic resample</option><option value="3">Pixel resize</option></select>
+        <div class="checkrow" style="left: 39px; top: 311px;"><input type="checkbox" class="checkbox" id="rs-all" checked=""/><span>Resize all <u>l</u>ayers</span></div>
+        <div class="checkrow" style="left: 39px; top: 335px;"><input type="checkbox" class="checkbox" id="rs-keep" checked=""/><span><u>M</u>aintain aspect ratio of:</span></div>
+        <input type="text" class="text" id="rs-ratio" value="1.0000" style="left: 190px; top: 332px; width: 56px; height: 20px;"/>
+        <div style="left: 254px; top: 336px;">to 1</div>
+        <div class="button default" cmd="dialog.ok" style="left: 25px; top: 367px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 113px; top: 367px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 202px; top: 367px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-info" style="width: 467px;">
+    <div class="caption"><div class="ctitle">Current Image Information</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="ii-body" style="position: relative; height: 400px; padding: 0;">
+        <div class="tabs dlg-tabs" style="left: 7px; top: 10px; width: 449px;"><tab class="sel text" page="ii-page-info">Image Information</tab><tab class="text" page="ii-page-creator">Creator Information</tab><div class="fill"/></div>
+        <div class="tabpage ii-page" id="ii-page-info" style="left: 7px; top: 31px; width: 449px; height: 323px;">
+            <fieldset style="left: 15px; top: 20px; width: 421px; height: 53px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Source file</div></fieldset>
+            <div style="left: 21px; top: 31px;">File name:</div>
+            <div class="ii-val" id="ii-file" style="left: 92px; top: 31px; width: 330px;"></div>
+            <div style="left: 21px; top: 50px;">File type:</div>
+            <div class="ii-val" id="ii-type" style="left: 122px; top: 50px; width: 300px;"></div>
+            <fieldset style="left: 15px; top: 92px; width: 207px; height: 89px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image</div></fieldset>
+            <div style="left: 21px; top: 102px;">Dimensions:</div>
+            <div class="ii-val" id="ii-dim" style="left: 105px; top: 102px; width: 110px;"></div>
+            <div class="ii-val" id="ii-size" style="left: 35px; top: 121px; width: 180px;"></div>
+            <div style="left: 21px; top: 140px;">Pixels Per Inch:</div>
+            <div class="ii-val" id="ii-ppi" style="left: 155px; top: 140px; width: 60px;"></div>
+            <div style="left: 21px; top: 159px;">Pixel depth/colors:</div>
+            <div class="ii-val" id="ii-depth" style="left: 125px; top: 159px; width: 90px;"></div>
+            <fieldset style="left: 231px; top: 92px; width: 205px; height: 89px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Status</div></fieldset>
+            <div style="left: 237px; top: 102px;">Has been modified:</div>
+            <div class="ii-val" id="ii-mod" style="left: 373px; top: 102px; width: 50px;"></div>
+            <div style="left: 237px; top: 121px;">Has a selection:</div>
+            <div class="ii-val" id="ii-sel" style="left: 373px; top: 121px; width: 50px;"></div>
+            <div style="left: 237px; top: 140px;">Number of layers:</div>
+            <div class="ii-val" id="ii-layers" style="left: 373px; top: 140px; width: 50px;"></div>
+            <div style="left: 237px; top: 159px;">Number of alphas:</div>
+            <div class="ii-val" id="ii-alphas" style="left: 373px; top: 159px; width: 50px;"></div>
+            <fieldset style="left: 15px; top: 198px; width: 421px; height: 105px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Memory used</div></fieldset>
+            <div class="ii-head" style="left: 186px; top: 191px;">On disk</div>
+            <div class="ii-head" style="left: 344px; top: 191px;">In RAM</div>
+            <div style="left: 21px; top: 209px;">Image:</div>
+            <div style="left: 21px; top: 227px;">Selection:</div>
+            <div style="left: 21px; top: 246px;">Masks &amp; alpha channels:</div>
+            <div style="left: 21px; top: 264px;">Undo:</div>
+            <div style="left: 21px; top: 282px;">Total:</div>
+            <div class="ii-val" id="ii-d-img" style="left: 154px; top: 209px; width: 80px;"></div>
+            <div class="ii-val" id="ii-r-img" style="left: 304px; top: 209px; width: 80px;"></div>
+            <div class="ii-val" id="ii-d-sel" style="left: 154px; top: 227px; width: 80px;"></div>
+            <div class="ii-val" id="ii-r-sel" style="left: 304px; top: 227px; width: 80px;"></div>
+            <div class="ii-val" id="ii-d-mask" style="left: 154px; top: 246px; width: 80px;"></div>
+            <div class="ii-val" id="ii-r-mask" style="left: 304px; top: 246px; width: 80px;"></div>
+            <div class="ii-val" id="ii-d-undo" style="left: 154px; top: 264px; width: 80px;"></div>
+            <div class="ii-val" id="ii-r-undo" style="left: 304px; top: 264px; width: 80px;"></div>
+            <div class="ii-val" id="ii-d-total" style="left: 154px; top: 282px; width: 80px;"></div>
+            <div class="ii-val" id="ii-r-total" style="left: 304px; top: 282px; width: 80px;"></div>
+        </div>
+        <div class="tabpage ii-page" id="ii-page-creator" style="left: 7px; top: 31px; width: 449px; height: 323px; display: none;">
+            <div class="ii-rlabel" style="left: 0px; top: 18px; width: 100px;">Image title:</div>
+            <input type="text" class="text" id="ii-title" style="left: 107px; top: 14px; width: 330px; height: 22px;"/>
+            <div class="ii-rlabel" style="left: 0px; top: 50px; width: 100px;">Artist name:</div>
+            <input type="text" class="text" id="ii-artist" style="left: 107px; top: 46px; width: 330px; height: 22px;"/>
+            <div class="ii-rlabel" style="left: 0px; top: 82px; width: 100px;">Copyright:</div>
+            <input type="text" class="text" id="ii-copy" style="left: 107px; top: 78px; width: 330px; height: 22px;"/>
+            <div class="ii-rlabel" style="left: 0px; top: 131px; width: 100px;">Description:</div>
+            <textarea class="text" id="ii-desc" style="left: 107px; top: 127px; width: 330px; height: 98px;"></textarea>
+            <div class="ii-rlabel" style="left: 0px; top: 243px; width: 100px;">Image created:</div>
+            <div class="ii-date" id="ii-created" style="left: 107px; top: 238px; width: 330px;"></div>
+            <div class="ii-rlabel" style="left: 0px; top: 275px; width: 100px;">Last modified:</div>
+            <div class="ii-date" id="ii-modified" style="left: 107px; top: 270px; width: 330px;"></div>
+        </div>
+        <div class="button default" cmd="dialog.ok" style="left: 213px; top: 362px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 297px; top: 362px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 381px; top: 362px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<!-- ==== Colors > Adjust dialogs (generated from the PSP 7 screenshots) ==== -->
+<div class="dialog active adj-dialog" id="dlg-adj-brightness" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Brightness/Contrast</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 272px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 22px; top: 171px;"><u>B</u>rightness:</div>
+        <div style="left: 24px; top: 196px;"><div class="numedit" id="bc-bright" value="0" min="-255" max="255" style="width: 70px;"/></div>
+        <div style="left: 190px; top: 171px;">% <u>C</u>ontrast:</div>
+        <div style="left: 191px; top: 196px;"><div class="numedit" id="bc-contrast" value="0" min="-100" max="100" style="width: 70px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 241px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 241px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 241px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 240px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-mixer" style="width: 359px;">
+    <div class="caption"><div class="ctitle">Channel Mixer</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 428px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 24px; top: 14px; width: 118px; height: 128px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 216px; top: 14px; width: 118px; height: 128px;"/>
+        <div style="left: 139px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 149px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 171px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 193px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 153px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 173px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div id="cm-out-label" style="left: 97px; top: 162px;"><u>O</u>utput channel:</div>
+        <select id="cm-out" style="left: 186px; top: 162px; width: 72px;"><option value="0" selected="">Red</option><option value="1">Green</option><option value="2">Blue</option></select>
+        <fieldset style="left: 14px; top: 187px; width: 327px; height: 123px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Source channels</div></fieldset>
+        <div style="left: 24px; top: 203px;"><u>R</u>ed %:</div>
+        <input type="text" class="text" id="cm-r-v" value="100" style="left: 90px; top: 202px; width: 38px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cm-r" orient="h" side="before" min="-200" max="200" value="100" ticks="21" for="cm-r-v" style="left: 138px; top: 200px; width: 189px; height: 21px;"/>
+        <div style="left: 24px; top: 242px;"><u>G</u>reen %:</div>
+        <input type="text" class="text" id="cm-g-v" value="0" style="left: 90px; top: 240px; width: 38px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cm-g" orient="h" side="before" min="-200" max="200" value="0" ticks="21" for="cm-g-v" style="left: 138px; top: 238px; width: 189px; height: 21px;"/>
+        <div style="left: 24px; top: 279px;"><u>B</u>lue %:</div>
+        <input type="text" class="text" id="cm-b-v" value="0" style="left: 90px; top: 277px; width: 38px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cm-b" orient="h" side="before" min="-200" max="200" value="0" ticks="21" for="cm-b-v" style="left: 138px; top: 275px; width: 189px; height: 21px;"/>
+        <div style="left: 22px; top: 327px;">Co<u>n</u>stant %:</div>
+        <input type="text" class="text" id="cm-c-v" value="0" style="left: 92px; top: 325px; width: 38px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cm-c" orient="h" side="before" min="-200" max="200" value="0" ticks="21" for="cm-c-v" style="left: 140px; top: 323px; width: 187px; height: 21px;"/>
+        <div class="checkrow" style="left: 137px; top: 362px;"><input type="checkbox" class="checkbox" id="cm-mono"/><span><u>M</u>onochrome</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 46px; top: 394px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 132px; top: 394px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 218px; top: 394px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 304px; top: 393px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-balance" style="width: 381px;">
+    <div class="caption"><div class="ctitle">Color Balance</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 446px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 35px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 227px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 150px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 160px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 182px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 204px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 164px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 184px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 14px; top: 156px; width: 352px; height: 160px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Color balance</div></fieldset>
+        <div style="left: 72px; top: 174px;">Color <u>l</u>evels:</div>
+        <input type="text" class="text" id="cb-0-v" value="0" style="left: 157px; top: 172px; width: 37px; height: 20px;"/>
+        <input type="text" class="text" id="cb-1-v" value="0" style="left: 211px; top: 172px; width: 37px; height: 20px;"/>
+        <input type="text" class="text" id="cb-2-v" value="0" style="left: 267px; top: 172px; width: 37px; height: 20px;"/>
+        <div style="left: 26px; top: 207px;">C<u>y</u>an</div>
+        <div style="left: 320px; top: 207px;"><u>R</u>ed</div>
+        <div class="trackbar" paint="trackbar" id="cb-0" orient="h" side="before" min="-100" max="100" value="0" ticks="21" for="cb-0-v" style="left: 85px; top: 206px; width: 211px; height: 21px;"/>
+        <div style="left: 26px; top: 243px;"><u>M</u>agenta</div>
+        <div style="left: 320px; top: 243px;"><u>G</u>reen</div>
+        <div class="trackbar" paint="trackbar" id="cb-1" orient="h" side="before" min="-100" max="100" value="0" ticks="21" for="cb-1-v" style="left: 85px; top: 242px; width: 211px; height: 21px;"/>
+        <div style="left: 26px; top: 276px;">Y<u>e</u>llow</div>
+        <div style="left: 320px; top: 276px;"><u>B</u>lue</div>
+        <div class="trackbar" paint="trackbar" id="cb-2" orient="h" side="before" min="-100" max="100" value="0" ticks="21" for="cb-2-v" style="left: 85px; top: 275px; width: 211px; height: 21px;"/>
+        <fieldset style="left: 14px; top: 329px; width: 352px; height: 67px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Tone balance</div></fieldset>
+        <div class="checkrow" style="left: 40px; top: 343px;"><input type="radio" class="radio" paint="radio" name="cb-tone" id="cb-shadows"/><span><u>S</u>hadows</span></div>
+        <div class="checkrow" style="left: 152px; top: 343px;"><input type="radio" class="radio" paint="radio" name="cb-tone" id="cb-midtones" checked=""/><span>M<u>i</u>dtones</span></div>
+        <div class="checkrow" style="left: 264px; top: 343px;"><input type="radio" class="radio" paint="radio" name="cb-tone" id="cb-highlights"/><span><u>H</u>ighlights</span></div>
+        <div class="checkrow" style="left: 133px; top: 372px;"><input type="checkbox" class="checkbox" id="cb-lum" checked=""/><span><u>P</u>reserve luminosity</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 54px; top: 413px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 140px; top: 413px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 226px; top: 413px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 312px; top: 412px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-curves" style="width: 364px;">
+    <div class="caption"><div class="ctitle">Curves</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 415px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 27px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 219px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 142px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 152px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 174px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 196px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 156px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 176px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 68px; top: 151px; width: 120px; text-align: center;">Input</div>
+        <div class="adj-frame" paint="ramp" style="left: 38px; top: 167px; width: 179px; height: 8px;"/>
+        <div class="adj-frame" paint="ramp" ramp="v" style="left: 23px; top: 183px; width: 6px; height: 178px;"/>
+        <div style="left: 9px; top: 233px; width: 10px; text-align: center; line-height: 14px;">O<br/>u<br/>t<br/>p<br/>u<br/>t</div>
+        <div class="adj-frame" id="cv-graph" paint="curve-graph" points="0,0 255,255" style="left: 38px; top: 183px; width: 179px; height: 178px;"/>
+        <div style="left: 226px; top: 159px; width: 120px; text-align: center;">C<u>h</u>annel:</div>
+        <select id="cv-channel" style="left: 241px; top: 180px; width: 88px;"><option value="0" selected="">RGB</option><option value="1">Red</option><option value="2">Green</option><option value="3">Blue</option></select>
+        <div style="left: 235px; top: 258px;"><u>I</u>nput:</div>
+        <div style="left: 285px; top: 255px;"><div class="numedit" id="cv-in" value="0" min="0" max="255" style="width: 60px;"/></div>
+        <div style="left: 235px; top: 294px;">O<u>u</u>tput:</div>
+        <div style="left: 285px; top: 291px;"><div class="numedit" id="cv-outv" value="0" min="0" max="255" style="width: 60px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 40px; top: 383px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 126px; top: 383px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 212px; top: 383px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 298px; top: 382px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-gamma" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Gamma Correction</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 363px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div class="checkrow" style="left: 61px; top: 153px;"><input type="checkbox" class="checkbox" id="gm-link" checked=""/><span><u>L</u>ink</span></div>
+        <div style="left: 18px; top: 187px;"><u>R</u>ed:</div>
+        <div class="trackbar" paint="trackbar" id="gm-r" orient="h" side="before" min="-100" max="100" value="0" ticks="9" for="gm-r-v" gamma="1" style="left: 52px; top: 183px; width: 109px; height: 25px;"/>
+        <input type="text" class="text" id="gm-r-v" value="1.00" style="left: 174px; top: 189px; width: 29px; height: 20px;"/>
+        <div style="left: 18px; top: 230px;"><u>G</u>reen:</div>
+        <div class="trackbar" paint="trackbar" id="gm-g" orient="h" side="before" min="-100" max="100" value="0" ticks="9" for="gm-g-v" gamma="1" style="left: 52px; top: 226px; width: 109px; height: 25px;"/>
+        <input type="text" class="text" id="gm-g-v" value="1.00" style="left: 174px; top: 232px; width: 29px; height: 20px;"/>
+        <div style="left: 18px; top: 273px;"><u>B</u>lue:</div>
+        <div class="trackbar" paint="trackbar" id="gm-b" orient="h" side="before" min="-100" max="100" value="0" ticks="9" for="gm-b-v" gamma="1" style="left: 52px; top: 270px; width: 109px; height: 25px;"/>
+        <input type="text" class="text" id="gm-b-v" value="1.00" style="left: 174px; top: 275px; width: 29px; height: 20px;"/>
+        <div class="adj-frame" id="gm-graph" paint="gamma-graph" gamma="1" style="left: 233px; top: 187px; width: 93px; height: 101px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 33px; top: 323px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 119px; top: 323px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 205px; top: 323px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 291px; top: 322px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-hms" style="width: 399px;">
+    <div class="caption"><div class="ctitle">Highlight/Midtone/Shadow</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 303px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 44px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 236px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 159px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 169px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 191px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 213px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 173px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 193px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 8px; top: 163px; width: 120px; text-align: center;"><u>S</u>hadow:</div>
+        <div style="left: 35px; top: 188px;"><div class="numedit" id="hm-shadow" value="0" min="0" max="100" style="width: 69px;"/></div>
+        <div style="left: 137px; top: 163px; width: 120px; text-align: center;"><u>M</u>idtone:</div>
+        <div style="left: 165px; top: 188px;"><div class="numedit" id="hm-mid" value="50" min="0" max="100" style="width: 69px;"/></div>
+        <div style="left: 266px; top: 163px; width: 120px; text-align: center;"><u>H</u>ighlight:</div>
+        <div style="left: 291px; top: 188px;"><div class="numedit" id="hm-high" value="100" min="0" max="100" style="width: 69px;"/></div>
+        <div class="checkrow" style="left: 138px; top: 218px;"><input type="radio" class="radio" paint="radio" name="hm-method" id="hm-linear" checked=""/><span>L<u>i</u>near adjustment method</span></div>
+        <div class="checkrow" style="left: 138px; top: 237px;"><input type="radio" class="radio" paint="radio" name="hm-method" id="hm-dynamic"/><span><u>D</u>ynamic adjustment method</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 55px; top: 271px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 141px; top: 271px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 271px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 270px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-hsl" style="width: 335px;">
+    <div class="caption"><div class="ctitle">Hue/Saturation/Lightness</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 442px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 12px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 204px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 127px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 137px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 159px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 181px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 141px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 161px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 65px; top: 155px;"><u>E</u>dit:</div>
+        <select id="hs-edit" style="left: 100px; top: 154px; width: 86px;"><option value="0" selected="">Master</option><option value="1">Reds</option><option value="2">Yellows</option><option value="3">Greens</option><option value="4">Cyans</option><option value="5">Blues</option><option value="6">Magentas</option></select>
+        <div class="checkrow" style="left: 199px; top: 153px;"><input type="checkbox" class="checkbox" id="hs-colorize"/><span><u>C</u>olorize</span></div>
+        <div style="left: 44px; top: 189px;">H<u>u</u>e:</div>
+        <input type="text" class="text" id="hs-hue-v" value="0" style="left: 76px; top: 187px; width: 26px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="hs-hue" orient="h" side="before" min="-180" max="180" value="0" ticks="11" for="hs-hue-v" style="left: 108px; top: 186px; width: 131px; height: 19px;"/>
+        <div class="trackbar" paint="trackbar" id="hs-sat" orient="v" side="after" min="-100" max="100" value="0" ticks="11" for="hs-sat-v" invert="1" style="left: 78px; top: 221px; width: 26px; height: 109px;"/>
+        <div class="adj-plain" paint="hsl-rings" style="left: 124px; top: 214px; width: 115px; height: 115px;"/>
+        <div class="trackbar" paint="trackbar" id="hs-light" orient="v" side="before" min="-100" max="100" value="0" ticks="11" for="hs-light-v" invert="1" style="left: 265px; top: 221px; width: 26px; height: 109px;"/>
+        <input type="text" class="text" id="hs-sat-v" value="0" style="left: 73px; top: 349px; width: 37px; height: 20px;"/>
+        <div style="left: 31px; top: 374px; width: 120px; text-align: center;"><u>S</u>aturation:</div>
+        <input type="text" class="text" id="hs-light-v" value="0" style="left: 255px; top: 349px; width: 37px; height: 20px;"/>
+        <div style="left: 214px; top: 374px; width: 120px; text-align: center;"><u>L</u>ightness:</div>
+        <div class="button default" cmd="dialog.ok" style="left: 33px; top: 410px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 119px; top: 410px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 205px; top: 410px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 291px; top: 409px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-huemap" style="width: 440px;">
+    <div class="caption"><div class="ctitle">Hue Map</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 429px; padding: 0;">
+        <fieldset style="left: 12px; top: 19px; width: 414px; height: 187px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Hue shift</div></fieldset>
+        <div style="left: 19px; top: 30px; width: 40px; text-align: center;">0°</div>
+        <div class="adj-swatch" id="hm-from-0" style="left: 24px; top: 48px; width: 30px; height: 16px; background-color: #ff0000;"/>
+        <div class="trackbar" paint="trackbar" id="hm-0" orient="v" side="after" min="0" max="359" value="0" ticks="21" for="hm-0-v" style="left: 29px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-0-v" value="0" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-0" style="left: 24px; top: 161px; width: 30px; height: 16px; background-color: #ff0000;"/>
+        <div style="left: 19px; top: 185px; width: 40px; text-align: center;">0°</div>
+        <div style="left: 60px; top: 30px; width: 40px; text-align: center;">36°</div>
+        <div class="adj-swatch" id="hm-from-1" style="left: 65px; top: 48px; width: 30px; height: 16px; background-color: #ff9900;"/>
+        <div class="trackbar" paint="trackbar" id="hm-1" orient="v" side="after" min="0" max="359" value="36" ticks="21" for="hm-1-v" style="left: 69px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-1-v" value="36" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-1" style="left: 65px; top: 161px; width: 30px; height: 16px; background-color: #ff9900;"/>
+        <div style="left: 60px; top: 185px; width: 40px; text-align: center;">36°</div>
+        <div style="left: 100px; top: 30px; width: 40px; text-align: center;">72°</div>
+        <div class="adj-swatch" id="hm-from-2" style="left: 105px; top: 48px; width: 30px; height: 16px; background-color: #ccff00;"/>
+        <div class="trackbar" paint="trackbar" id="hm-2" orient="v" side="after" min="0" max="359" value="72" ticks="21" for="hm-2-v" style="left: 109px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-2-v" value="72" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-2" style="left: 105px; top: 161px; width: 30px; height: 16px; background-color: #ccff00;"/>
+        <div style="left: 100px; top: 185px; width: 40px; text-align: center;">72°</div>
+        <div style="left: 140px; top: 30px; width: 40px; text-align: center;">108°</div>
+        <div class="adj-swatch" id="hm-from-3" style="left: 145px; top: 48px; width: 30px; height: 16px; background-color: #33ff00;"/>
+        <div class="trackbar" paint="trackbar" id="hm-3" orient="v" side="after" min="0" max="359" value="108" ticks="21" for="hm-3-v" style="left: 150px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-3-v" value="108" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-3" style="left: 145px; top: 161px; width: 30px; height: 16px; background-color: #33ff00;"/>
+        <div style="left: 140px; top: 185px; width: 40px; text-align: center;">108°</div>
+        <div style="left: 180px; top: 30px; width: 40px; text-align: center;">144°</div>
+        <div class="adj-swatch" id="hm-from-4" style="left: 185px; top: 48px; width: 30px; height: 16px; background-color: #00ff66;"/>
+        <div class="trackbar" paint="trackbar" id="hm-4" orient="v" side="after" min="0" max="359" value="144" ticks="21" for="hm-4-v" style="left: 190px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-4-v" value="144" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-4" style="left: 185px; top: 161px; width: 30px; height: 16px; background-color: #00ff66;"/>
+        <div style="left: 180px; top: 185px; width: 40px; text-align: center;">144°</div>
+        <div style="left: 221px; top: 30px; width: 40px; text-align: center;">180°</div>
+        <div class="adj-swatch" id="hm-from-5" style="left: 226px; top: 48px; width: 30px; height: 16px; background-color: #00ffff;"/>
+        <div class="trackbar" paint="trackbar" id="hm-5" orient="v" side="after" min="0" max="359" value="180" ticks="21" for="hm-5-v" style="left: 230px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-5-v" value="180" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-5" style="left: 226px; top: 161px; width: 30px; height: 16px; background-color: #00ffff;"/>
+        <div style="left: 221px; top: 185px; width: 40px; text-align: center;">180°</div>
+        <div style="left: 261px; top: 30px; width: 40px; text-align: center;">216°</div>
+        <div class="adj-swatch" id="hm-from-6" style="left: 266px; top: 48px; width: 30px; height: 16px; background-color: #0066ff;"/>
+        <div class="trackbar" paint="trackbar" id="hm-6" orient="v" side="after" min="0" max="359" value="216" ticks="21" for="hm-6-v" style="left: 271px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-6-v" value="216" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-6" style="left: 266px; top: 161px; width: 30px; height: 16px; background-color: #0066ff;"/>
+        <div style="left: 261px; top: 185px; width: 40px; text-align: center;">216°</div>
+        <div style="left: 301px; top: 30px; width: 40px; text-align: center;">252°</div>
+        <div class="adj-swatch" id="hm-from-7" style="left: 306px; top: 48px; width: 30px; height: 16px; background-color: #3300ff;"/>
+        <div class="trackbar" paint="trackbar" id="hm-7" orient="v" side="after" min="0" max="359" value="252" ticks="21" for="hm-7-v" style="left: 311px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-7-v" value="252" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-7" style="left: 306px; top: 161px; width: 30px; height: 16px; background-color: #3300ff;"/>
+        <div style="left: 301px; top: 185px; width: 40px; text-align: center;">252°</div>
+        <div style="left: 342px; top: 30px; width: 40px; text-align: center;">288°</div>
+        <div class="adj-swatch" id="hm-from-8" style="left: 347px; top: 48px; width: 30px; height: 16px; background-color: #cc00ff;"/>
+        <div class="trackbar" paint="trackbar" id="hm-8" orient="v" side="after" min="0" max="359" value="288" ticks="21" for="hm-8-v" style="left: 351px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-8-v" value="288" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-8" style="left: 347px; top: 161px; width: 30px; height: 16px; background-color: #cc00ff;"/>
+        <div style="left: 342px; top: 185px; width: 40px; text-align: center;">288°</div>
+        <div style="left: 382px; top: 30px; width: 40px; text-align: center;">324°</div>
+        <div class="adj-swatch" id="hm-from-9" style="left: 387px; top: 48px; width: 30px; height: 16px; background-color: #ff0099;"/>
+        <div class="trackbar" paint="trackbar" id="hm-9" orient="v" side="after" min="0" max="359" value="324" ticks="21" for="hm-9-v" style="left: 392px; top: 69px; width: 21px; height: 85px;"/>
+        <input type="text" id="hm-9-v" value="324" style="display: none;"/>
+        <div class="adj-swatch" id="hm-to-9" style="left: 387px; top: 161px; width: 30px; height: 16px; background-color: #ff0099;"/>
+        <div style="left: 382px; top: 185px; width: 40px; text-align: center;">324°</div>
+        <fieldset style="left: 12px; top: 224px; width: 192px; height: 61px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Saturation shift</div></fieldset>
+        <div style="left: 68px; top: 250px;"><div class="numedit" id="hm-sat" value="0" min="-100" max="100" style="width: 70px;"/></div>
+        <fieldset style="left: 12px; top: 304px; width: 192px; height: 61px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lightness shift</div></fieldset>
+        <div style="left: 68px; top: 329px;"><div class="numedit" id="hm-light" value="0" min="-100" max="100" style="width: 70px;"/></div>
+        <div class="adj-preview" paint="adj-preview" style="left: 218px; top: 222px; width: 94px; height: 117px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 327px; top: 222px; width: 94px; height: 117px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 244px; top: 366px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 264px; top: 366px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 336px; top: 347px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 346px; top: 366px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 368px; top: 366px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 390px; top: 366px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 74px; top: 400px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 160px; top: 400px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 246px; top: 400px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 332px; top: 399px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-levels" style="width: 335px;">
+    <div class="caption"><div class="ctitle">Levels</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 445px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 12px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 204px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 127px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 137px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 159px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 181px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 141px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 161px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 66px; top: 157px;">C<u>h</u>annel:</div>
+        <select id="lv-channel" style="left: 150px; top: 155px; width: 115px;"><option value="0" selected="">RGB</option><option value="1">Red</option><option value="2">Green</option><option value="3">Blue</option></select>
+        <div style="left: 46px; top: 192px;"><u>I</u>nput levels:</div>
+        <input type="text" class="text" id="lv-in-lo" value="0" style="left: 115px; top: 190px; width: 48px; height: 20px;"/>
+        <input type="text" class="text" id="lv-in-gamma" value="1.00" style="left: 174px; top: 190px; width: 48px; height: 20px;"/>
+        <input type="text" class="text" id="lv-in-hi" value="255" style="left: 234px; top: 190px; width: 48px; height: 20px;"/>
+        <div class="adj-plain" id="lv-in-bar" paint="levels-bar" markers="0 127.5 255" style="left: 34px; top: 222px; width: 267px; height: 13px;"/>
+        <div style="left: 74px; top: 259px;"><u>O</u>utput levels:</div>
+        <input type="text" class="text" id="lv-out-lo" value="0" style="left: 154px; top: 257px; width: 46px; height: 20px;"/>
+        <input type="text" class="text" id="lv-out-hi" value="255" style="left: 210px; top: 257px; width: 48px; height: 20px;"/>
+        <div class="adj-plain" id="lv-out-bar" paint="levels-bar" markers="0 255" style="left: 34px; top: 288px; width: 267px; height: 13px;"/>
+        <div style="left: 37px; top: 316px;">Original:</div>
+        <div class="adj-frame" paint="ramp" style="left: 38px; top: 337px; width: 256px; height: 14px;"/>
+        <div style="left: 37px; top: 360px;">Result:</div>
+        <div class="adj-frame" id="lv-result" paint="ramp" style="left: 38px; top: 381px; width: 256px; height: 14px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 34px; top: 411px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 120px; top: 411px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 206px; top: 411px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 292px; top: 410px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-rgb" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Red/Green/Blue</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 263px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 45px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 237px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 170px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 192px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 214px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 8px; top: 167px;">% <u>R</u>ed:</div>
+        <div style="left: 10px; top: 192px;"><div class="numedit" id="rgb-r" value="0" min="-100" max="100" style="width: 70px;"/></div>
+        <div style="left: 139px; top: 167px;">% <u>G</u>reen:</div>
+        <div style="left: 141px; top: 192px;"><div class="numedit" id="rgb-g" value="0" min="-100" max="100" style="width: 69px;"/></div>
+        <div style="left: 269px; top: 167px;">% <u>B</u>lue:</div>
+        <div style="left: 270px; top: 192px;"><div class="numedit" id="rgb-b" value="0" min="-100" max="100" style="width: 69px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 52px; top: 230px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 138px; top: 230px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 224px; top: 230px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 310px; top: 229px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-adj-threshold" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Threshold</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 259px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 60px; top: 154px; width: 120px; text-align: center;"><u>T</u>hreshold:</div>
+        <div style="left: 95px; top: 175px;"><div class="numedit" id="th-value" value="128" min="1" max="255" style="width: 74px;"/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 26px; top: 225px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 112px; top: 225px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 225px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 224px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- ==== /Colors > Adjust dialogs ==== -->
 
 <div class="dialog active" id="dlg-msg" style="min-width: 300px; max-width: 460px;">
     <div class="caption"><div class="ctitle" id="msg-title">Pictur</div><div class="cbtn close" cmd="msg.cancel" icon="x"/></div>

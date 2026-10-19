@@ -5,6 +5,7 @@
 #include "doc/Blend.hpp"
 
 #include <cstdint>
+#include <ctime>
 #include <memory>
 #include <string>
 #include <vector>
@@ -110,6 +111,8 @@ public:
     void ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy);
     // Canvas size changes (undo with PushCanvasUndo).
     void Crop(const IRect& r);
+    // New canvas size with new pixels for every layer (bottom to top); clears the selection.
+    void SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels);
     int Generation() const { return generation_; } // changes when the canvas size changes
 
     // Undo. BeginEdit() snapshots the current layer; EndEdit() stores the changed area.
@@ -130,6 +133,12 @@ public:
     void PushCanvasUndo(const std::string& name); // layers, size and selection
 
     std::string path;   // file it was loaded from or saved to; empty for new images
+    // Creator information (Image > Image Information). Loaded files start with the file's time.
+    struct CreatorInfo {
+        std::string title, artist, copyright, description;
+    } creator;
+    std::time_t created = std::time(nullptr), lastModified = created; // lastModified moves with every undoable change
+    size_t UndoBytes() const; // memory held by the undo steps
     bool modified = false;
 
 private:

@@ -291,11 +291,27 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
     return true;
 }
 
+// The project folder: the nearest folder above the executable that holds resources/, so a build works
+// wherever the disk is mounted. Falls back to the folder it was built in.
+std::filesystem::path ProjectRoot()
+{
+    std::error_code ec;
+    for (std::filesystem::path dir = std::filesystem::canonical("/proc/self/exe", ec).parent_path(); !ec && !dir.empty();
+         dir = dir.parent_path()) {
+        if (std::filesystem::exists(dir / "resources/ui/main.rml"))
+            return dir;
+        if (dir == dir.root_path())
+            break;
+    }
+    return PICTUR_SOURCE_DIR;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
-    const std::string resources = PICTUR_RESOURCE_DIR;
+    const std::filesystem::path root = ProjectRoot();
+    const std::string resources = (root / "resources").string();
     const std::string screenshot = argc > 2 && std::strcmp(argv[1], "--screenshot") == 0 ? argv[2] : "";
     std::vector<std::string> script;
     if (argc > 2 && std::strcmp(argv[1], "--script") == 0) {
@@ -386,7 +402,7 @@ int main(int argc, char** argv)
         g.context = Rml::CreateContext("main", {ww, wh});
         Rml::Debugger::Initialise(g.context);
 
-        pictur::SvgIcons icons(PICTUR_ICON_DIR);
+        pictur::SvgIcons icons((root / "vendor/tabler-icons-main/icons").string());
         pictur::NvgRenderer renderer(vg, fonts, icons);
         pictur::RegisterPainters(renderer);
 

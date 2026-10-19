@@ -571,3 +571,39 @@ input.checkbox[disabled] { background-color: #d4d0c8; }
 #tube-picker { position: absolute; display: none; width: 245px; height: 340px; overflow-y: scroll; background-color: #ffffff; bevel: frame; padding: 1px; z-index: 1800; }
 #tube-picker.shown { display: block; }
 #tb-body > div, #tb-body > select, #tb-body > fieldset { position: absolute; }
+
+/* ---- Image menu dialogs (Rotate, Change Canvas Size, Resize) ------------------ */
+#rt-body > div, #rt-body > input, #rt-body > fieldset,
+#cs-body > div, #cs-body > input, #cs-body > fieldset,
+#rs-body > div, #rs-body > input, #rs-body > fieldset, #rs-body > select { position: absolute; }
+input.radio { width: 12px; height: 12px; }
+.checkrow input.radio { margin-right: 6px; }
+.rs-legend { background-color: #d4d0c8; padding: 0 3px 0 2px; }
+/* spin buttons only (no value bar or popup), as PSP's plain number edits */
+.numedit.plain .bar, .numedit.plain .drop { display: none; }
+#cs-body .off, #rs-body .off { text-emboss: disabled; }
+#cs-body .numedit.off, #rs-body .numedit.off { opacity: 1; }
+.numedit.off .box, input.text.off { background-color: #d4d0c8; }
+input.text.off, select.off { pointer-events: none; }
+.numedit.off input { color: #808080; }
+input.text.off { color: #808080; }
+select.off { background-color: #d4d0c8; color: #808080; }
+
+/* ---- Image Information ------------------------------------------------------- */
+#ii-body > div, #ii-body > .tabpage { position: absolute; }
+#ii-body .tabpage { padding: 0; box-sizing: border-box; }
+.ii-page > div, .ii-page > input, .ii-page > textarea, .ii-page > fieldset { position: absolute; }
+.ii-val { text-align: right; white-space: nowrap; overflow: hidden; }
+.ii-head { background-color: #d4d0c8; padding: 0 2px; }
+.ii-rlabel { text-align: right; }
+.ii-date { bevel: sunken; background-color: #d4d0c8; height: 22px; padding: 3px 3px 0 3px; box-sizing: border-box; white-space: nowrap; }
+textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3px; box-sizing: border-box; cursor: text; }
+
+/* ---- Colors > Adjust dialogs ------------------------------------------------- */
+.adj-body > div, .adj-body > input, .adj-body > select, .adj-body > fieldset { position: absolute; }
+.adj-preview { bevel: sunken; padding: 2px; box-sizing: border-box; }
+.adj-frame { bevel: sunken; padding: 1px; box-sizing: border-box; }
+.adj-btn { width: 16px; height: 15px; box-sizing: border-box; bevel: raised; background-color: #d4d0c8; icon-size: 11; }
+.adj-btn:active, .adj-btn.on { bevel: pressed; }
+.adj-swatch { border: 1px #000000; box-sizing: border-box; }
+.adj-body .off { text-emboss: disabled; }

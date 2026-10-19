@@ -49,6 +49,8 @@ add_library(pictur_doc STATIC
     src/doc/Retouch.cpp
     src/doc/Texture.cpp
     src/doc/Tube.cpp
+    src/doc/Transform.cpp
+    src/doc/Adjust.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -75,6 +77,10 @@ target_include_directories(texture_check SYSTEM PRIVATE vendor/stb)
 add_executable(deform_check tools/deform_check.cpp)
 target_link_libraries(deform_check PRIVATE pictur_doc)
 target_include_directories(deform_check SYSTEM PRIVATE vendor/stb)
+# Resizes and rotates images as the Image menu does, to compare with PSP 7.
+add_executable(transform_check tools/transform_check.cpp)
+target_link_libraries(transform_check PRIVATE pictur_doc)
+target_include_directories(transform_check SYSTEM PRIVATE vendor/stb)
 # Renders gradient fills, to compare with PSP 7 screenshots.
 add_executable(gradient_check tools/gradient_check.cpp)
 target_link_libraries(gradient_check PRIVATE pictur_doc)
@@ -97,11 +103,12 @@ add_executable(pictur
     src/ui/LayerPalette.cpp
     src/ui/ColorDialog.cpp
     src/ui/StylePalette.cpp
+    src/ui/ImageDialogs.cpp
+    src/ui/AdjustDialogs.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)
 target_compile_definitions(pictur PRIVATE
-    PICTUR_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
-    PICTUR_ICON_DIR="${CMAKE_CURRENT_SOURCE_DIR}/vendor/tabler-icons-main/icons")
+    PICTUR_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(pictur PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml sqlite3 pictur_doc PkgConfig::GLFW PkgConfig::GLES)

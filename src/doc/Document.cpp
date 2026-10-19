@@ -6,6 +6,7 @@
 #include <stb_image_write.h>
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <cctype>
@@ -69,6 +70,10 @@ std::unique_ptr<Document> Document::Load(const std::string& path, std::string& e
     std::memcpy(doc->layers_[0].px.data(), data, size_t(w) * h * 4);
     stbi_image_free(data);
     doc->path = path;
+    std::error_code ec;
+    if (const auto t = std::filesystem::last_write_time(path, ec); !ec)
+        doc->created = doc->lastModified =
+            std::chrono::system_clock::to_time_t(std::chrono::clock_cast<std::chrono::system_clock>(t));
     doc->Invalidate(doc->Bounds());
     return doc;
 }
@@ -227,6 +232,18 @@ void Document::PushUndo(UndoStep step)
         undo_.erase(undo_.begin());
     undoPos_ = undo_.size();
     modified = true;
+    lastModified = std::time(nullptr);
+}
+
+size_t Document::UndoBytes() const
+{
+    size_t bytes = 0;
+    for (const UndoStep& u : undo_) {
+        bytes += u.pixels.size() * sizeof(Rgba) + u.mask.size() + u.props.size() * sizeof(LayerProps);
+        for (const Layer& l : u.layers)
+            bytes += l.px.size() * sizeof(Rgba);
+    }
+    return bytes;
 }
 
 void Document::Swap(UndoStep& step)
@@ -480,14 +497,22 @@ void Document::Crop(const IRect& rect)
     const IRect r = rect.Intersect(Bounds());
     if (r.Empty())
         return;
-    for (Layer& l : layers_) {
+    std::vector<std::vector<Rgba>> pixels;
+    for (const Layer& l : layers_) {
         std::vector<Rgba> px(size_t(r.W()) * r.H());
         for (int y = r.y0; y < r.y1; ++y)
             std::copy_n(&l.px[size_t(y) * width_ + r.x0], r.W(), &px[size_t(y - r.y0) * r.W()]);
-        l.px = std::move(px);
+        pixels.push_back(std::move(px));
     }
-    width_ = r.W();
-    height_ = r.H();
+    SetCanvas(r.W(), r.H(), std::move(pixels));
+}
+
+void Document::SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels)
+{
+    for (size_t i = 0; i < layers_.size() && i < layerPixels.size(); ++i)
+        layers_[i].px = std::move(layerPixels[i]);
+    width_ = width;
+    height_ = height;
     mask_.clear();
     selBounds_ = {};
     outlineDirty_ = true;
