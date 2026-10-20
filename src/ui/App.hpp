@@ -7,6 +7,7 @@
 #include "ui/FileDialog.hpp"
 #include "ui/LayerPalette.hpp"
 #include "ui/MenuController.hpp"
+#include "gfx/HtmlLayer.hpp"
 #include "ui/AdjustDialogs.hpp"
 #include "ui/ImageDialogs.hpp"
 #include "ui/PaletteDialogs.hpp"
@@ -69,6 +70,16 @@ public:
 
     Rml::ElementDocument* Doc() const { return doc_; }
 
+    // File > Capture > Start (toolbar camera): the next drawn frame becomes a new image. The main loop reads the
+    // frame and hands it over: RGBA rows from the bottom up, as OpenGL reads them.
+    bool CaptureRequested() const { return captureRequested_; }
+    // HTML layers whose markup or size changed are drawn again (off-screen); call each frame before drawing.
+    void RenderHtmlLayers(NVGcontext* vg);
+    // The splash screen at startup (as Help > About, until OK) and the facts System Info shows.
+    void ShowSplash();
+    void SetSystemInfo(std::string info) { systemInfo_ = std::move(info); }
+    void FinishCapture(const std::vector<unsigned char>& rgba, int width, int height);
+
 private:
     using Answer = std::function<void(int button)>;
 
@@ -117,7 +128,20 @@ private:
     // Selections menu, Edit clipboard commands, Crop.
     void SelectionCommand(const std::string& cmd);
     void ShowColorDialog(bool background);
-    unsigned ImageColor(unsigned rgb); // the colour as the active image can hold it (its nearest palette colour)
+    unsigned ImageColor(unsigned rgb);
+    // Html Edit palette: shows the current HTML layer's markup and takes edits into it (after a short pause).
+    void SyncHtmlEdit();
+    // Pixel changes (painting, adjustments, effects) are not for HTML layers: true (with a status message) if the
+    // current layer is one.
+    bool RefuseHtmlLayer(); // the colour as the active image can hold it (its nearest palette colour)
+    // View > Full Screen Edit: the window fills its monitor without a title bar (Esc returns).
+    void SetFullScreen(bool on);
+    // View > Full Screen Preview: the current image alone, fullscreen, to zoom and pan (Esc returns).
+    void StartPreview();
+    void EndPreview();
+    bool PreviewKey(int key, int mods);
+    void ZoomPreview(float zoom, Rml::Vector2f around);
+    void DrawPreview(NVGcontext* vg, const Rect& r);
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
     void ShowTextureDialog(bool background);
@@ -142,7 +166,24 @@ private:
     std::unique_ptr<ImageDialogs> imageDialogs_;
     std::unique_ptr<AdjustDialogs> adjust_;
     std::unique_ptr<PaletteDialogs> palettes_;
-    bool pickBackground_ = false; // Select Color From Palette is for the background colour
+    bool pickBackground_ = false;
+    bool fullScreen_ = false;
+    bool captureRequested_ = false;
+    std::unique_ptr<HtmlLayerRenderer> html_;
+    doc::Document* htmlDoc_ = nullptr; // the layer Html Edit shows
+    int htmlLayer_ = -1;
+    std::string htmlSynced_;  // markup the box and the layer agreed on last
+    std::string htmlTyped_;   // box contents at the last change, and when
+    double htmlTypedAt_ = 0;
+    std::string systemInfo_;
+    int splashImage_ = 0;
+    std::string windowTitle_; // the app window's title as last set
+    int windowedX_ = 0, windowedY_ = 0, windowedW_ = 1152, windowedH_ = 820; // window before going fullscreen
+    int restoreFrames_ = 0; // frames left to see the window back to that size after leaving fullscreen
+    bool previewOn_ = false, previewWasFull_ = false, previewDrag_ = false;
+    float previewZoom_ = 1;
+    Rml::Vector2f previewCenter_{};    // image point shown at the middle of the screen
+    Rml::Vector2f previewDragFrom_{};  // mouse position at the last drag step // Select Color From Palette is for the background colour
     std::string tubeDir_;
     std::map<std::string, std::unique_ptr<doc::Tube>> tubes_; // loaded picture tubes by name
     std::map<std::string, std::pair<std::string, int>> tubeThumbs_; // painter slot -> (what it shows, NanoVG image)

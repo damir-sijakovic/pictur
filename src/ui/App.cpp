@@ -6,6 +6,7 @@
 #include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/EditOps.hpp"
+#include "doc/ImageFile.hpp"
 #include "doc/Palette.hpp"
 #include "doc/Selection.hpp"
 
@@ -14,6 +15,7 @@
 #include <nanovgx.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
+#include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 
 #include <algorithm>
 #include <cmath>
@@ -73,7 +75,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     windows_ = std::make_unique<WindowManager>(doc_, [this] { RefreshImageState(); });
     windows_->onPaletteVisibility = [this](const std::string& id, bool visible) {
         static const std::pair<const char*, const char*> map[] = {
-            {"pal-tooloptions", "tb-tooloptions"}, {"pal-layers", "tb-layers"}, {"pal-overview", "tb-overview"}, {"pal-histogram", "tb-histogram"}};
+            {"pal-tooloptions", "tb-tooloptions"}, {"pal-layers", "tb-layers"}, {"pal-overview", "tb-overview"}, {"pal-histogram", "tb-histogram"},
+            {"pal-html", "tb-html"}};
         for (auto [pal, btn] : map)
             if (id == pal)
                 if (Rml::Element* b = doc_->GetElementById(btn))
@@ -141,6 +144,36 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_->RegisterPainters(renderer);
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
+    // "Registered To:" the person logged in.
+    if (Rml::Element* user = doc_->GetElementById("sp-user")) {
+        const char* name = std::getenv("USER");
+        user->SetInnerRML(Escape(name ? name : ""));
+    }
+    renderer.SetPainter("full-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { DrawPreview(vg, r); });
+    // Splash photo, scaled to cover its box and centred (CSS "center / cover").
+    renderer.SetPainter("splash-image", [this, file = resourceDir + "/splash/image.jpg"](NVGcontext* vg, Rml::Element*, const Rect& r) {
+        static int w = 0, h = 0;
+        if (!splashImage_) {
+            doc::PatternImage img;
+            if (!doc::LoadImageFile(file, img) || img.Empty()) {
+                splashImage_ = -1;
+                return;
+            }
+            w = img.width;
+            h = img.height;
+            splashImage_ = nvgCreateImageRGBA(vg, w, h, 0, reinterpret_cast<const unsigned char*>(img.px.data()));
+        }
+        if (splashImage_ <= 0)
+            return;
+        const float scale = std::max(r.w / float(w), r.h / float(h)), iw = w * scale, ih = h * scale;
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x, r.y, r.w, r.h);
+        nvgBeginPath(vg);
+        nvgRect(vg, r.x, r.y, r.w, r.h);
+        nvgFillPaint(vg, nvgImagePattern(vg, r.x + (r.w - iw) / 2, r.y + (r.h - ih) / 2, iw, ih, 0, splashImage_, 1));
+        nvgFill(vg);
+        nvgRestore(vg);
+    });
 
     LayerPalette::Host layerHost;
     layerHost.document = [this] { return ActiveDocument(); };
@@ -282,6 +315,7 @@ void App::RefreshImageState()
              "smod.similar", "image.crop"})
         SetEnabled(c, selection);
     SetEnabled("sel.float", selection && !floating);
+    SetEnabled("layer.toraster", d && d->Current().kind == doc::LayerKind::Html);
     // Image types: Grey Scale for colour images, back to 16 million colours and Edit Palette for palette ones;
     // colour-only adjustments are not for greyscale images.
     const bool paletted = d && d->Paletted(), grey = d && d->colorMode == doc::ColorMode::Greyscale;
@@ -327,7 +361,6 @@ void App::RefreshImageState()
         if (info->GetInnerRML() != text)
             info->SetInnerRML(text);
     }
-    glfwSetWindowTitle(window_, active ? std::format("Pictur - {}", active->name).c_str() : "Pictur");
 
     const std::string layer = d ? d->Current().name : std::string();
     if (Rml::Element* title = doc_->GetElementById("layers-title")) {
@@ -860,7 +893,9 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "file.exit") {
         RequestQuit();
     } else if (cmd == "help.about") {
-        ShowDialog("dlg-about");
+        ShowDialog("dlg-splash");
+    } else if (cmd == "splash.sysinfo") {
+        MessageBox("System Info", systemInfo_.empty() ? std::string("No information.") : systemInfo_, "info", {"OK"}, {});
     } else if (cmd == "edit.undo") {
         canvas_->Undo();
     } else if (cmd == "edit.redo") {
@@ -871,6 +906,17 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage("Flip", [](doc::Document& d) { return doc::FlipArea(d, true); });
     } else if (cmd == "image.mirror") {
         EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
+    } else if (cmd == "file.capture") {
+        // Taken after the next frame is drawn, without the tooltip.
+        if (Rml::Element* tip = doc_->GetElementById("tooltip"))
+            tip->SetClass("shown", false);
+        tipShown_ = false;
+        captureRequested_ = true;
+        SetStatus("Capturing...");
+    } else if (cmd == "view.fullscreen") {
+        SetFullScreen(!fullScreen_);
+    } else if (cmd == "view.fullpreview") {
+        StartPreview();
     } else if (cmd == "col.grey" || cmd == "depth.inc24") {
         doc::Document* d = ActiveDocument();
         if (!d || (cmd == "col.grey") == (d->colorMode == doc::ColorMode::Greyscale) || (cmd == "depth.inc24" && !d->Paletted()))
@@ -905,6 +951,11 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
+    } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "edit.clear") &&
+               RefuseHtmlLayer()) {
+        return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian") {
         doc::Document* d = ActiveDocument();
@@ -952,6 +1003,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         TogglePalette("pal-overview");
     } else if (cmd == "toggle.histogram") {
         TogglePalette("pal-histogram");
+    } else if (cmd == "toggle.htmledit") {
+        TogglePalette("pal-html");
     } else if (cmd == "toggle.colorpanel" || cmd == "toggle.toolstrip") {
         const char* id = cmd == "toggle.colorpanel" ? "colorpanel" : "toolstrip";
         Rml::Element* el = doc_->GetElementById(id);
@@ -1108,6 +1161,32 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
     if (cmd == "layer.newraster") {
         ShowLayerDialog(-1, true);
         return;
+    } else if (cmd == "layer.newhtml") {
+        // A transparent layer drawn from markup; Html Edit opens on it.
+        d->PushStructureUndo("New HTML Layer");
+        int n = 1;
+        auto taken = [&](const std::string& name) {
+            return std::any_of(d->Layers().begin(), d->Layers().end(), [&](const doc::Layer& l) { return l.name == name; });
+        };
+        while (taken("HTML" + std::to_string(n)))
+            ++n;
+        const int index = d->AddLayer("HTML" + std::to_string(n));
+        doc::Layer& layer = d->Layers()[size_t(index)];
+        layer.kind = doc::LayerKind::Html;
+        layer.html = "<html>\n<head>\n<style>\n"
+                     "body { padding: 20px; }\n"
+                     "h1 { color: #ffffff; font-size: 40px; text-align: center; }\n"
+                     "</style>\n</head>\n<body>\n<h1>Hello</h1>\n</body>\n</html>\n";
+        windows_->SetPaletteVisible("pal-html", true, false);
+    } else if (cmd == "layer.toraster") {
+        // An HTML layer keeps its pixels and becomes paintable; the markup is gone.
+        doc::Layer& layer = d->Layers()[size_t(cur)];
+        if (layer.kind != doc::LayerKind::Html)
+            return;
+        d->PushStructureUndo("Convert to Raster Layer");
+        layer.kind = doc::LayerKind::Raster;
+        layer.html.clear();
+        layer.htmlShown.clear();
     } else if (cmd == "layer.props" || cmd == "layer.rename") {
         ShowLayerDialog(cur, false);
         return;
@@ -1421,6 +1500,281 @@ void App::ShowPatternDialog(bool background)
     ShowDialog("dlg-pattern");
 }
 
+void App::ShowSplash()
+{
+    // As Help > About: stays until OK (or Esc / Enter).
+    Execute("help.about");
+}
+
+// ---- HTML layers ----------------------------------------------------------------
+
+void App::RenderHtmlLayers(NVGcontext* vg)
+{
+    for (const auto& im : windows_->Images()) {
+        doc::Document& d = *im->doc;
+        for (doc::Layer& layer : d.Layers()) {
+            if (layer.kind != doc::LayerKind::Html)
+                continue;
+            const std::string key = std::format("{}x{}\n{}", d.Width(), d.Height(), layer.html);
+            if (layer.htmlShown == key)
+                continue;
+            layer.htmlShown = key;
+            if (!html_)
+                html_ = std::make_unique<HtmlLayerRenderer>(vg, *renderer_);
+            std::vector<doc::Rgba> px;
+            std::string error;
+            if (!html_->Render(layer.html, d.Width(), d.Height(), px, error)) {
+                if (Rml::Element* status = doc_->GetElementById("html-status"))
+                    status->SetInnerRML(Escape(error));
+                continue;
+            }
+            layer.px = std::move(px);
+            if (Rml::Element* status = doc_->GetElementById("html-status"))
+                status->SetInnerRML(Escape(std::format("{} - drawn at {} x {}", layer.name, d.Width(), d.Height())));
+            d.Invalidate(d.Bounds());
+            if (d.Paletted()) {
+                const int current = d.CurrentIndex();
+                for (int i = 0; i < d.LayerCount(); ++i)
+                    if (&d.Layers()[size_t(i)] == &layer) {
+                        d.SetCurrent(i);
+                        d.SnapToPalette(d.Bounds());
+                    }
+                d.SetCurrent(current);
+            }
+        }
+    }
+}
+
+void App::SyncHtmlEdit()
+{
+    auto* box = rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(doc_->GetElementById("html-text"));
+    if (!box)
+        return;
+    doc::Document* d = ActiveDocument();
+    doc::Layer* layer = d && d->Current().kind == doc::LayerKind::Html ? &d->Current() : nullptr;
+    const int index = d ? d->CurrentIndex() : -1;
+    if (!layer) {
+        // Nothing to edit.
+        if (htmlDoc_ || htmlLayer_ != -1 || !box->HasAttribute("disabled")) {
+            htmlDoc_ = nullptr;
+            htmlLayer_ = -1;
+            box->SetValue("");
+            box->SetAttribute("disabled", "");
+            if (Rml::Element* status = doc_->GetElementById("html-status"))
+                status->SetInnerRML("Select an HTML layer (Layers &gt; New HTML Layer).");
+        }
+        return;
+    }
+    if (d != htmlDoc_ || index != htmlLayer_) {
+        // Another layer: show its markup.
+        htmlDoc_ = d;
+        htmlLayer_ = index;
+        box->RemoveAttribute("disabled");
+        box->SetValue(layer->html);
+        htmlSynced_ = htmlTyped_ = layer->html;
+        if (Rml::Element* status = doc_->GetElementById("html-status"))
+            status->SetInnerRML(Escape(layer->name));
+        return;
+    }
+    if (layer->html != htmlSynced_) {
+        // Changed from outside (undo, redo): the box follows.
+        box->SetValue(layer->html);
+        htmlSynced_ = htmlTyped_ = layer->html;
+        return;
+    }
+    const std::string text = box->GetValue();
+    if (text == htmlSynced_)
+        return;
+    if (text != htmlTyped_) {
+        htmlTyped_ = text;
+        htmlTypedAt_ = now_;
+        return;
+    }
+    // A short pause in typing: the layer takes the markup (one undo step per pause).
+    if (now_ - htmlTypedAt_ >= 0.35) {
+        d->PushStructureUndo("Edit HTML");
+        d->Current().html = text;
+        htmlSynced_ = text;
+        d->modified = true;
+        RefreshImageState();
+    }
+}
+
+bool App::RefuseHtmlLayer()
+{
+    doc::Document* d = ActiveDocument();
+    if (!d || d->Current().kind != doc::LayerKind::Html)
+        return false;
+    SetStatus("This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
+    return true;
+}
+
+void App::FinishCapture(const std::vector<unsigned char>& rgba, int width, int height)
+{
+    captureRequested_ = false;
+    if (width <= 0 || height <= 0 || rgba.size() < size_t(width) * height * 4)
+        return;
+    auto document = std::make_unique<doc::Document>(width, height, false, 0xFFFFFF);
+    std::vector<doc::Rgba>& px = document->Current().px;
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const unsigned char* s = &rgba[(size_t(height - 1 - y) * width + x) * 4];
+            px[size_t(y) * width + x] = {s[0], s[1], s[2], 255};
+        }
+    document->Invalidate(document->Bounds());
+    document->modified = true;
+    windows_->CreateImage(std::move(document));
+    SetStatus(std::format("Captured {} x {}", width, height));
+    RefreshImageState();
+}
+
+// ---- full screen ------------------------------------------------------------
+
+namespace {
+
+// The monitor holding most of the window (the primary one when unsure).
+GLFWmonitor* MonitorFor(GLFWwindow* window)
+{
+    int wx = 0, wy = 0, ww = 0, wh = 0;
+    glfwGetWindowPos(window, &wx, &wy);
+    glfwGetWindowSize(window, &ww, &wh);
+    int count = 0;
+    GLFWmonitor** monitors = glfwGetMonitors(&count);
+    GLFWmonitor* best = glfwGetPrimaryMonitor();
+    int bestArea = 0;
+    for (int i = 0; i < count; ++i) {
+        int mx = 0, my = 0;
+        glfwGetMonitorPos(monitors[i], &mx, &my);
+        const GLFWvidmode* mode = glfwGetVideoMode(monitors[i]);
+        if (!mode)
+            continue;
+        const int w = std::min(wx + ww, mx + mode->width) - std::max(wx, mx), h = std::min(wy + wh, my + mode->height) - std::max(wy, my);
+        if (w > 0 && h > 0 && w * h > bestArea) {
+            bestArea = w * h;
+            best = monitors[i];
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+void App::SetFullScreen(bool on)
+{
+    if (on == fullScreen_)
+        return;
+    if (on) {
+        glfwGetWindowPos(window_, &windowedX_, &windowedY_);
+        glfwGetWindowSize(window_, &windowedW_, &windowedH_);
+        GLFWmonitor* monitor = MonitorFor(window_);
+        const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+        if (!mode)
+            return;
+        glfwSetWindowMonitor(window_, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+    } else {
+        glfwSetWindowMonitor(window_, nullptr, windowedX_, windowedY_, windowedW_, windowedH_, 0);
+        // Some window managers (GNOME) count the title bar into that size: put the size and place right once
+        // the window is back (Update).
+        restoreFrames_ = 30;
+    }
+    fullScreen_ = on;
+    menus_->SetChecked("view.fullscreen", on);
+}
+
+void App::StartPreview()
+{
+    WindowManager::Image* image = windows_->Active();
+    if (!image || previewOn_)
+        return;
+    previewWasFull_ = fullScreen_;
+    SetFullScreen(true);
+    previewOn_ = true;
+    previewDrag_ = false;
+    const doc::Document& d = *image->doc;
+    previewCenter_ = {d.Width() / 2.f, d.Height() / 2.f};
+    // 1:1, or smaller to fit the screen.
+    int sw = 0, sh = 0;
+    glfwGetWindowSize(window_, &sw, &sh);
+    const float fit = std::min(float(sw) / float(d.Width()), float(sh) / float(d.Height()));
+    previewZoom_ = fit < 1 ? fit : 1.f;
+    if (Rml::Element* el = doc_->GetElementById("fullpreview"))
+        el->SetClass("shown", true);
+    ZoomPreview(previewZoom_, mouse_);
+}
+
+void App::EndPreview()
+{
+    previewOn_ = false;
+    previewDrag_ = false;
+    if (Rml::Element* el = doc_->GetElementById("fullpreview"))
+        el->SetClass("shown", false);
+    if (!previewWasFull_)
+        SetFullScreen(false);
+}
+
+void App::ZoomPreview(float zoom, Rml::Vector2f around)
+{
+    // The image point under 'around' stays put.
+    int sw = 0, sh = 0;
+    glfwGetWindowSize(window_, &sw, &sh);
+    const Rml::Vector2f middle{sw / 2.f, sh / 2.f};
+    zoom = std::clamp(zoom, 0.01f, 32.f);
+    const Rml::Vector2f under = previewCenter_ + (around - middle) / previewZoom_;
+    previewZoom_ = zoom;
+    previewCenter_ = under - (around - middle) / previewZoom_;
+    if (Rml::Element* info = doc_->GetElementById("fp-info"))
+        info->SetInnerRML(std::format("{:.0f}%  -  wheel or + / - to zoom, 1 for 1:1, 0 to fit, drag to pan, Esc to return", zoom * 100));
+}
+
+bool App::PreviewKey(int key, int mods)
+{
+    WindowManager::Image* image = windows_->Active();
+    int sw = 0, sh = 0;
+    glfwGetWindowSize(window_, &sw, &sh);
+    const Rml::Vector2f middle{sw / 2.f, sh / 2.f};
+    switch (key) {
+    case GLFW_KEY_ESCAPE: EndPreview(); break;
+    case GLFW_KEY_A:
+        if ((mods & GLFW_MOD_SHIFT) && (mods & GLFW_MOD_CONTROL))
+            EndPreview();
+        break;
+    case GLFW_KEY_EQUAL:
+    case GLFW_KEY_KP_ADD: ZoomPreview(WindowManager::StepZoom(previewZoom_, 1), middle); break;
+    case GLFW_KEY_MINUS:
+    case GLFW_KEY_KP_SUBTRACT: ZoomPreview(WindowManager::StepZoom(previewZoom_, -1), middle); break;
+    case GLFW_KEY_1:
+    case GLFW_KEY_KP_1: ZoomPreview(1, middle); break;
+    case GLFW_KEY_0:
+    case GLFW_KEY_KP_0:
+        if (image) {
+            previewCenter_ = {image->doc->Width() / 2.f, image->doc->Height() / 2.f};
+            ZoomPreview(std::min(float(sw) / float(image->doc->Width()), float(sh) / float(image->doc->Height())), middle);
+        }
+        break;
+    default: break;
+    }
+    return true; // nothing else takes keys while previewing
+}
+
+void App::DrawPreview(NVGcontext* vg, const Rect& r)
+{
+    WindowManager::Image* image = windows_->Active();
+    if (!image)
+        return;
+    const int texture = previewZoom_ < 1 && image->smoothTexture >= 0 ? image->smoothTexture : image->texture;
+    if (texture < 0)
+        return;
+    const doc::Document& d = *image->doc;
+    const float w = d.Width() * previewZoom_, h = d.Height() * previewZoom_;
+    const float x = std::round(r.x + r.w / 2 - previewCenter_.x * previewZoom_), y = std::round(r.y + r.h / 2 - previewCenter_.y * previewZoom_);
+    // Transparent parts on the checkerboard, as in the image window.
+    FillChecker(vg, x, y, w, h, 8, x, y);
+    nvgBeginPath(vg);
+    nvgRect(vg, x, y, w, h);
+    nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0, texture, 1));
+    nvgFill(vg);
+}
+
 unsigned App::ImageColor(unsigned rgb)
 {
     doc::Document* d = ActiveDocument();
@@ -1448,6 +1802,12 @@ void App::ShowColorDialog(bool background)
 void App::OnMouseDown(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    if (previewOn_) {
+        previewDrag_ = true;
+        previewDragFrom_ = mouse_;
+        event.StopPropagation();
+        return;
+    }
     tipTarget_ = nullptr;
     if (tipShown_) {
         doc_->GetElementById("tooltip")->SetClass("shown", false);
@@ -1677,6 +2037,14 @@ void App::ProcessEvent(Rml::Event& event)
 void App::OnRawMouseMove(float x, float y)
 {
     mouse_ = {x, y};
+    if (previewOn_) {
+        // Dragging pans the preview.
+        if (previewDrag_) {
+            previewCenter_ -= (mouse_ - previewDragFrom_) / previewZoom_;
+            previewDragFrom_ = mouse_;
+        }
+        return;
+    }
     windows_->OnMouseMove(mouse_);
     tools_->OnMouseMove(x);
     canvas_->OnMouseMove(mouse_);
@@ -1688,6 +2056,14 @@ void App::OnRawMouseMove(float x, float y)
 
 bool App::OnWheel(double steps)
 {
+    if (previewOn_) {
+        wheel_ += steps;
+        if (const int whole = int(wheel_); whole != 0) {
+            wheel_ -= whole;
+            ZoomPreview(WindowManager::StepZoom(previewZoom_, whole), mouse_);
+        }
+        return true;
+    }
     if (!dialogs_.empty() || menus_->IsOpen() || canvas_->Busy())
         return false;
     WindowManager::Image* image = windows_->FindByElement(context_->GetHoverElement());
@@ -1709,6 +2085,7 @@ bool App::OnWheel(double steps)
 
 void App::OnRawMouseUp()
 {
+    previewDrag_ = false;
     windows_->OnMouseUp();
     tools_->OnMouseUp();
     canvas_->OnMouseUp();
@@ -1751,6 +2128,29 @@ void App::UpdateTooltip(double now)
 void App::Update(double now)
 {
     now_ = now;
+    // The app title names the active image; a maximized one gives its whole caption, in brackets, and its
+    // icon and buttons to the menu bar.
+    {
+        WindowManager::Image* active = windows_->Active();
+        const bool maximized = active && active->maximized && !active->minimized;
+        const std::string title = !active ? "Pictur" : maximized ? std::format("Pictur - [{}]", active->Title()) : std::format("Pictur - {}", active->name);
+        if (title != windowTitle_) {
+            windowTitle_ = title;
+            glfwSetWindowTitle(window_, title.c_str());
+        }
+        if (Rml::Element* bar = doc_->GetElementById("menubar"); bar && bar->IsClassSet("doc-max") != maximized)
+            bar->SetClass("doc-max", maximized);
+    }
+    if (restoreFrames_ > 0 && !fullScreen_) {
+        --restoreFrames_;
+        int x = 0, y = 0, w = 0, h = 0;
+        glfwGetWindowPos(window_, &x, &y);
+        glfwGetWindowSize(window_, &w, &h);
+        if (w != windowedW_ || h != windowedH_)
+            glfwSetWindowSize(window_, windowedW_, windowedH_);
+        if ((x != windowedX_ || y != windowedY_) && (windowedX_ || windowedY_))
+            glfwSetWindowPos(window_, windowedX_, windowedY_);
+    }
     if (refreshPending_) {
         refreshPending_ = false;
         RefreshImageState();
@@ -1766,6 +2166,7 @@ void App::Update(double now)
         adjust_->Update(TopDialog());
     if (TopDialog() == "dlg-palpick" || TopDialog() == "dlg-paledit")
         palettes_->Update(TopDialog());
+    SyncHtmlEdit();
     if (TopDialog() == "dlg-tube") {
         // Cell size follows the arrangement being edited.
         const doc::Tube* t = GetTube(tubeDialogName_);
@@ -1804,6 +2205,8 @@ bool App::OnKey(int key, int action, int mods)
         return false;
     if (altDown_)
         altUsed_ = true;
+    if (previewOn_)
+        return PreviewKey(key, mods);
 
     if (!dialogs_.empty()) {
         const std::string top = TopDialog();
@@ -1828,6 +2231,11 @@ bool App::OnKey(int key, int action, int mods)
 
     if (menus_->IsOpen() || menus_->InKeyboardMode())
         return menus_->OnKey(key, mods);
+    // Esc leaves Full Screen Edit.
+    if (key == GLFW_KEY_ESCAPE && fullScreen_) {
+        SetFullScreen(false);
+        return true;
+    }
 
     if (key == GLFW_KEY_F10) {
         menus_->EnterKeyboardMode();
@@ -1838,7 +2246,11 @@ bool App::OnKey(int key, int action, int mods)
 
     // Text fields keep their own keys.
     if (Rml::Element* focus = context_->GetFocusElement();
-        focus && focus->GetTagName() == "input" && !(mods & GLFW_MOD_CONTROL) && key < GLFW_KEY_F1)
+        focus && (focus->GetTagName() == "input" || focus->GetTagName() == "textarea") && !(mods & GLFW_MOD_CONTROL) && key < GLFW_KEY_F1)
+        return false;
+    // In the Html Edit box Ctrl+A/C/V/X/Z are the text's own.
+    if (Rml::Element* focus = context_->GetFocusElement(); focus && focus->GetTagName() == "textarea" && (mods & GLFW_MOD_CONTROL) &&
+        (key == GLFW_KEY_A || key == GLFW_KEY_C || key == GLFW_KEY_V || key == GLFW_KEY_X || key == GLFW_KEY_Z || key == GLFW_KEY_Y))
         return false;
 
     // Accelerators, as in PSP.
@@ -1862,6 +2274,8 @@ bool App::OnKey(int key, int action, int mods)
         {true, false, false, GLFW_KEY_Y, "edit.redo", true},
         {false, false, false, GLFW_KEY_DELETE, "edit.clear", true},
         {true, false, false, GLFW_KEY_A, "sel.all", true},
+        {false, true, false, GLFW_KEY_A, "view.fullscreen", true},
+        {true, true, false, GLFW_KEY_A, "view.fullpreview", true},
         {true, false, false, GLFW_KEY_D, "sel.none", true},
         {true, true, false, GLFW_KEY_I, "sel.invert", true},
         {true, true, false, GLFW_KEY_M, "sel.hide", true},

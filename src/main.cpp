@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -395,6 +396,7 @@ int main(int argc, char** argv)
         fonts.LoadFontFace(roboto + "Roboto-Regular.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal, true);
         fonts.LoadFontFace(roboto + "Roboto-Bold.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Bold, false);
         fonts.LoadFontFace(roboto + "Roboto-Italic.ttf", 0, "roboto", Rml::Style::FontStyle::Italic, Rml::Style::FontWeight::Normal, false);
+        fonts.LoadFontFace(roboto + "Roboto-BoldItalic.ttf", 0, "roboto", Rml::Style::FontStyle::Italic, Rml::Style::FontWeight::Bold, false);
         fonts.LoadFontFace(roboto + "Roboto-Medium.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight(500), false);
 
         int ww, wh;
@@ -412,6 +414,20 @@ int main(int argc, char** argv)
             return 1;
         }
         g.app = app.get();
+        {
+            int major = 0, minor = 0, rev = 0;
+            glfwGetVersion(&major, &minor, &rev);
+            auto gl = [](GLenum what) {
+                const GLubyte* s = glGetString(what);
+                return s ? std::string(reinterpret_cast<const char*>(s)) : std::string("?");
+            };
+            int fw = 0, fh = 0;
+            glfwGetFramebufferSize(window, &fw, &fh);
+            app->SetSystemInfo(std::format("Renderer: {}<br/>Vendor: {}<br/>OpenGL: {}<br/>GLFW: {}.{}.{}<br/>Window: {} x {} pixels",
+                gl(GL_RENDERER), gl(GL_VENDOR), gl(GL_VERSION), major, minor, rev, fw, fh));
+        }
+        if (!automated)
+            app->ShowSplash();
         // Image files named on the command line.
         for (int i = 1; i < argc; ++i) {
             if (argv[i][0] == '-') {
@@ -452,6 +468,7 @@ int main(int argc, char** argv)
             g.context->Render();
             const double t2 = glfwGetTime();
 
+            app->RenderHtmlLayers(vg); // off-screen, before this frame's drawing
             int fbw, fbh;
             glfwGetFramebufferSize(window, &fbw, &fbh);
             glfwGetWindowSize(window, &ww, &wh);
@@ -476,6 +493,11 @@ int main(int argc, char** argv)
                 }
             }
 
+            if (app->CaptureRequested()) {
+                std::vector<unsigned char> px(size_t(fbw) * fbh * 4);
+                glReadPixels(0, 0, fbw, fbh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+                app->FinishCapture(px, fbw, fbh);
+            }
             if (!screenshot.empty() && ++frames == 3) {
                 SaveScreenshot(screenshot, fbw, fbh);
                 break;

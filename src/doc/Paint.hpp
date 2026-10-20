@@ -77,10 +77,20 @@ public:
     void LineTo(float x, float y);
     void Dab(float x, float y);
 
+    // Airbrush: the nozzle moved from (x0, y0) to (x1, y1) over 'seconds', spraying all the while (a still
+    // nozzle keeps building up). Paint comes out at 'rate' (1..100; 30 covers the centre to about 95% in a
+    // second) in a cone of the brush size: a Gaussian falloff at hardness 0, an even disc at 100. Density sets
+    // how fine the spray is: 100 is a smooth mist, lower values put more of the paint into visible droplets,
+    // larger as density falls, like a spray can. Coverage builds up as 1 - exp(-paint), approaching the colour
+    // without a hard step, so a fast pass leaves a light mist and a slow one a solid line.
+    void Spray(float x0, float y0, float x1, float y1, double seconds, int rate);
+
     IRect Changed() const { return changed_; }
 
 private:
     void Apply(int x, int y, float k);
+    // The pixel as it was before the stroke with paint at 'alpha' (0..1, opacity included) over it.
+    void ApplyFromSnapshot(int x, int y, float alpha);
 
     Document& doc_;
     BrushSettings brush_;
@@ -96,6 +106,8 @@ private:
     float lastX_ = 0, lastY_ = 0;
     float carry_ = 0; // distance travelled since the last dab
     std::vector<float> mask_; // per-pixel stroke coverage when not building up
+    std::vector<float> spray_; // airbrush coverage so far, per pixel
+    float dropletCarry_ = 0;   // fractional droplets left from the last spray step
     std::minstd_rand rng_{12345};
 };
 

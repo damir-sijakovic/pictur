@@ -314,13 +314,15 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
                 html.replace(at, 15, "class=\"numedit off\"");
             return html;
         };
-        const bool clone = std::string(t.id) == "clone", replacer = std::string(t.id) == "replacer";
+        const bool clone = std::string(t.id) == "clone", replacer = std::string(t.id) == "replacer", airbrush = std::string(t.id) == "airbrush";
         // PSP's Clone Brush and Color Replacer start as Round 32, step 25.
         const bool psp32 = clone || replacer;
         const std::string hardness = Num("opt-hardness", "Hardness:", replacer ? 100 : 0, 0, 100);
         const std::string opacity = Num("opt-opacity", "Opacity:", 100, 1, 100);
         page = brushTop("Shape:", psp32 ? 1 : 0) + Row(R"(<div class="optcell"/>)" + Num("opt-size", "Size:", psp32 ? 32 : 11, 1, 200) + (replacer ? off(hardness) : hardness)) +
-            Row((replacer ? off(opacity) : opacity) + Num("opt-step", "Step:", psp32 ? 25 : 1, 1, 100) + Num("opt-density", "Density:", 100, 1, 100)) +
+            // The airbrush sprays over time: Rate (paint per second) instead of Step.
+            Row((replacer ? off(opacity) : opacity) + (airbrush ? Num("opt-rate", "Rate:", 30, 1, 100) : Num("opt-step", "Step:", psp32 ? 25 : 1, 1, 100)) +
+                Num("opt-density", "Density:", 100, 1, 100)) +
             Row(Check("opt-buildup", "Build<br/>up", !clone && !replacer, !replacer));
         if (clone)
             extra = R"(<div style="height: 18px;"/>)" +

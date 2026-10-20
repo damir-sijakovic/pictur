@@ -21,8 +21,8 @@ std::string Signature(doc::Document* d)
     if (d)
         for (int i = 0; i < d->LayerCount(); ++i) {
             const doc::Layer& l = d->Layers()[size_t(i)];
-            sig += std::format("{}|{}|{}|{}|{}|{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
-                i == d->CurrentIndex());
+            sig += std::format("{}|{}|{}|{}|{}|{}|{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
+                i == d->CurrentIndex(), int(l.kind));
         }
     return sig;
 }
@@ -57,10 +57,13 @@ void LayerPalette::Refresh()
         for (int i = d->LayerCount() - 1; i >= 0; --i) {
             const doc::Layer& l = d->Layers()[size_t(i)];
             const bool current = i == d->CurrentIndex();
-            left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/><div class="ldots" paint="layer-raster"/>)"
+            // The layer type: raster dots, or </> for an HTML layer.
+            left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/>{})"
                                 R"(<div class="lname" status="Click to select the layer, drag to change the layer order, double click for properties.">{}</div>)"
                                 R"(<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div>)",
-                current ? " sel" : "", i, i == 0 ? " last" : "", Escape(l.name), l.visible ? "" : " hidden");
+                current ? " sel" : "", i, i == 0 ? " last" : "",
+                l.kind == doc::LayerKind::Html ? R"(<div class="ldots" icon="code" style="icon-size: 14; color: #0060c0;"/>)" : R"(<div class="ldots" paint="layer-raster"/>)",
+                Escape(l.name), l.visible ? "" : " hidden");
             right += std::format(R"x(<div class="lprop-row" layer="{}"><div class="lopacity" paint="opacity-ramp" value="{}" tip="Layer Opacity (0 - 100%)" status="Drag to change the opacity of this layer."/>)x"
                                  R"(<div class="lblend" tip="Layer Blend Mode" status="Choose how this layer blends with the layers below.">{}</div><div class="lblend-arrow"/>)"
                                  R"(<div class="llock{}" icon="{}" tip="Lock Transparency" status="Lock the transparency of this layer."/></div>)",

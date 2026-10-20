@@ -81,6 +81,7 @@ public:
     void CancelDeform();
 
 private:
+    void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
     enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform };
 
     doc::BrushSettings ReadBrush() const;
@@ -129,6 +130,8 @@ private:
     Rml::Vector2f startImage_{}, lastImage_{};
     Rml::Vector2f startScroll_{};
     double now_ = 0, lastDab_ = 0;
+    doc::PointF sprayAt_{};  // airbrush nozzle position at the last spray (image coordinates)
+    int sprayRate_ = 30;
 
     // Selection outline being drawn (image coordinates): drag shape, freehand path or point-to-point points.
     std::vector<doc::PointF> points_;

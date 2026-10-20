@@ -345,6 +345,7 @@
 <div class="menu" id="m-layers">
     <mi cmd="layer.newraster" icon="photo-plus">New <u>R</u>aster Layer...</mi>
     <mi cmd="layer.newvector" icon="vector">New <u>V</u>ector Layer...</mi>
+    <mi cmd="layer.newhtml" icon="code">New <u>H</u>TML Layer</mi>
     <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
     <sep/>
     <mi cmd="layer.duplicate" icon="copy"><u>D</u>uplicate</mi>
@@ -356,7 +357,7 @@
     <mi sub="m-layer-view"><u>V</u>iew</mi>
     <mi sub="m-layer-merge">Mer<u>g</u>e</mi>
     <sep/>
-    <mi cmd="layer.toraster" icon="photo" disabled="1">Convert to Ra<u>s</u>ter Layer</mi>
+    <mi cmd="layer.toraster" icon="photo">Convert to Ra<u>s</u>ter Layer</mi>
     <mi cmd="layer.promote" icon="stack-push" disabled="1">Promote to <u>L</u>ayer</mi>
     <sep/>
     <div id="layer-menu-list"></div>

@@ -8,6 +8,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <limits>
 #include <cmath>
 
@@ -33,9 +34,9 @@ enum Bevel {
     BevelFrame,
 };
 enum Pattern { PatternNone, PatternDither, PatternChecker, PatternWire };
-enum Emboss { EmbossNone, EmbossDisabled };
+enum Emboss { EmbossNone, EmbossDisabled, EmbossShadow };
 
-Rml::PropertyId g_bevel, g_gradientTo, g_pattern, g_textEmboss, g_icon, g_iconSize, g_iconWeight;
+Rml::PropertyId g_bevel, g_gradientTo, g_pattern, g_textEmboss, g_icon, g_iconSize, g_iconWeight, g_dropShadow;
 
 NVGcolor Rgb(unsigned rgb, float alpha = 1.f)
 {
@@ -76,7 +77,9 @@ void NvgRenderer::RegisterProperties()
                   .GetId();
     g_gradientTo = Spec::RegisterProperty("gradient-to", "transparent", false).AddParser("color").GetId();
     g_pattern = Spec::RegisterProperty("pattern", "none", false).AddParser("keyword", "none, dither, checker, wire").GetId();
-    g_textEmboss = Spec::RegisterProperty("text-emboss", "none", true).AddParser("keyword", "none, disabled").GetId();
+    g_textEmboss = Spec::RegisterProperty("text-emboss", "none", true).AddParser("keyword", "none, disabled, shadow").GetId();
+    // drop-shadow: a soft shadow this many pixels wide all round the box (as CSS box-shadow: 0 0 Npx).
+    g_dropShadow = Spec::RegisterProperty("drop-shadow", "0", false).AddParser("number").GetId();
     g_icon = Spec::RegisterProperty("icon", "", false).AddParser("string").GetId();
     g_iconSize = Spec::RegisterProperty("icon-size", "0", false).AddParser("number").GetId();
     g_iconWeight = Spec::RegisterProperty("icon-weight", "1", true).AddParser("number").GetId();
@@ -218,6 +221,33 @@ void NvgRenderer::DrawBox(Rml::Element* el, const Rect& b, float alpha)
     const float bl = box.GetEdge(Rml::BoxArea::Border, Rml::BoxEdge::Left);
     const Rml::CornerSizes radius = cv.border_radius();
     const bool rounded = radius[0] > 0 || radius[1] > 0 || radius[2] > 0 || radius[3] > 0;
+
+    // CSS box-shadow (outer shadows): each shadow a blurred copy of the box, offset and spread; the first listed
+    // on top, as in CSS. The blur radius is the width of the soft edge.
+    if (const Rml::Property* p = el->GetProperty(Rml::PropertyId::BoxShadow); p && p->unit == Rml::Unit::BOXSHADOWLIST) {
+        const Rml::BoxShadowList& shadows = p->value.GetReference<Rml::BoxShadowList>();
+        for (auto it = shadows.rbegin(); it != shadows.rend(); ++it) {
+            if (it->inset || it->color.alpha == 0)
+                continue;
+            const float a = it->color.alpha / 255.f;
+            const NVGcolor c = nvgRGBAf(it->color.red / 255.f / a, it->color.green / 255.f / a, it->color.blue / 255.f / a, a * alpha);
+            const float blur = std::max(0.5f, it->blur_radius.number), spread = it->spread_distance.number;
+            const float x = b.x + it->offset_x.number - spread, y = b.y + it->offset_y.number - spread;
+            const float w = b.w + 2 * spread, h = b.h + 2 * spread;
+            nvgBeginPath(vg_);
+            nvgRect(vg_, x - blur, y - blur, w + 2 * blur, h + 2 * blur);
+            nvgFillPaint(vg_, nvgBoxGradient(vg_, x, y, w, h, 0, blur, c, nvgRGBAf(c.r, c.g, c.b, 0)));
+            nvgFill(vg_);
+        }
+    }
+
+    // Drop shadow under the box.
+    if (const float shadow = PropertyOr<float>(el, g_dropShadow, 0.f); shadow > 0) {
+        nvgBeginPath(vg_);
+        nvgRect(vg_, b.x - shadow * 2, b.y - shadow * 2, b.w + shadow * 4, b.h + shadow * 4);
+        nvgFillPaint(vg_, nvgBoxGradient(vg_, b.x, b.y, b.w, b.h, 0, shadow * 2, nvgRGBAf(0.2f, 0.2f, 0.2f, 0.8f * alpha), nvgRGBAf(0, 0, 0, 0)));
+        nvgFill(vg_);
+    }
 
     // Background.
     const Rml::Colourb bg = cv.background_color();
@@ -405,6 +435,9 @@ void NvgRenderer::DrawText(Rml::Element* el, float alpha)
         const float y = std::round(origin.y + line.position.y);
         const char* s = line.text.c_str();
         const char* e = s + line.text.size();
+        // A line's own break (text areas keep it in the line) is not drawn.
+        while (e > s && (e[-1] == '\n' || e[-1] == '\r'))
+            --e;
         auto draw = [&](float dx, float dy, NVGcolor c) {
             nvgFillColor(vg_, c);
             float adv = nvgText(vg_, x + dx, y + dy, s, e);
@@ -417,6 +450,10 @@ void NvgRenderer::DrawText(Rml::Element* el, float alpha)
         if (emboss == EmbossDisabled) {
             draw(1, 1, Rgb(kHighlight, alpha));
             draw(0, 0, Rgb(kShadow, alpha));
+        } else if (emboss == EmbossShadow) {
+            // A tiny dark shadow below and to the right, so light text reads on pictures.
+            draw(1, 1, nvgRGBAf(0, 0, 0, 0.65f * alpha));
+            draw(0, 0, color);
         } else {
             draw(0, 0, color);
         }

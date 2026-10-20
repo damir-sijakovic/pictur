@@ -7,6 +7,8 @@
 
 <!-- ======================= menu bar ======================= -->
 <div id="menubar">
+    <!-- A maximized image window lends its icon and buttons to the menu bar, as in Windows MDI -->
+    <div id="mb-docicon" icon="photo" tip="Image window"/>
     <div class="mb" menu="m-file"><u>F</u>ile</div>
     <div class="mb" menu="m-edit"><u>E</u>dit</div>
     <div class="mb" menu="m-view"><u>V</u>iew</div>
@@ -19,6 +21,12 @@
     <div class="mb" menu="m-masks" needs-image="1"><u>M</u>asks</div>
     <div class="mb" menu="m-window" needs-image="1"><u>W</u>indow</div>
     <div class="mb" menu="m-help"><u>H</u>elp</div>
+    <div class="mb-fill"/>
+    <div id="mb-docbtns">
+        <div class="cbtn" cmd="win.min" icon="minus" tip="Minimize"/>
+        <div class="cbtn" cmd="win.max" icon="copy" tip="Restore"/>
+        <div class="cbtn close" cmd="win.close" icon="x" tip="Close"/>
+    </div>
 </div>
 
 <!-- ======================= toolbar ======================= -->
@@ -44,6 +52,7 @@
     <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
     <btn cmd="toggle.colorpanel" id="tb-colorpanel" icon="palette" tip="Toggle Color Palette" status="Show or hide the Color palette." class="checked"/>
     <btn cmd="toggle.histogram" id="tb-histogram" icon="chart-histogram" tip="Toggle Histogram Window" status="Show or hide the Histogram window."/>
+    <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Html Edit" status="Show or hide the Html Edit window, where an HTML layer's markup is written."/>
     <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
     <btn cmd="toggle.toolstrip" id="tb-toolstrip" icon="layout-sidebar" tip="Toggle Tool Palette" status="Show or hide the Tool palette." class="checked"/>
     <sep/>
@@ -155,6 +164,16 @@
     </div>
 </div>
 
+<!-- Html Edit: the markup of the current HTML layer (Layers > New HTML Layer) -->
+<div class="palette resizable" id="pal-html" pinned="" style="left: 600px; top: 320px; width: 380px; display: none;">
+    <div class="caption"><div class="ctitle">Html Edit</div>
+        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
+    <div class="pbody" style="padding: 4px;">
+        <div class="stretch" id="html-box" style="height: 220px;"><textarea id="html-text" class="text"></textarea></div>
+        <div id="html-status">Select an HTML layer (Layers &gt; New HTML Layer).</div>
+    </div>
+</div>
+
 <!-- ======================= dialogs ======================= -->
 <div id="modal-shade"/>
 
@@ -198,6 +217,30 @@
             <div class="button" cmd="dialog.cancel">Cancel</div>
             <div class="button" cmd="dialog.help">Help</div>
         </div>
+    </div>
+</div>
+
+<!-- Splash screen (resources/splash/index.html): at startup and as Help > About -->
+<div class="dialog active splash" id="dlg-splash">
+    <div class="sp-header">
+        <div class="sp-logo">Jasc Software</div>
+        <div class="sp-version">Version 7.04<div class="sp-small">7.04 Try&amp;Buy</div></div>
+    </div>
+    <div class="sp-image" paint="splash-image">
+        <div class="sp-registered">This Copy of Paint Shop Pro<br/>is Registered To:<div id="sp-user"></div></div>
+    </div>
+    <div class="sp-title">
+        <span class="sp-jasc">Jasc</span><span class="sp-tm">®</span>
+        <span class="sp-psp">Paint Shop Pro</span><span class="sp-tm">™</span>
+    </div>
+    <div class="sp-buttons">
+        <div class="button default" cmd="dialog.ok">OK</div>
+        <div class="button" cmd="splash.sysinfo">System Info...</div>
+    </div>
+    <div class="sp-footer">
+        ©1991-2001 Jasc Software, Inc. All rights reserved. Portions ©Access Softek 1991-1999<br/>
+        Licensed under U.S. Patent N. 4,558,302 and foreign counterparts.<br/>
+        Digital Camera Interface technology trademark IXL.A Ltd. 1998-2000.
     </div>
 </div>
 
@@ -1088,6 +1131,9 @@
 <div id="tube-picker"></div>
 
 <div id="tooltip"></div>
+
+<!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
+<div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 
 </body>
 </rml>

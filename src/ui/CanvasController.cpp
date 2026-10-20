@@ -12,6 +12,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <format>
 
@@ -19,7 +20,7 @@ namespace pictur::ui {
 
 namespace {
 
-constexpr double kAirbrushRate = 1.0 / 30.0; // seconds between airbrush dabs while the mouse is still
+constexpr double kAirbrushMaxStep = 0.1; // longest stretch of time one airbrush spray covers (after a stall)
 constexpr float kClickTolerance = 2;         // a drag shorter than this (screen pixels) is a click
 
 // 8x8 diagonal black/white stripes: as a stroke paint, any line shows crawling dashes.
@@ -556,6 +557,14 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     const Tool& tool = tools_.Current();
     const std::string id = tool.id;
 
+    // An HTML layer's pixels come from its markup: no painting on it.
+    static const char* const kPixelTools[] = {"deform", "mover", "paintbrush", "clone", "replacer", "retouch", "scratch", "eraser", "tube",
+        "airbrush", "fill"};
+    if (d.Current().kind == doc::LayerKind::Html && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
+        host_.status("This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
+        return true;
+    }
+
     if (id == "deform") {
         // Handles may lie outside the image, over the grey around it.
         if (deform_.image && deform_.image != image)
@@ -722,6 +731,18 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             stroke_->SetSource(host_.paint(rightButton_, d));
         stroke_->SetTexture(host_.texture(rightButton_));
         strokeName_ = tool.name;
+        if (id == "airbrush") {
+            // The airbrush sprays over time from here on (Update); Shift+click first sprays a straight pass
+            // from the end of the previous stroke, at an even hand speed of 400 pixels a second.
+            sprayRate_ = ReadNum("opt-rate", 30);
+            if (shift && strokeEndImage_ == image)
+                stroke_->Spray(strokeEnd_.x, strokeEnd_.y, startImage_.x, startImage_.y,
+                    std::hypot(startImage_.x - strokeEnd_.x, startImage_.y - strokeEnd_.y) / 400.0, sprayRate_);
+            sprayAt_ = {startImage_.x, startImage_.y};
+            action_ = Action::Airbrush;
+            lastDab_ = now_;
+            return true;
+        }
         if (shift && strokeEndImage_ == image) {
             // Shift+click: a straight line from the end of the previous stroke, as in PSP.
             stroke_->MoveTo(strokeEnd_.x, strokeEnd_.y);
@@ -729,8 +750,7 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         } else {
             stroke_->MoveTo(startImage_.x, startImage_.y);
         }
-        action_ = id == "airbrush" ? Action::Airbrush : Action::Stroke;
-        lastDab_ = now_;
+        action_ = Action::Stroke;
         return true;
     }
     if (id == "tube") {
@@ -872,8 +892,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     case Action::Dropper:
         PickColor(mouse, rightButton_);
         break;
-    case Action::Stroke:
     case Action::Airbrush:
+        break; // sprays once a frame (Update), along the way the mouse went since the last frame
+    case Action::Stroke:
         if (stroke_)
             stroke_->LineTo(ip.x, ip.y);
         if (retouch_)
@@ -932,14 +953,24 @@ void CanvasController::OnMouseUp()
     action_ = Action::None;
 }
 
+void CanvasController::SprayTo(doc::PointF to)
+{
+    if (!stroke_)
+        return;
+    const double seconds = std::min(now_ - lastDab_, kAirbrushMaxStep);
+    stroke_->Spray(sprayAt_.x, sprayAt_.y, to.x, to.y, seconds, sprayRate_);
+    sprayAt_ = to;
+    lastDab_ = now_;
+}
+
 void CanvasController::Update(double now)
 {
     now_ = now;
-    // The airbrush keeps spraying while the button is held still.
-    if (action_ == Action::Airbrush && stroke_ && target_ && now - lastDab_ >= kAirbrushRate) {
+    // The airbrush sprays every frame while the button is held, moving or not: the frame's time spread along
+    // the way the mouse went, so a fast pass leaves less paint than a slow one.
+    if (action_ == Action::Airbrush && stroke_ && target_) {
         const Rml::Vector2f ip = windows_.ToImage(target_, lastMouse_);
-        stroke_->Dab(ip.x, ip.y);
-        lastDab_ = now;
+        SprayTo({ip.x, ip.y});
     }
 }
 

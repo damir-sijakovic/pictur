@@ -460,10 +460,13 @@ void WindowManager::SaveState() const
 {
     for (const auto& p : palettes_) {
         const std::string key = "palette." + p.el->GetId() + ".";
-        Db().Set(key + "x", std::to_string(int(p.el->GetOffsetLeft())));
-        Db().Set(key + "y", std::to_string(int(p.el->GetOffsetTop())));
         Db().Set(key + "pinned", p.el->HasAttribute("pinned") ? "1" : "0");
         Db().Set(key + "visible", IsPaletteVisible(p.el->GetId()) ? "1" : "0");
+        // A hidden palette has no layout (it reads as 0, 0 and no size): keep what was saved when it was shown.
+        if (!IsPaletteVisible(p.el->GetId()))
+            continue;
+        Db().Set(key + "x", std::to_string(int(p.el->GetOffsetLeft())));
+        Db().Set(key + "y", std::to_string(int(p.el->GetOffsetTop())));
         if (p.el->IsClassSet("resizable")) {
             Db().Set(key + "width", std::to_string(int(std::lround(Size(p.el).x))));
             if (Rml::Element* stretch = p.el->QuerySelector(".stretch"))
