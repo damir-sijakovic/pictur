@@ -52,7 +52,7 @@
     <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
     <btn cmd="toggle.colorpanel" id="tb-colorpanel" icon="palette" tip="Toggle Color Palette" status="Show or hide the Color palette." class="checked"/>
     <btn cmd="toggle.histogram" id="tb-histogram" icon="chart-histogram" tip="Toggle Histogram Window" status="Show or hide the Histogram window."/>
-    <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Html Edit" status="Show or hide the Html Edit window, where an HTML layer's markup is written."/>
+    <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Html Edit" status="Show or hide the Html Edit window, where an HTML or vector layer's markup is written."/>
     <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
     <btn cmd="toggle.toolstrip" id="tb-toolstrip" icon="layout-sidebar" tip="Toggle Tool Palette" status="Show or hide the Tool palette." class="checked"/>
     <sep/>
@@ -164,9 +164,9 @@
     </div>
 </div>
 
-<!-- Html Edit: the markup of the current HTML layer (Layers > New HTML Layer) -->
+<!-- Html Edit / SVG Edit: the markup of the current HTML or vector layer -->
 <div class="palette resizable" id="pal-html" pinned="" style="left: 600px; top: 320px; width: 380px; display: none;">
-    <div class="caption"><div class="ctitle">Html Edit</div>
+    <div class="caption"><div class="ctitle" id="html-title">Html Edit</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
     <div class="pbody" style="padding: 4px;">
         <div class="stretch" id="html-box" style="height: 220px;"><textarea id="html-text" class="text"></textarea></div>
@@ -1065,6 +1065,147 @@
         <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 323px; width: 22px; height: 22px; icon-size: 16;"/>
     </div>
 </div>
+
+<div class="dialog active adj-dialog" id="dlg-fx-dog" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Difference of Gaussians</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 250px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 158px;">Radius <u>1</u>:</div><input type="text" class="text" id="dog-r1" value="1.00" style="left: 92px; top: 154px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="dog-r1-t" orient="h" side="before" min="0" max="1000" value="100" ticks="11" for="dog-r1" squared="1" style="left: 146px; top: 152px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 188px;">Radius <u>2</u>:</div><input type="text" class="text" id="dog-r2" value="2.00" style="left: 92px; top: 184px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="dog-r2-t" orient="h" side="before" min="0" max="1000" value="141" ticks="11" for="dog-r2" squared="1" style="left: 146px; top: 182px; width: 182px; height: 22px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 220px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 220px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 220px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 219px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+
+<div class="dialog active adj-dialog" id="dlg-fx-edge" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Edge Detect</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 278px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 156px;"><u>A</u>lgorithm:</div><select id="ed-alg" style="left: 120px; top: 152px; width: 150px;"><option value="0" selected="">Sobel</option><option value="1">Prewitt compass</option><option value="2">Gradient</option><option value="3">Roberts</option><option value="4">Differential</option><option value="5">Laplace</option></select>
+        <div style="left: 16px; top: 188px;">A<u>m</u>ount:</div><input type="text" class="text" id="ed-amount" value="2.000" style="left: 92px; top: 184px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="ed-amount-t" orient="h" side="before" min="100" max="1000" value="200" ticks="11" for="ed-amount" div="100" decimals="3" style="left: 146px; top: 182px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 218px;"><u>B</u>order behavior:</div><select id="ed-border" style="left: 120px; top: 214px; width: 150px;"><option value="0" selected="">Clamp</option><option value="1">Loop</option><option value="2">Black</option></select>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 248px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 248px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 248px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 247px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+
+<div class="dialog active adj-dialog" id="dlg-fx-gradient" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Image Gradient</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 220px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 158px;"><u>O</u>utput mode:</div><select id="ig-mode" style="left: 120px; top: 154px; width: 150px;"><option value="0" selected="">Magnitude</option><option value="1">Direction</option><option value="2">Both</option></select>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 190px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 190px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 190px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 189px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+
+<div class="dialog active adj-dialog" id="dlg-fx-unsharp" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Unsharp Mask</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 280px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 158px;"><u>R</u>adius:</div><input type="text" class="text" id="um-radius" value="3.00" style="left: 92px; top: 154px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="um-radius-t" orient="h" side="before" min="0" max="1000" value="173" ticks="11" for="um-radius" squared="1" style="left: 146px; top: 152px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 188px;"><u>A</u>mount:</div><input type="text" class="text" id="um-amount" value="0.500" style="left: 92px; top: 184px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="um-amount-t" orient="h" side="before" min="0" max="3000" value="500" ticks="11" for="um-amount" div="1000" decimals="3" style="left: 146px; top: 182px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 218px;"><u>T</u>hreshold:</div><input type="text" class="text" id="um-threshold" value="0.000" style="left: 92px; top: 214px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="um-threshold-t" orient="h" side="before" min="0" max="1000" value="0" ticks="11" for="um-threshold" div="1000" decimals="3" style="left: 146px; top: 212px; width: 182px; height: 22px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 250px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 250px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 250px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 249px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+
+<div class="dialog active adj-dialog" id="dlg-fx-highpass" style="width: 342px;">
+    <div class="caption"><div class="ctitle">High Pass</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 250px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 158px;"><u>S</u>td. Dev.:</div><input type="text" class="text" id="hp-stddev" value="4.00" style="left: 92px; top: 154px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="hp-stddev-t" orient="h" side="before" min="0" max="1000" value="200" ticks="11" for="hp-stddev" squared="1" style="left: 146px; top: 152px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 188px;"><u>C</u>ontrast:</div><input type="text" class="text" id="hp-contrast" value="1.000" style="left: 92px; top: 184px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="hp-contrast-t" orient="h" side="before" min="0" max="5000" value="1000" ticks="11" for="hp-contrast" div="1000" decimals="3" style="left: 146px; top: 182px; width: 182px; height: 22px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 220px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 220px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 220px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 219px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+
+<div class="dialog active adj-dialog" id="dlg-fx-nl" style="width: 342px;">
+    <div class="caption"><div class="ctitle">NL Filter</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 330px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 152px; font-weight: bold;">Filter</div>
+        <div class="checkrow" style="left: 28px; top: 170px;"><input type="radio" class="radio" paint="radio" name="nl-mode" id="nl-atm" checked=""/><span>Alpha <u>t</u>rimmed mean</span></div>
+        <div class="checkrow" style="left: 28px; top: 190px;"><input type="radio" class="radio" paint="radio" name="nl-mode" id="nl-opt"/><span><u>O</u>ptimal estimation</span></div>
+        <div class="checkrow" style="left: 28px; top: 210px;"><input type="radio" class="radio" paint="radio" name="nl-mode" id="nl-edge"/><span><u>E</u>dge enhancement</span></div>
+        <div style="left: 16px; top: 240px;"><u>A</u>lpha:</div><input type="text" class="text" id="nl-alpha" value="0.30" style="left: 92px; top: 236px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="nl-alpha-t" orient="h" side="before" min="0" max="100" value="30" ticks="11" for="nl-alpha" div="100" decimals="2" style="left: 146px; top: 234px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 268px;"><u>R</u>adius:</div><input type="text" class="text" id="nl-radius" value="0.33" style="left: 92px; top: 264px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="nl-radius-t" orient="h" side="before" min="33" max="100" value="33" ticks="11" for="nl-radius" div="100" decimals="2" style="left: 146px; top: 262px; width: 182px; height: 22px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 300px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 300px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 300px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 299px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 
 <!-- ==== /Colors > Adjust dialogs ==== -->
 

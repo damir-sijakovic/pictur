@@ -315,7 +315,7 @@ void App::RefreshImageState()
              "smod.similar", "image.crop"})
         SetEnabled(c, selection);
     SetEnabled("sel.float", selection && !floating);
-    SetEnabled("layer.toraster", d && d->Current().kind == doc::LayerKind::Html);
+    SetEnabled("layer.toraster", d && d->Current().kind != doc::LayerKind::Raster);
     // Image types: Grey Scale for colour images, back to 16 million colours and Edit Palette for palette ones;
     // colour-only adjustments are not for greyscale images.
     const bool paletted = d && d->Paletted(), grey = d && d->colorMode == doc::ColorMode::Greyscale;
@@ -952,12 +952,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
-               cmd == "fx.blur.gaussian") {
+               cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.")) {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1173,20 +1173,44 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
         const int index = d->AddLayer("HTML" + std::to_string(n));
         doc::Layer& layer = d->Layers()[size_t(index)];
         layer.kind = doc::LayerKind::Html;
-        layer.html = "<html>\n<head>\n<style>\n"
+        layer.markup = "<html>\n<head>\n<style>\n"
                      "body { padding: 20px; }\n"
                      "h1 { color: #ffffff; font-size: 40px; text-align: center; }\n"
                      "</style>\n</head>\n<body>\n<h1>Hello</h1>\n</body>\n</html>\n";
         windows_->SetPaletteVisible("pal-html", true, false);
+    } else if (cmd == "layer.newvector") {
+        // A transparent layer drawn from SVG; the editor opens on it.
+        d->PushStructureUndo("New Vector Layer");
+        int n = 1;
+        auto taken = [&](const std::string& name) {
+            return std::any_of(d->Layers().begin(), d->Layers().end(), [&](const doc::Layer& l) { return l.name == name; });
+        };
+        while (taken("Vector" + std::to_string(n)))
+            ++n;
+        const int index = d->AddLayer("Vector" + std::to_string(n));
+        doc::Layer& layer = d->Layers()[size_t(index)];
+        layer.kind = doc::LayerKind::Vector;
+        layer.markup = "<svg xmlns=\"http://www.w3.org/2000/svg\">\n"
+                       "  <defs>\n"
+                       "    <radialGradient id=\"sun\">\n"
+                       "      <stop offset=\"0\" stop-color=\"#ffff66\"/>\n"
+                       "      <stop offset=\"1\" stop-color=\"#ff6600\"/>\n"
+                       "    </radialGradient>\n"
+                       "  </defs>\n"
+                       "  <rect x=\"20\" y=\"20\" width=\"140\" height=\"90\" rx=\"12\" fill=\"#0099ff\" stroke=\"#003366\" stroke-width=\"4\"/>\n"
+                       "  <circle cx=\"170\" cy=\"120\" r=\"50\" fill=\"url(#sun)\" opacity=\"0.9\"/>\n"
+                       "  <path d=\"M30 170 Q 90 120 150 170 T 270 170\" fill=\"none\" stroke=\"#00aa44\" stroke-width=\"6\" stroke-linecap=\"round\"/>\n"
+                       "</svg>\n";
+        windows_->SetPaletteVisible("pal-html", true, false);
     } else if (cmd == "layer.toraster") {
         // An HTML layer keeps its pixels and becomes paintable; the markup is gone.
         doc::Layer& layer = d->Layers()[size_t(cur)];
-        if (layer.kind != doc::LayerKind::Html)
+        if (layer.kind == doc::LayerKind::Raster)
             return;
         d->PushStructureUndo("Convert to Raster Layer");
         layer.kind = doc::LayerKind::Raster;
-        layer.html.clear();
-        layer.htmlShown.clear();
+        layer.markup.clear();
+        layer.markupShown.clear();
     } else if (cmd == "layer.props" || cmd == "layer.rename") {
         ShowLayerDialog(cur, false);
         return;
@@ -1513,17 +1537,19 @@ void App::RenderHtmlLayers(NVGcontext* vg)
     for (const auto& im : windows_->Images()) {
         doc::Document& d = *im->doc;
         for (doc::Layer& layer : d.Layers()) {
-            if (layer.kind != doc::LayerKind::Html)
+            if (layer.kind == doc::LayerKind::Raster)
                 continue;
-            const std::string key = std::format("{}x{}\n{}", d.Width(), d.Height(), layer.html);
-            if (layer.htmlShown == key)
+            const std::string key = std::format("{}x{}\n{}", d.Width(), d.Height(), layer.markup);
+            if (layer.markupShown == key)
                 continue;
-            layer.htmlShown = key;
+            layer.markupShown = key;
             if (!html_)
                 html_ = std::make_unique<HtmlLayerRenderer>(vg, *renderer_);
             std::vector<doc::Rgba> px;
             std::string error;
-            if (!html_->Render(layer.html, d.Width(), d.Height(), px, error)) {
+            const bool ok = layer.kind == doc::LayerKind::Html ? html_->Render(layer.markup, d.Width(), d.Height(), px, error)
+                                                                : html_->RenderSvg(layer.markup, d.Width(), d.Height(), px, error);
+            if (!ok) {
                 if (Rml::Element* status = doc_->GetElementById("html-status"))
                     status->SetInnerRML(Escape(error));
                 continue;
@@ -1551,7 +1577,13 @@ void App::SyncHtmlEdit()
     if (!box)
         return;
     doc::Document* d = ActiveDocument();
-    doc::Layer* layer = d && d->Current().kind == doc::LayerKind::Html ? &d->Current() : nullptr;
+    doc::Layer* layer = d && d->Current().kind != doc::LayerKind::Raster ? &d->Current() : nullptr;
+    // The palette names what it edits: HTML or SVG.
+    if (Rml::Element* title = doc_->GetElementById("html-title")) {
+        const char* text = layer && layer->kind == doc::LayerKind::Vector ? "SVG Edit" : "Html Edit";
+        if (title->GetInnerRML() != text)
+            title->SetInnerRML(text);
+    }
     const int index = d ? d->CurrentIndex() : -1;
     if (!layer) {
         // Nothing to edit.
@@ -1561,7 +1593,7 @@ void App::SyncHtmlEdit()
             box->SetValue("");
             box->SetAttribute("disabled", "");
             if (Rml::Element* status = doc_->GetElementById("html-status"))
-                status->SetInnerRML("Select an HTML layer (Layers &gt; New HTML Layer).");
+                status->SetInnerRML("Select an HTML or vector layer (Layers &gt; New HTML Layer / New Vector Layer).");
         }
         return;
     }
@@ -1570,16 +1602,16 @@ void App::SyncHtmlEdit()
         htmlDoc_ = d;
         htmlLayer_ = index;
         box->RemoveAttribute("disabled");
-        box->SetValue(layer->html);
-        htmlSynced_ = htmlTyped_ = layer->html;
+        box->SetValue(layer->markup);
+        htmlSynced_ = htmlTyped_ = layer->markup;
         if (Rml::Element* status = doc_->GetElementById("html-status"))
             status->SetInnerRML(Escape(layer->name));
         return;
     }
-    if (layer->html != htmlSynced_) {
+    if (layer->markup != htmlSynced_) {
         // Changed from outside (undo, redo): the box follows.
-        box->SetValue(layer->html);
-        htmlSynced_ = htmlTyped_ = layer->html;
+        box->SetValue(layer->markup);
+        htmlSynced_ = htmlTyped_ = layer->markup;
         return;
     }
     const std::string text = box->GetValue();
@@ -1592,8 +1624,8 @@ void App::SyncHtmlEdit()
     }
     // A short pause in typing: the layer takes the markup (one undo step per pause).
     if (now_ - htmlTypedAt_ >= 0.35) {
-        d->PushStructureUndo("Edit HTML");
-        d->Current().html = text;
+        d->PushStructureUndo(d->Current().kind == doc::LayerKind::Vector ? "Edit SVG" : "Edit HTML");
+        d->Current().markup = text;
         htmlSynced_ = text;
         d->modified = true;
         RefreshImageState();
@@ -1603,9 +1635,11 @@ void App::SyncHtmlEdit()
 bool App::RefuseHtmlLayer()
 {
     doc::Document* d = ActiveDocument();
-    if (!d || d->Current().kind != doc::LayerKind::Html)
+    if (!d || d->Current().kind == doc::LayerKind::Raster)
         return false;
-    SetStatus("This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
+    SetStatus(d->Current().kind == doc::LayerKind::Vector
+            ? "This is a vector layer: change it in SVG Edit, or use Layers > Convert to Raster Layer to paint on it."
+            : "This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
     return true;
 }
 

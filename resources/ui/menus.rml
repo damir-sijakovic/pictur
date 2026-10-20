@@ -156,7 +156,7 @@
     <sep/>
     <mi sub="m-fx-blur"><u>B</u>lur</mi>
     <mi sub="m-fx-sharpen"><u>S</u>harpen</mi>
-    <mi sub="m-fx-edge"><u>E</u>dge</mi>
+    <mi sub="m-fx-edge"><u>E</u>dge Detect</mi>
     <mi sub="m-fx-noise"><u>N</u>oise</mi>
     <mi sub="m-fx-enhance">Enhance <u>P</u>hoto</mi>
     <sep/>
@@ -173,19 +173,14 @@
     <mi cmd="fx.blur.gaussian"><u>G</u>aussian Blur...</mi>
 </div>
 <div class="menu" id="m-fx-sharpen">
-    <mi cmd="fx.sharpen"><u>S</u>harpen</mi>
-    <mi cmd="fx.sharpen.more">Sharpen <u>M</u>ore</mi>
     <mi cmd="fx.sharpen.unsharp"><u>U</u>nsharp Mask...</mi>
+    <mi cmd="fx.sharpen.highpass"><u>H</u>igh Pass...</mi>
+    <mi cmd="fx.sharpen.nl"><u>N</u>L Filter...</mi>
 </div>
 <div class="menu" id="m-fx-edge">
-    <mi cmd="fx.edge.dilate"><u>D</u>ilate</mi>
-    <mi cmd="fx.edge.enhance"><u>E</u>nhance</mi>
-    <mi cmd="fx.edge.enhancemore">Enhance <u>M</u>ore</mi>
-    <mi cmd="fx.edge.erode">E<u>r</u>ode</mi>
-    <mi cmd="fx.edge.findall"><u>F</u>ind All</mi>
-    <mi cmd="fx.edge.findh">Find <u>H</u>orizontal</mi>
-    <mi cmd="fx.edge.findv">Find <u>V</u>ertical</mi>
-    <mi cmd="fx.edge.trace"><u>T</u>race Contour</mi>
+    <mi cmd="fx.edge.dog"><u>D</u>ifference of Gaussians...</mi>
+    <mi cmd="fx.edge.edge"><u>E</u>dge...</mi>
+    <mi cmd="fx.edge.gradient"><u>I</u>mage Gradient...</mi>
 </div>
 <div class="menu" id="m-fx-noise">
     <mi cmd="fx.noise.add"><u>A</u>dd...</mi>

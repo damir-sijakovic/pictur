@@ -160,7 +160,8 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
         {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
-        {"fx.blur.gaussian", "dlg-fx-gaussian"}};
+        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.highpass", "dlg-fx-highpass"},
+        {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -292,6 +293,44 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         const auto filter = doc::GaussFilter(std::clamp(Selected("gb-filter"), 0, 2));
         const auto abyss = Selected("gb-abyss") == 0 ? doc::Abyss::None : doc::Abyss::Clamp;
         fn = [sx, sy, filter, abyss](std::vector<doc::Rgba>& px, int w, int h) { doc::GaussianBlur(px, w, h, sx, sy, filter, abyss); };
+        return true;
+    }
+    auto box = [&](const char* id, double lo, double hi, double fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atof(v.c_str()), lo, hi);
+    };
+    if (dialog == "dlg-fx-unsharp") {
+        const double radius = box("um-radius", 0, 1500, 3), amount = box("um-amount", 0, 300, 0.5), threshold = box("um-threshold", 0, 1, 0);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::UnsharpMask(px, w, h, radius, amount, threshold); };
+        return true;
+    }
+    if (dialog == "dlg-fx-highpass") {
+        const double stdDev = box("hp-stddev", 0, 1500, 4), contrast = box("hp-contrast", 0, 5, 1);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::HighPass(px, w, h, stdDev, contrast); };
+        return true;
+    }
+    if (dialog == "dlg-fx-dog") {
+        const double r1 = box("dog-r1", 0, 1500, 1), r2 = box("dog-r2", 0, 1500, 2);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::DifferenceOfGaussians(px, w, h, r1, r2); };
+        return true;
+    }
+    if (dialog == "dlg-fx-edge") {
+        const auto algorithm = doc::EdgeAlgorithm(std::clamp(Selected("ed-alg"), 0, 5));
+        const auto border = doc::EdgeBorder(std::clamp(Selected("ed-border"), 0, 2));
+        const double amount = box("ed-amount", 1, 10, 2);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::EdgeDetect(px, w, h, algorithm, amount, border); };
+        return true;
+    }
+    if (dialog == "dlg-fx-gradient") {
+        const auto output = doc::GradientOutput(std::clamp(Selected("ig-mode"), 0, 2));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::ImageGradient(px, w, h, output); };
+        return true;
+    }
+    if (dialog == "dlg-fx-nl") {
+        const auto mode = Checked("nl-opt") ? doc::NlMode::OptimalEstimation : Checked("nl-edge") ? doc::NlMode::EdgeEnhancement : doc::NlMode::AlphaTrimmedMean;
+        const double alpha = box("nl-alpha", 0, 1, 0.3), radius = box("nl-radius", 0.33, 1, 0.33);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::NlFilter(px, w, h, mode, alpha, radius); };
         return true;
     }
     doc::PixelOp op;
@@ -725,6 +764,21 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         };
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
+        if (dialog == "dlg-fx-unsharp" || dialog == "dlg-fx-highpass" || dialog == "dlg-fx-nl" || dialog == "dlg-fx-dog" || dialog == "dlg-fx-edge" ||
+            dialog == "dlg-fx-gradient") {
+            static const std::pair<const char*, const char*> defaults[] = {{"um-radius", "3.00"}, {"um-amount", "0.500"},
+                {"um-threshold", "0.000"}, {"hp-stddev", "4.00"}, {"hp-contrast", "1.000"}, {"nl-alpha", "0.30"}, {"nl-radius", "0.33"},
+                {"dog-r1", "1.00"}, {"dog-r2", "2.00"}, {"ed-amount", "2.000"}};
+            for (const char* id : {"ed-alg", "ed-border", "ig-mode"})
+                if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id)))
+                    select->SetSelection(0);
+            for (const auto& [id, value] : defaults)
+                if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id)))
+                    b->SetValue(value);
+            check("nl-atm", true);
+            check("nl-opt", false);
+            check("nl-edge", false);
+        }
         if (dialog == "dlg-fx-gaussian") {
             for (const char* id : {"gb-x", "gb-y"})
                 if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id)))
@@ -787,7 +841,8 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-highpass", "High Pass"}, {"dlg-fx-nl", "NL Filter"},
+        {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"}};
     const auto it = names.find(dialog);
     const std::string name = it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -1074,13 +1129,19 @@ void AdjustDialogs::Update(const std::string& dialog)
             continue;
         // gamma="1": the box holds 5^(value/100); squared="1": the box holds 100 * (value/1000)^2 (fine steps at
         // the small end, as GIMP's blur sizes), and the box leads when the dialog opens.
+        // div="N": the box holds value / N with 'decimals' places (decimal settings on a whole-number slider).
         const bool gamma = Attr(t, "gamma") == "1", squared = Attr(t, "squared") == "1";
+        const double div = FloatAttr(t, "div", 0);
+        const int decimals = int(FloatAttr(t, "decimals", 2));
         const std::string value = Attr(t, "value", "0"), text = box->GetValue();
         auto shown = [&](const std::string& v) {
             const double d = std::atof(v.c_str());
-            return gamma ? std::format("{:.2f}", std::pow(5.0, d / 100.0)) : squared ? std::format("{:.2f}", 100 * (d / 1000) * (d / 1000)) : v;
+            return gamma ? std::format("{:.2f}", std::pow(5.0, d / 100.0))
+                : squared ? std::format("{:.2f}", 100 * (d / 1000) * (d / 1000))
+                : div > 0 ? std::format("{:.{}f}", d / div, decimals)
+                          : v;
         };
-        if (squared && lastText_[t].empty()) {
+        if ((squared || div > 0) && lastText_[t].empty()) {
             lastTrack_[t] = value; // the box leads: the slider follows it
             lastText_[t] = "\x01";
         }
@@ -1090,7 +1151,10 @@ void AdjustDialogs::Update(const std::string& dialog)
                 linkedValue = value;
         } else if (lastText_[t] != text && !text.empty()) {
             const double v = std::atof(text.c_str());
-            const double track = gamma ? std::log(std::max(0.01, v)) / std::log(5.0) * 100.0 : squared ? std::sqrt(std::max(0.0, v) / 100) * 1000 : v;
+            const double track = gamma ? std::log(std::max(0.01, v)) / std::log(5.0) * 100.0
+                : squared              ? std::sqrt(std::max(0.0, v) / 100) * 1000
+                : div > 0              ? v * div
+                                       : v;
             const float min = FloatAttr(t, "min", 0), max = FloatAttr(t, "max", 100);
             t->SetAttribute("value", std::to_string(int(std::lround(std::clamp(track, double(min), double(max))))));
             linkedValue = Attr(t, "value");

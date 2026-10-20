@@ -19,7 +19,35 @@ using AreaFn = std::function<void(std::vector<Rgba>& px, int width, int height)>
 // and transparent areas blend as they do in GIMP.
 enum class GaussFilter { Auto, Iir, Fir };
 enum class Abyss { None, Clamp };
-void GaussianBlur(std::vector<Rgba>& px, int width, int height, double sizeX, double sizeY, GaussFilter filter, Abyss abyss);
+// linearLight false blurs the stored (perceptual) values instead, as the sharpen filters compare them.
+void GaussianBlur(std::vector<Rgba>& px, int width, int height, double sizeX, double sizeY, GaussFilter filter, Abyss abyss,
+    bool linearLight = true);
+
+// Effects > Sharpen, as GIMP's.
+// Unsharp Mask: the difference from a Gaussian blur of 'radius' (standard deviation, pixels) is added back
+// 'amount' times where it is at least 'threshold' (0..1 of full level).
+void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, double amount, double threshold);
+// High Pass: what a Gaussian blur of 'stdDev' takes away, on middle grey, scaled by 'contrast' (0..5).
+void HighPass(std::vector<Rgba>& px, int width, int height, double stdDev, double contrast);
+// NL Filter: each pixel against six neighbours sampled on a hexagon of 'radius' (0.33..1 pixel) round it.
+// Alpha trimmed mean: the mean once alpha (0..0.5; 0 the mean, 0.5 the median) of the extremes is dropped,
+// smoothing noise. Optimal estimation: smooths where the area varies less than noise of size alpha, keeping
+// edges. Edge enhancement: pushes the pixel away from its neighbours' mean by alpha (0.1..0.9).
+enum class NlMode { AlphaTrimmedMean, OptimalEstimation, EdgeEnhancement };
+void NlFilter(std::vector<Rgba>& px, int width, int height, NlMode mode, double alpha, double radius);
+
+// Effects > Edge Detect, as GIMP's.
+// Difference of Gaussians: a blur of radius1 less a blur of radius2 (standard deviations, pixels): the edges and
+// details between those two sizes, on black.
+void DifferenceOfGaussians(std::vector<Rgba>& px, int width, int height, double radius1, double radius2);
+// Edge: each channel's edge strength by a 3 x 3 operator, times amount (1..10). Border: what lies past the edges.
+enum class EdgeAlgorithm { Sobel, PrewittCompass, Gradient, Roberts, Differential, Laplace };
+enum class EdgeBorder { Clamp, Loop, Black };
+void EdgeDetect(std::vector<Rgba>& px, int width, int height, EdgeAlgorithm algorithm, double amount, EdgeBorder border);
+// Image Gradient: the brightness gradient (central differences) as its magnitude (grey), its direction (grey,
+// angle from 0 to a full turn) or both (direction as hue, magnitude as brightness).
+enum class GradientOutput { Magnitude, Direction, Both };
+void ImageGradient(std::vector<Rgba>& px, int width, int height, GradientOutput output);
 
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.

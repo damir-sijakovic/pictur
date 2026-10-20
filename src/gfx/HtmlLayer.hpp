@@ -1,9 +1,11 @@
 #pragma once
-// HTML layers: markup laid out by RmlUi (its HTML/CSS subset: no scripts, canvas or grid) and drawn by NanoVG into an
-// off-screen image the size of the picture, then read back into the layer's pixels. The <body> is the image area.
+// Markup layers. HTML layers: laid out by RmlUi (its HTML/CSS subset: no scripts, canvas or grid), the <body> being
+// the image area. Vector layers: SVG (gfx/SvgDraw.hpp). Either is drawn by NanoVG into an off-screen image the size of
+// the picture, then read back into the layer's pixels.
 
 #include "doc/Document.hpp"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -31,9 +33,13 @@ public:
     // Draws the markup into width x height pixels (transparent where nothing is drawn). Call outside a NanoVG
     // frame. False (and error set) when the markup cannot be read.
     bool Render(const std::string& html, int width, int height, std::vector<doc::Rgba>& out, std::string& error);
+    // The same for SVG.
+    bool RenderSvg(const std::string& svg, int width, int height, std::vector<doc::Rgba>& out, std::string& error);
 
 private:
     bool EnsureTarget(int width, int height);
+    // Runs draw inside a NanoVG frame on the off-screen image and reads the pixels back.
+    bool DrawOffscreen(int width, int height, const std::function<bool()>& draw, std::vector<doc::Rgba>& out, std::string& error);
 
     NVGcontext* vg_;
     NvgRenderer& renderer_;

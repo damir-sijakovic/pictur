@@ -557,11 +557,13 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     const Tool& tool = tools_.Current();
     const std::string id = tool.id;
 
-    // An HTML layer's pixels come from its markup: no painting on it.
+    // HTML and vector layers' pixels come from their markup: no painting on them.
     static const char* const kPixelTools[] = {"deform", "mover", "paintbrush", "clone", "replacer", "retouch", "scratch", "eraser", "tube",
         "airbrush", "fill"};
-    if (d.Current().kind == doc::LayerKind::Html && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
-        host_.status("This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
+    if (d.Current().kind != doc::LayerKind::Raster && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
+        host_.status(d.Current().kind == doc::LayerKind::Vector
+                ? "This is a vector layer: change it in SVG Edit, or use Layers > Convert to Raster Layer to paint on it."
+                : "This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
         return true;
     }
 

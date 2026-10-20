@@ -5,6 +5,7 @@
 #include "gfx/HtmlLayer.hpp"
 
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/SvgDraw.hpp"
 
 #include <RmlUi/Core.h>
 #include <nanovgx.h>
@@ -211,9 +212,28 @@ bool HtmlLayerRenderer::Render(const std::string& html, int width, int height, s
     context_->Update();
     context_->Render(); // RmlUi's own render-time layout (text geometry)
 
+    const bool ok = DrawOffscreen(
+        width, height,
+        [&] {
+            renderer_.Render(context_);
+            return true;
+        },
+        out, error);
+    doc->Close();
+    context_->Update();
+    return ok;
+}
+
+bool HtmlLayerRenderer::RenderSvg(const std::string& svg, int width, int height, std::vector<doc::Rgba>& out, std::string& error)
+{
+    if (width <= 0 || height <= 0)
+        return false;
+    return DrawOffscreen(width, height, [&] { return DrawSvg(vg_, svg, float(width), float(height), error); }, out, error);
+}
+
+bool HtmlLayerRenderer::DrawOffscreen(int width, int height, const std::function<bool()>& draw, std::vector<doc::Rgba>& out, std::string& error)
+{
     if (!EnsureTarget(width, height)) {
-        doc->Close();
-        context_->Update();
         error = "Could not make an off-screen image this size.";
         return false;
     }
@@ -225,14 +245,15 @@ bool HtmlLayerRenderer::Render(const std::string& html, int width, int height, s
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     nvgBeginFrame(vg_, float(width), float(height), 1.f);
-    renderer_.Render(context_);
+    const bool drawn = draw();
     nvgEndFrame(vg_);
     std::vector<unsigned char> px(size_t(width) * height * 4);
-    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    if (drawn)
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
     glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFbo));
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-    doc->Close();
-    context_->Update();
+    if (!drawn)
+        return false;
 
     // Rows come bottom up, colours premultiplied (NanoVG blends that way).
     out.assign(size_t(width) * height, doc::Rgba{0, 0, 0, 0});

@@ -1,7 +1,8 @@
 #pragma once
 // The Colors > Adjust dialogs of Paint Shop Pro 7 (Brightness/Contrast, Channel Mixer, Color Balance, Curves,
 // Gamma Correction, Highlight/Midtone/Shadow, Hue/Saturation/Lightness, Hue Map, Levels, Red/Green/Blue,
-// Threshold), Colors > Colorize, Posterize, Solarize and Effects > Blur > Gaussian Blur: their before/after previews, trackbars and graphs, and the adjustments they make.
+// Threshold), Colors > Colorize, Posterize, Solarize, Effects > Blur > Gaussian Blur and Effects > Sharpen (Unsharp
+// Mask, High Pass, NL Filter) and Edge Detect (Difference of Gaussians, Edge, Image Gradient): their before/after previews, trackbars and graphs, and the changes they make.
 //
 // The right preview shows the change; Proof shows it on the image itself, and Auto proof keeps doing so as the
 // values change. Cancel puts the image back; OK makes the change as one undo step.

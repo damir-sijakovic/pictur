@@ -92,12 +92,18 @@ void BlurLine(Px* line, int count, int stride, double sigma, bool iir, Abyss aby
 
 } // namespace
 
-void GaussianBlur(std::vector<Rgba>& px, int width, int height, double sizeX, double sizeY, GaussFilter filter, Abyss abyss)
+void GaussianBlur(std::vector<Rgba>& px, int width, int height, double sizeX, double sizeY, GaussFilter filter, Abyss abyss, bool linearLight)
 {
     if (width <= 0 || height <= 0 || (sizeX <= 0 && sizeY <= 0))
         return;
-    // Premultiplied linear light.
-    const auto& lin = LinearTable();
+    // Premultiplied, in linear light (or the stored values).
+    static const std::array<float, 256> plain = [] {
+        std::array<float, 256> t;
+        for (int i = 0; i < 256; ++i)
+            t[size_t(i)] = i / 255.f;
+        return t;
+    }();
+    const auto& lin = linearLight ? LinearTable() : plain;
     std::vector<Px> buf(px.size());
     for (size_t i = 0; i < px.size(); ++i) {
         const float a = px[i].a / 255.f;
@@ -117,8 +123,215 @@ void GaussianBlur(std::vector<Rgba>& px, int width, int height, double sizeX, do
             px[i] = {0, 0, 0, 0};
             continue;
         }
-        px[i] = {ToSrgb(p.r / p.a), ToSrgb(p.g / p.a), ToSrgb(p.b / p.a), uint8_t(std::clamp(std::lround(p.a * 255), 0L, 255L))};
+        auto out = [linearLight](float v) { return linearLight ? ToSrgb(v) : uint8_t(std::clamp(std::lround(v * 255), 0L, 255L)); };
+        px[i] = {out(p.r / p.a), out(p.g / p.a), out(p.b / p.a), uint8_t(std::clamp(std::lround(p.a * 255), 0L, 255L))};
     }
+}
+
+void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, double amount, double threshold)
+{
+    if (radius <= 0 || amount == 0)
+        return;
+    std::vector<Rgba> blurred = px;
+    GaussianBlur(blurred, width, height, radius, radius, GaussFilter::Auto, Abyss::Clamp, false);
+    const double limit = threshold * 255;
+    for (size_t i = 0; i < px.size(); ++i) {
+        auto sharpen = [&](uint8_t o, uint8_t b) {
+            const double diff = double(o) - double(b);
+            if (std::abs(diff) < limit)
+                return o;
+            return uint8_t(std::clamp(std::lround(o + amount * diff), 0L, 255L));
+        };
+        px[i] = {sharpen(px[i].r, blurred[i].r), sharpen(px[i].g, blurred[i].g), sharpen(px[i].b, blurred[i].b), px[i].a};
+    }
+}
+
+void HighPass(std::vector<Rgba>& px, int width, int height, double stdDev, double contrast)
+{
+    std::vector<Rgba> blurred = px;
+    GaussianBlur(blurred, width, height, stdDev, stdDev, GaussFilter::Auto, Abyss::Clamp, false);
+    for (size_t i = 0; i < px.size(); ++i) {
+        // The image over its inverted blur at half strength (127.5 + difference / 2), the contrast stretched round grey.
+        auto pass = [&](uint8_t o, uint8_t b) { return uint8_t(std::clamp(std::lround(127.5 + contrast * (double(o) - double(b)) / 2), 0L, 255L)); };
+        px[i] = {pass(px[i].r, blurred[i].r), pass(px[i].g, blurred[i].g), pass(px[i].b, blurred[i].b), px[i].a};
+    }
+}
+
+void NlFilter(std::vector<Rgba>& px, int width, int height, NlMode mode, double alpha, double radius)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    const std::vector<Rgba> src = px;
+    radius = std::clamp(radius, 0.33, 1.0);
+    // The six neighbours: hexagon centres round the pixel, as far apart as hexagons of this radius are.
+    const double reach = radius * std::sqrt(3.0);
+    std::array<std::array<double, 2>, 6> offsets;
+    for (int k = 0; k < 6; ++k)
+        offsets[size_t(k)] = {reach * std::cos(k * 3.14159265358979 / 3), reach * std::sin(k * 3.14159265358979 / 3)};
+    // Bilinear sample of one channel, edges repeated.
+    auto at = [&](int x, int y, int c) {
+        const Rgba& p = src[size_t(std::clamp(y, 0, height - 1)) * width + size_t(std::clamp(x, 0, width - 1))];
+        return double(c == 0 ? p.r : c == 1 ? p.g : p.b);
+    };
+    auto sample = [&](double x, double y, int c) {
+        const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
+        const double fx = x - x0, fy = y - y0;
+        return (at(x0, y0, c) * (1 - fx) + at(x0 + 1, y0, c) * fx) * (1 - fy) + (at(x0, y0 + 1, c) * (1 - fx) + at(x0 + 1, y0 + 1, c) * fx) * fy;
+    };
+    const int trim = int(std::lround(std::clamp(alpha, 0.0, 0.5) * 6)); // values dropped from each end of seven
+    const double noise = std::clamp(alpha, 0.0, 1.0) * 0.15 * 255;    // optimal estimation: noise size in levels
+    const double edge = std::clamp(alpha, 0.1, 0.9);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            uint8_t out[3];
+            for (int c = 0; c < 3; ++c) {
+                std::array<double, 7> v;
+                v[0] = at(x, y, c);
+                for (int k = 0; k < 6; ++k)
+                    v[size_t(k + 1)] = sample(x + offsets[size_t(k)][0], y + offsets[size_t(k)][1], c);
+                double r = v[0];
+                if (mode == NlMode::AlphaTrimmedMean) {
+                    std::array<double, 7> sorted = v;
+                    std::sort(sorted.begin(), sorted.end());
+                    double sum = 0;
+                    for (int i = trim; i < 7 - trim; ++i)
+                        sum += sorted[size_t(i)];
+                    r = sum / (7 - 2 * trim);
+                } else {
+                    double mean = 0;
+                    for (double e : v)
+                        mean += e;
+                    mean /= 7;
+                    if (mode == NlMode::OptimalEstimation) {
+                        double var = 0;
+                        for (double e : v)
+                            var += (e - mean) * (e - mean);
+                        var /= 7;
+                        const double n2 = noise * noise;
+                        r = var <= n2 ? mean : mean + (v[0] - mean) * (1 - n2 / var);
+                    } else {
+                        r = (v[0] - edge * mean) / (1 - edge);
+                    }
+                }
+                out[c] = uint8_t(std::clamp(std::lround(r), 0L, 255L));
+            }
+            px[size_t(y) * width + x] = {out[0], out[1], out[2], src[size_t(y) * width + x].a};
+        }
+}
+
+void DifferenceOfGaussians(std::vector<Rgba>& px, int width, int height, double radius1, double radius2)
+{
+    std::vector<Rgba> a = px, b = px;
+    GaussianBlur(a, width, height, radius1, radius1, GaussFilter::Auto, Abyss::Clamp, false);
+    GaussianBlur(b, width, height, radius2, radius2, GaussFilter::Auto, Abyss::Clamp, false);
+    for (size_t i = 0; i < px.size(); ++i) {
+        auto diff = [](uint8_t p, uint8_t q) { return uint8_t(std::clamp(int(p) - int(q), 0, 255)); };
+        px[i] = {diff(a[i].r, b[i].r), diff(a[i].g, b[i].g), diff(a[i].b, b[i].b), px[i].a};
+    }
+}
+
+void EdgeDetect(std::vector<Rgba>& px, int width, int height, EdgeAlgorithm algorithm, double amount, EdgeBorder border)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    const std::vector<Rgba> src = px;
+    // One channel at (x, y), with the border behaviour past the edges.
+    auto at = [&](int x, int y, int c) -> double {
+        if (x < 0 || y < 0 || x >= width || y >= height) {
+            if (border == EdgeBorder::Black)
+                return 0;
+            if (border == EdgeBorder::Loop) {
+                x = (x % width + width) % width;
+                y = (y % height + height) % height;
+            } else {
+                x = std::clamp(x, 0, width - 1);
+                y = std::clamp(y, 0, height - 1);
+            }
+        }
+        const Rgba& p = src[size_t(y) * width + x];
+        return c == 0 ? p.r : c == 1 ? p.g : p.b;
+    };
+    // The eight Prewitt compass kernels (each rotated a step of 45 degrees).
+    static const int compass[8][9] = {{1, 1, 1, 1, -2, 1, -1, -1, -1}, {1, 1, 1, -1, -2, 1, -1, -1, 1}, {-1, 1, 1, -1, -2, 1, -1, 1, 1},
+        {-1, -1, 1, -1, -2, 1, 1, 1, 1}, {-1, -1, -1, 1, -2, 1, 1, 1, 1}, {1, -1, -1, 1, -2, -1, 1, 1, 1}, {1, 1, -1, 1, -2, -1, 1, 1, -1},
+        {1, 1, 1, 1, -2, -1, 1, -1, -1}};
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            uint8_t out[3];
+            for (int c = 0; c < 3; ++c) {
+                auto p = [&](int dx, int dy) { return at(x + dx, y + dy, c); };
+                double v = 0;
+                switch (algorithm) {
+                case EdgeAlgorithm::Sobel: {
+                    const double gx = -p(-1, -1) - 2 * p(-1, 0) - p(-1, 1) + p(1, -1) + 2 * p(1, 0) + p(1, 1);
+                    const double gy = -p(-1, -1) - 2 * p(0, -1) - p(1, -1) + p(-1, 1) + 2 * p(0, 1) + p(1, 1);
+                    v = std::hypot(gx, gy) / 4;
+                    break;
+                }
+                case EdgeAlgorithm::PrewittCompass: {
+                    double best = 0;
+                    for (const auto& k : compass) {
+                        double sum = 0;
+                        for (int j = 0; j < 9; ++j)
+                            sum += k[j] * p(j % 3 - 1, j / 3 - 1);
+                        best = std::max(best, sum);
+                    }
+                    v = best / 5;
+                    break;
+                }
+                case EdgeAlgorithm::Gradient: v = std::hypot(p(1, 0) - p(-1, 0), p(0, 1) - p(0, -1)) / 2; break;
+                case EdgeAlgorithm::Roberts: v = std::abs(p(0, 0) - p(1, 1)) + std::abs(p(1, 0) - p(0, 1)); break;
+                case EdgeAlgorithm::Differential: v = std::abs(p(1, 0) - p(0, 0)) + std::abs(p(0, 1) - p(0, 0)); break;
+                case EdgeAlgorithm::Laplace:
+                    v = std::abs(8 * p(0, 0) - p(-1, -1) - p(0, -1) - p(1, -1) - p(-1, 0) - p(1, 0) - p(-1, 1) - p(0, 1) - p(1, 1)) / 8;
+                    break;
+                }
+                out[c] = uint8_t(std::clamp(std::lround(v * amount), 0L, 255L));
+            }
+            px[size_t(y) * width + x] = {out[0], out[1], out[2], src[size_t(y) * width + x].a};
+        }
+}
+
+void ImageGradient(std::vector<Rgba>& px, int width, int height, GradientOutput output)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    // Brightness (luminance) per pixel, edges repeated.
+    std::vector<double> l(px.size());
+    for (size_t i = 0; i < px.size(); ++i)
+        l[i] = (0.299 * px[i].r + 0.587 * px[i].g + 0.114 * px[i].b) / 255;
+    auto at = [&](int x, int y) { return l[size_t(std::clamp(y, 0, height - 1)) * width + size_t(std::clamp(x, 0, width - 1))]; };
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const double gx = (at(x + 1, y) - at(x - 1, y)) / 2, gy = (at(x, y + 1) - at(x, y - 1)) / 2;
+            const double magnitude = std::min(1.0, std::hypot(gx, gy) * 2);
+            double direction = std::atan2(gy, gx) / (2 * 3.14159265358979);
+            if (direction < 0)
+                direction += 1;
+            Rgba& p = px[size_t(y) * width + x];
+            auto level = [](double v) { return uint8_t(std::clamp(std::lround(v * 255), 0L, 255L)); };
+            if (output == GradientOutput::Magnitude) {
+                const uint8_t v = level(magnitude);
+                p = {v, v, v, p.a};
+            } else if (output == GradientOutput::Direction) {
+                const uint8_t v = level(magnitude > 0 ? direction : 0);
+                p = {v, v, v, p.a};
+            } else {
+                // Hue from the direction, brightness from the magnitude.
+                const double h = direction * 6;
+                const double f = h - std::floor(h);
+                double r = 0, g = 0, b = 0;
+                switch (int(h) % 6) {
+                case 0: r = 1, g = f; break;
+                case 1: r = 1 - f, g = 1; break;
+                case 2: g = 1, b = f; break;
+                case 3: g = 1 - f, b = 1; break;
+                case 4: r = f, b = 1; break;
+                default: r = 1, b = 1 - f; break;
+                }
+                p = {level(r * magnitude), level(g * magnitude), level(b * magnitude), p.a};
+            }
+        }
 }
 
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn)

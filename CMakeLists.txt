@@ -113,6 +113,7 @@ add_executable(pictur
     src/ui/AdjustDialogs.cpp
     src/ui/PaletteDialogs.cpp
     src/gfx/HtmlLayer.cpp
+    src/gfx/SvgDraw.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)

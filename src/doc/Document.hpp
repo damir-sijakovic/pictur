@@ -30,15 +30,16 @@ struct Rgba {
     bool operator==(const Rgba&) const = default;
 };
 
-// Layer types: pixels you paint on, or HTML (markup laid out by RmlUi and drawn into px, the body being the image).
-enum class LayerKind { Raster, Html };
+// Layer types: pixels you paint on, HTML (laid out by RmlUi, the body being the image) or Vector (SVG); the markup
+// layers are drawn into px.
+enum class LayerKind { Raster, Html, Vector };
 
 struct Layer {
     std::string name;
     std::vector<Rgba> px;
     LayerKind kind = LayerKind::Raster;
-    std::string html;      // Html layers: the markup
-    std::string htmlShown; // what px was last drawn from (markup and size); differs when it needs drawing again
+    std::string markup;      // Html and Vector layers: the HTML or SVG
+    std::string markupShown; // what px was last drawn from (markup and size); differs when it needs drawing again
     bool visible = true;
     float opacity = 1.f;
     bool background = false; // the opaque Background layer: erasing paints the background colour
