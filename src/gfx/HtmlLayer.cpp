@@ -74,6 +74,22 @@ std::string HtmlToRml(const std::string& html, int width, int height)
         out += s.substr(last);
     }
     s = out;
+    // Borders: RmlUi's shorthand is width and colour only, so the style keyword goes ("none" is no width).
+    {
+        const std::regex decl(R"((border(?:-top|-right|-bottom|-left)?\s*:\s*)([^;"}]*))", std::regex::icase);
+        const std::regex styleWord(R"(\b(solid|dashed|dotted|double|groove|ridge|inset|outset|hidden)\b)", std::regex::icase);
+        const std::regex noneWord(R"(\bnone\b)", std::regex::icase);
+        std::string fixed;
+        size_t last = 0;
+        for (auto it = std::sregex_iterator(s.begin(), s.end(), decl); it != std::sregex_iterator(); ++it) {
+            const std::smatch& m = *it;
+            fixed += s.substr(last, size_t(m.position()) - last) + m[1].str();
+            fixed += std::regex_replace(std::regex_replace(m[2].str(), styleWord, ""), noneWord, "0px");
+            last = size_t(m.position() + m.length());
+        }
+        s = fixed + s.substr(last);
+    }
+    s = ReplaceAll(s, std::regex(R"(border-style\s*:[^;"}]*;?)", std::regex::icase), "");
     // "background: <colour>" (the common shorthand) as background-color.
     s = ReplaceAll(s, std::regex(R"(background\s*:\s*(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)|[a-zA-Z]+)\s*(;|"|\}))"), "background-color: $1$2");
 
@@ -95,15 +111,40 @@ std::string HtmlToRml(const std::string& html, int width, int height)
             const size_t end = s.rfind("</rml>");
             s = s.substr(0, at) + "<body>" + s.substr(at, end - at) + "</body></rml>";
         } else {
-            s = ReplaceAll(s, std::regex("^<rml>"), "<rml><body>");
-            s = ReplaceAll(s, std::regex("</rml>$"), "</body></rml>");
+            s = std::regex_replace(s, std::regex("<rml>"), "<rml><body>", std::regex_constants::format_first_only);
+            const size_t end = s.rfind("</rml>");
+            if (end != std::string::npos)
+                s.insert(end, "</body>");
         }
+    }
+    // <style> blocks outside the head (browsers take them anywhere; RmlUi only in the head) are gathered.
+    std::string styles;
+    {
+        const std::regex block(R"(<style(\s[^>]*)?>[\s\S]*?</style\s*>)", std::regex::icase);
+        const std::regex headBlock(R"(<head(\s[^>]*)?>[\s\S]*?</head\s*>)", std::regex::icase);
+        std::smatch head;
+        size_t headStart = std::string::npos, headEnd = std::string::npos;
+        if (std::regex_search(s, head, headBlock)) {
+            headStart = size_t(head.position());
+            headEnd = headStart + size_t(head.length());
+        }
+        std::string kept;
+        size_t last = 0;
+        for (auto it = std::sregex_iterator(s.begin(), s.end(), block); it != std::sregex_iterator(); ++it) {
+            const size_t at = size_t(it->position());
+            if (at >= headStart && at < headEnd)
+                continue; // already in the head
+            kept += s.substr(last, at - last);
+            styles += it->str();
+            last = at + size_t(it->length());
+        }
+        s = kept + s.substr(last);
     }
     // The base style first, so the page's own styles win.
     if (std::regex_search(s, std::regex(R"(<head(\s[^>]*)?>)", std::regex::icase)))
-        s = std::regex_replace(s, std::regex(R"((<head(\s[^>]*)?>))", std::regex::icase), "$1" + base, std::regex_constants::format_first_only);
+        s = std::regex_replace(s, std::regex(R"((<head(\s[^>]*)?>))", std::regex::icase), "$1" + base + styles, std::regex_constants::format_first_only);
     else
-        s = ReplaceAll(s, std::regex("^<rml>"), "<rml><head>" + base + "</head>");
+        s = std::regex_replace(s, std::regex("<rml>"), "<rml><head>" + base + styles + "</head>", std::regex_constants::format_first_only);
     return s;
 }
 
