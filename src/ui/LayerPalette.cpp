@@ -1,5 +1,6 @@
 #include "ui/LayerPalette.hpp"
 
+#include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
 
 #include <RmlUi/Core.h>
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <functional>
 
 namespace pictur::ui {
 
@@ -21,8 +23,8 @@ std::string Signature(doc::Document* d)
     if (d)
         for (int i = 0; i < d->LayerCount(); ++i) {
             const doc::Layer& l = d->Layers()[size_t(i)];
-            sig += std::format("{}|{}|{}|{}|{}|{}|{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
-                i == d->CurrentIndex(), int(l.kind));
+            sig += std::format("{}|{}|{}|{}|{}|{}|{}|{}|{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
+                i == d->CurrentIndex(), int(l.kind), l.kind == doc::LayerKind::Vector ? std::hash<std::string>{}(l.markup) : 0, l.selectedObject);
         }
     return sig;
 }
@@ -30,6 +32,12 @@ std::string Signature(doc::Document* d)
 } // namespace
 
 LayerPalette::LayerPalette(Rml::ElementDocument* doc, Host host) : doc_(doc), host_(std::move(host)) {}
+
+bool LayerPalette::Unfolded(const doc::Document* d, int layer, const std::string& path) const
+{
+    const auto it = unfolded_.find(d);
+    return it != unfolded_.end() && it->second.contains(std::format("{}#{}", layer, path));
+}
 
 int LayerPalette::RowIndex(Rml::Element* el) const
 {
@@ -47,7 +55,10 @@ void LayerPalette::Refresh()
     if (!list || !props)
         return;
 
-    const std::string sig = Signature(d);
+    std::string sig = Signature(d);
+    if (const auto it = unfolded_.find(d); it != unfolded_.end())
+        for (const std::string& k : it->second)
+            sig += "+" + k;
     if (sig == shown_)
         return;
     shown_ = sig;
@@ -58,10 +69,17 @@ void LayerPalette::Refresh()
             const doc::Layer& l = d->Layers()[size_t(i)];
             const bool current = i == d->CurrentIndex();
             // The layer type: raster dots, </> for an HTML layer, a vector mark for a vector (SVG) layer.
-            left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/>{})"
+            // A vector layer folds open to its objects ([+] / [-] before its icon).
+            const bool vector = l.kind == doc::LayerKind::Vector;
+            const std::vector<SvgObject> objects = vector ? SvgObjects(l.markup) : std::vector<SvgObject>{};
+            const bool open = vector && Unfolded(d, i, "");
+            const std::string fold = vector && !objects.empty()
+                ? std::format(R"(<div class="lfold" fold="" tip="Show or hide the layer's objects">{}</div>)", open ? "-" : "+")
+                : std::string();
+            left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/>{}{})"
                                 R"(<div class="lname" status="Click to select the layer, drag to change the layer order, double click for properties.">{}</div>)"
                                 R"(<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div>)",
-                current ? " sel" : "", i, i == 0 ? " last" : "",
+                current ? " sel" : "", i, i == 0 ? " last" : "", fold,
                 l.kind == doc::LayerKind::Html     ? R"(<div class="ldots" icon="code" style="icon-size: 14; color: #0060c0;"/>)"
                 : l.kind == doc::LayerKind::Vector ? R"(<div class="ldots" icon="vector" style="icon-size: 14; color: #b04000;"/>)"
                                                    : R"(<div class="ldots" paint="layer-raster"/>)",
@@ -70,6 +88,46 @@ void LayerPalette::Refresh()
                                  R"(<div class="lblend" tip="Layer Blend Mode" status="Choose how this layer blends with the layers below.">{}</div><div class="lblend-arrow"/>)"
                                  R"(<div class="llock{}" icon="{}" tip="Lock Transparency" status="Lock the transparency of this layer."/></div>)",
                 i, int(std::lround(l.opacity * 100)), doc::BlendModeName(l.blend), l.lockAlpha ? " on" : "", l.lockAlpha ? "lock" : "lock-open-off");
+            if (!open)
+                continue;
+            // The objects, top of the drawing first (SVG draws later elements on top), each group's members under it.
+            std::vector<const SvgObject*> shown;
+            std::vector<std::string> closedGroups;
+            for (const SvgObject& o : objects) {
+                const bool inClosed = std::any_of(closedGroups.begin(), closedGroups.end(), [&](const std::string& g) { return o.path.starts_with(g + "/"); });
+                if (inClosed)
+                    continue;
+                shown.push_back(&o);
+                if (o.hasChildren && !Unfolded(d, i, o.path))
+                    closedGroups.push_back(o.path);
+            }
+            // Reverse the order within each parent, keeping members under their group.
+            std::function<void(const std::string&, int)> emit = [&](const std::string& parent, int depth) {
+                std::vector<const SvgObject*> kids;
+                for (const SvgObject* o : shown) {
+                    const size_t slash = o->path.rfind('/');
+                    const std::string p = slash == std::string::npos ? std::string() : o->path.substr(0, slash);
+                    if (p == parent && o->depth == depth)
+                        kids.push_back(o);
+                }
+                for (auto it = kids.rbegin(); it != kids.rend(); ++it) {
+                    const SvgObject& o = **it;
+                    const bool last = it + 1 == kids.rend();
+                    const bool groupOpen = o.hasChildren && Unfolded(d, i, o.path);
+                    const std::string ofold = o.hasChildren
+                        ? std::format(R"(<div class="lfold" fold="{}" tip="Show or hide the group's objects">{}</div>)", o.path, groupOpen ? "-" : "+")
+                        : std::string();
+                    left += std::format(R"(<div class="layer-row obj-row{}" layer="{}" obj="{}"><div style="width: {}px;"/><div class="ltree{}"/>{})"
+                                        R"(<div class="ldots" paint="svg-object" kind="{}"/><div class="lname" status="Click to choose the object.">{}</div>)"
+                                        R"(<div class="leye{}" icon="eyeglass" tip="Object Visibility Toggle" status="Show or hide this object."><div class="lx" icon="x"/></div></div>)",
+                        l.selectedObject == o.path ? " osel" : "", i, o.path, 12 + 12 * depth, last ? " last" : "", ofold, o.kind, Escape(o.name),
+                        o.visible ? "" : " hidden");
+                    right += std::format(R"(<div class="lprop-row" layer="{}" obj="{}"/>)", i, o.path);
+                    if (groupOpen)
+                        emit(o.path, depth + 1);
+                }
+            };
+            emit("", 0);
         }
     }
     list->SetInnerRML(left);
@@ -115,6 +173,34 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return false;
     const int button = event.GetParameter<int>("button", 0);
     doc::Layer& l = d->Layers()[size_t(layer)];
+
+    // Fold boxes open and close a vector layer or a group.
+    if (Rml::Element* fold = ClosestClass(target, "lfold")) {
+        const std::string key = std::format("{}#{}", layer, Attr(fold, "fold"));
+        auto& set = unfolded_[d];
+        if (!set.erase(key))
+            set.insert(key);
+        Refresh();
+        return true;
+    }
+    // Object rows: choose the object, or show / hide it.
+    if (Rml::Element* row = ClosestClass(target, "obj-row")) {
+        const std::string path = Attr(row, "obj");
+        if (ClosestClass(target, "leye")) {
+            const bool hidden = ClosestClass(target, "leye")->IsClassSet("hidden");
+            d->PushStructureUndo("Object View");
+            if (SetSvgObjectVisible(l.markup, path, hidden)) {
+                d->modified = true;
+                host_.changed();
+            }
+            return true;
+        }
+        if (d->CurrentIndex() != layer)
+            d->SetCurrent(layer);
+        l.selectedObject = path;
+        host_.changed();
+        return true;
+    }
 
     if (ClosestClass(target, "leye")) {
         d->PushPropertiesUndo("Layer View");
@@ -173,6 +259,8 @@ bool LayerPalette::OnDoubleClick(Rml::Event& event)
     Rml::Element* target = event.GetTargetElement();
     if (!ClosestClass(target, "lname"))
         return false;
+    if (ClosestClass(target, "obj-row"))
+        return true; // objects have no Layer Properties
     const int layer = RowIndex(target);
     if (layer >= 0)
         host_.properties(layer);
@@ -187,6 +275,8 @@ void LayerPalette::ShowDropTarget(int target)
     Rml::ElementList rows;
     doc_->QuerySelectorAll(rows, "#layer-list .layer-row");
     for (Rml::Element* r : rows) {
+        if (r->IsClassSet("obj-row"))
+            continue; // layers move among layers
         const int i = r->GetAttribute<int>("layer", -1);
         // Moving up drops above the target row, moving down below it.
         r->SetClass("drop-above", i == target && target > dragLayer_);
@@ -210,6 +300,8 @@ void LayerPalette::OnMouseMove(Rml::Vector2f mouse)
     int target = -1;
     for (Rml::Element* r : rows) {
         const Rml::Vector2f p = Pos(r), s = Size(r);
+        if (r->IsClassSet("obj-row"))
+            continue;
         if (mouse.y >= p.y && mouse.y < p.y + s.y)
             target = r->GetAttribute<int>("layer", -1);
     }

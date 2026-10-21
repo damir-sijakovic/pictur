@@ -49,6 +49,12 @@ void EdgeDetect(std::vector<Rgba>& px, int width, int height, EdgeAlgorithm algo
 enum class GradientOutput { Magnitude, Direction, Both };
 void ImageGradient(std::vector<Rgba>& px, int width, int height, GradientOutput output);
 
+// Effects > Noise, as GIMP's.
+// CIE LCh Noise: each pixel's lightness (0..100), chroma (0..100) and hue (degrees) moved by random amounts up to
+// those distances, either way. Dulling (1..8) takes the smallest of that many draws, so higher dulling gives
+// subtler noise. The noise is fixed by the seed and the pixel position.
+void CieLchNoise(std::vector<Rgba>& px, int width, int height, int dulling, double lightness, double chroma, double hue, unsigned seed);
+
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 
 namespace pictur::doc {
 
@@ -331,6 +332,81 @@ void ImageGradient(std::vector<Rgba>& px, int width, int height, GradientOutput 
                 }
                 p = {level(r * magnitude), level(g * magnitude), level(b * magnitude), p.a};
             }
+        }
+}
+
+namespace {
+
+// A random number in 0..1 from a pixel position, a seed and a draw number (the same inputs give the same number).
+double Hash01(unsigned x, unsigned y, unsigned seed, unsigned n)
+{
+    uint64_t h = (uint64_t(x) * 0x9E3779B97F4A7C15ull) ^ (uint64_t(y) * 0xC2B2AE3D27D4EB4Full) ^ (uint64_t(seed) * 0x165667B19E3779F9ull) ^
+        (uint64_t(n) * 0xD6E8FEB86659FD93ull);
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdull;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ull;
+    h ^= h >> 33;
+    return double(h >> 11) / double(1ull << 53);
+}
+
+// sRGB to CIE Lab (D65) and back.
+void RgbToLab(double r, double g, double b, double& L, double& A, double& B)
+{
+    auto lin = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    r = lin(r), g = lin(g), b = lin(b);
+    const double x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b,
+                 z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    auto f = [](double t) { return t > 216.0 / 24389 ? std::cbrt(t) : (24389.0 / 27 * t + 16) / 116; };
+    const double fx = f(x), fy = f(y), fz = f(z);
+    L = 116 * fy - 16;
+    A = 500 * (fx - fy);
+    B = 200 * (fy - fz);
+}
+
+void LabToRgb(double L, double A, double B, double& r, double& g, double& b)
+{
+    const double fy = (L + 16) / 116, fx = fy + A / 500, fz = fy - B / 200;
+    auto inv = [](double t) { return t * t * t > 216.0 / 24389 ? t * t * t : (116 * t - 16) * 27 / 24389; };
+    const double x = inv(fx) * 0.95047, y = inv(fy), z = inv(fz) * 1.08883;
+    auto gam = [](double v) {
+        v = std::clamp(v, 0.0, 1.0);
+        return v <= 0.0031308 ? 12.92 * v : 1.055 * std::pow(v, 1 / 2.4) - 0.055;
+    };
+    r = gam(3.2406 * x - 1.5372 * y - 0.4986 * z);
+    g = gam(-0.9689 * x + 1.8758 * y + 0.0415 * z);
+    b = gam(0.0557 * x - 0.2040 * y + 1.0570 * z);
+}
+
+} // namespace
+
+void CieLchNoise(std::vector<Rgba>& px, int width, int height, int dulling, double lightness, double chroma, double hue, unsigned seed)
+{
+    dulling = std::clamp(dulling, 1, 8);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            Rgba& p = px[size_t(y) * width + x];
+            double L, A, B;
+            RgbToLab(p.r / 255.0, p.g / 255.0, p.b / 255.0, L, A, B);
+            double C = std::hypot(A, B), H = std::atan2(B, A) * 180 / 3.14159265358979;
+            unsigned n = 0;
+            // A random change up to 'distance', smaller the more draws dulling takes, either way.
+            auto change = [&](double distance) {
+                double r = Hash01(unsigned(x), unsigned(y), seed, n++);
+                for (int i = 1; i < dulling; ++i)
+                    r = std::min(r, Hash01(unsigned(x), unsigned(y), seed, n++));
+                return (Hash01(unsigned(x), unsigned(y), seed, n++) < 0.5 ? -1 : 1) * distance * r;
+            };
+            if (lightness > 0)
+                L = std::clamp(L + change(lightness), 0.0, 100.0);
+            if (chroma > 0)
+                C = std::clamp(C + change(chroma), 0.0, 100.0);
+            if (hue > 0 && C > 0)
+                H += change(hue); // wraps round the circle
+            const double a = C * std::cos(H * 3.14159265358979 / 180), b = C * std::sin(H * 3.14159265358979 / 180);
+            double r, g, bl;
+            LabToRgb(L, a, b, r, g, bl);
+            p = {uint8_t(std::lround(r * 255)), uint8_t(std::lround(g * 255)), uint8_t(std::lround(bl * 255)), p.a};
         }
 }
 

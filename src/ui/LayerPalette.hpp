@@ -1,12 +1,15 @@
 #pragma once
 // The Layer palette: one row per layer (top layer first) with name, visibility, opacity bar,
-// blend mode and transparency lock, as in Paint Shop Pro 7.
+// blend mode and transparency lock, as in Paint Shop Pro 7. A vector layer folds open to a tree of its SVG objects,
+// as PSP's vector layers show their objects.
 
 #include "doc/Document.hpp"
 
 #include <RmlUi/Core/Types.h>
 
 #include <functional>
+#include <map>
+#include <set>
 #include <string>
 
 namespace Rml {
@@ -51,6 +54,9 @@ private:
     Rml::ElementDocument* doc_;
     Host host_;
     std::string shown_; // signature of the rows currently built
+    // Unfolded vector layers and groups, per image: "layer index#object path" ("" path for the layer itself).
+    std::map<const doc::Document*, std::set<std::string>> unfolded_;
+    bool Unfolded(const doc::Document* d, int layer, const std::string& path) const;
     Drag drag_ = Drag::None;
     int dragLayer_ = -1;
     int dropTarget_ = -1;

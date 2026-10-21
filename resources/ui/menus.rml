@@ -183,11 +183,7 @@
     <mi cmd="fx.edge.gradient"><u>I</u>mage Gradient...</mi>
 </div>
 <div class="menu" id="m-fx-noise">
-    <mi cmd="fx.noise.add"><u>A</u>dd...</mi>
-    <mi cmd="fx.noise.despeckle"><u>D</u>especkle</mi>
-    <mi cmd="fx.noise.edgesmooth"><u>E</u>dge Preserving Smooth...</mi>
-    <mi cmd="fx.noise.median"><u>M</u>edian Filter...</mi>
-    <mi cmd="fx.noise.saltpepper"><u>S</u>alt and Pepper Filter...</mi>
+    <mi cmd="fx.noise.cielch"><u>C</u>IE lch Noise...</mi>
 </div>
 <div class="menu" id="m-fx-enhance">
     <mi cmd="fx.photo.balance">Automatic Color <u>B</u>alance...</mi>

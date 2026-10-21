@@ -952,12 +952,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
-               cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.")) {
+               cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") ||
+               cmd.starts_with("fx.noise.")) {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {

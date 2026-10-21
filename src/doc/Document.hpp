@@ -40,6 +40,7 @@ struct Layer {
     LayerKind kind = LayerKind::Raster;
     std::string markup;      // Html and Vector layers: the HTML or SVG
     std::string markupShown; // what px was last drawn from (markup and size); differs when it needs drawing again
+    std::string selectedObject; // Vector layers: the object chosen in the Layer palette (its SvgObject path), or ""
     bool visible = true;
     float opacity = 1.f;
     bool background = false; // the opaque Background layer: erasing paints the background colour

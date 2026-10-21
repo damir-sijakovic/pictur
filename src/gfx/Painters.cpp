@@ -309,6 +309,59 @@ void RegisterPainters(NvgRenderer& renderer)
         dot(11.4f, 11, 0x00C000);
     });
 
+    // Vector layer objects in the Layer palette: a small glyph per kind (attr kind), in PSP's red with a green node.
+    renderer.SetPainter("svg-object", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const std::string kind = el->GetAttribute<Rml::String>("kind", "path");
+        const float s = std::min(r.w, r.h) / 16.f, x = std::round(r.x), y = std::round(r.y);
+        auto P = [&](float px, float py) { return std::pair{x + px * s, y + py * s}; };
+        nvgBeginPath(vg);
+        if (kind == "ellipse") {
+            nvgEllipse(vg, x + 8 * s, y + 8 * s, 6 * s, 5 * s);
+        } else if (kind == "rect") {
+            nvgRect(vg, x + 2.5f * s, y + 3.5f * s, 11 * s, 9 * s);
+        } else if (kind == "line") {
+            auto [ax, ay] = P(2, 13);
+            auto [bx, by] = P(14, 3);
+            nvgMoveTo(vg, ax, ay);
+            nvgLineTo(vg, bx, by);
+        } else if (kind == "polygon") {
+            auto [ax, ay] = P(8, 2);
+            auto [bx, by] = P(14, 13);
+            auto [cx, cy] = P(2, 13);
+            nvgMoveTo(vg, ax, ay);
+            nvgLineTo(vg, bx, by);
+            nvgLineTo(vg, cx, cy);
+            nvgClosePath(vg);
+        } else if (kind == "group" || kind == "use") {
+            nvgRect(vg, x + 2.5f * s, y + 2.5f * s, 8 * s, 7 * s);
+            nvgRect(vg, x + 5.5f * s, y + 6.5f * s, 8 * s, 7 * s);
+        } else if (kind == "text") {
+            auto [ax, ay] = P(3, 3);
+            auto [bx, by] = P(13, 3);
+            auto [cx, cy] = P(8, 3);
+            auto [dx, dy] = P(8, 14);
+            nvgMoveTo(vg, ax, ay);
+            nvgLineTo(vg, bx, by);
+            nvgMoveTo(vg, cx, cy);
+            nvgLineTo(vg, dx, dy);
+        } else {
+            // A path: an S curve with a node.
+            auto [ax, ay] = P(2, 13);
+            auto [bx, by] = P(14, 3);
+            nvgMoveTo(vg, ax, ay);
+            nvgBezierTo(vg, x + 10 * s, y + 14 * s, x + 4 * s, y + 2 * s, bx, by);
+        }
+        nvgStrokeColor(vg, nvgRGB(200, 0, 0));
+        nvgStrokeWidth(vg, 1.4f);
+        nvgStroke(vg);
+        if (kind == "path" || kind == "line") {
+            nvgBeginPath(vg);
+            nvgCircle(vg, x + 13 * s, y + 4 * s, 2 * s);
+            nvgFillColor(vg, nvgRGB(0, 170, 0));
+            nvgFill(vg);
+        }
+    });
+
     // Solid colour from the "color" attribute (#rrggbb).
     renderer.SetPainter("swatch", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         const std::string c = el->GetAttribute<Rml::String>("color", "#000000");

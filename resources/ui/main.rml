@@ -1066,6 +1066,35 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-cielch" style="width: 342px;">
+    <div class="caption"><div class="ctitle">CIE lch Noise</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 330px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 158px;"><u>D</u>ulling:</div><input type="text" class="text" id="cn-dull" value="2" style="left: 92px; top: 154px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cn-dull-t" orient="h" side="before" min="1" max="8" value="2" ticks="11" for="cn-dull" style="left: 146px; top: 152px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 186px;"><u>L</u>ightness:</div><input type="text" class="text" id="cn-light" value="40.00" style="left: 92px; top: 182px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cn-light-t" orient="h" side="before" min="0" max="10000" value="4000" ticks="11" for="cn-light" div="100" decimals="2" style="left: 146px; top: 180px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 214px;"><u>C</u>hroma:</div><input type="text" class="text" id="cn-chroma" value="40.00" style="left: 92px; top: 210px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cn-chroma-t" orient="h" side="before" min="0" max="10000" value="4000" ticks="11" for="cn-chroma" div="100" decimals="2" style="left: 146px; top: 208px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 242px;"><u>H</u>ue:</div><input type="text" class="text" id="cn-hue" value="3.00" style="left: 92px; top: 238px; width: 46px; height: 20px;"/>
+        <div class="trackbar" paint="trackbar" id="cn-hue-t" orient="h" side="before" min="0" max="18000" value="300" ticks="11" for="cn-hue" div="100" decimals="2" style="left: 146px; top: 236px; width: 182px; height: 22px;"/>
+        <div style="left: 16px; top: 270px;">Random <u>s</u>eed:</div><input type="text" class="text" id="cn-seed" value="0" style="left: 110px; top: 266px; width: 90px; height: 20px;"/>
+        <div class="button" cmd="adj.newseed" style="left: 210px; top: 265px; width: 80px; height: 22px;">New Seed</div>
+        <div class="button default" cmd="dialog.ok" style="left: 29px; top: 300px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 115px; top: 300px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 201px; top: 300px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 287px; top: 299px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+
 <div class="dialog active adj-dialog" id="dlg-fx-dog" style="width: 342px;">
     <div class="caption"><div class="ctitle">Difference of Gaussians</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody adj-body" style="position: relative; height: 250px; padding: 0;">

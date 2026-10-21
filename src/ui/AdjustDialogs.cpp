@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <format>
 #include <numbers>
+#include <random>
 #include <sstream>
 
 namespace pictur::ui {
@@ -161,7 +162,8 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
         {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.highpass", "dlg-fx-highpass"},
-        {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"}};
+        {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"},
+        {"fx.noise.cielch", "dlg-fx-cielch"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -308,6 +310,13 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
     if (dialog == "dlg-fx-highpass") {
         const double stdDev = box("hp-stddev", 0, 1500, 4), contrast = box("hp-contrast", 0, 5, 1);
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::HighPass(px, w, h, stdDev, contrast); };
+        return true;
+    }
+    if (dialog == "dlg-fx-cielch") {
+        const int dulling = int(std::lround(box("cn-dull", 1, 8, 2)));
+        const double lightness = box("cn-light", 0, 100, 40), chroma = box("cn-chroma", 0, 100, 40), hue = box("cn-hue", 0, 180, 3);
+        const unsigned seed = unsigned(box("cn-seed", 0, 4294967295.0, 0));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::CieLchNoise(px, w, h, dulling, lightness, chroma, hue, seed); };
         return true;
     }
     if (dialog == "dlg-fx-dog") {
@@ -733,6 +742,10 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             ShowProof(dialog);
         else
             RestoreImage();
+    } else if (cmd == "adj.newseed") {
+        // A fresh random seed for the noise.
+        if (auto* seed = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("cn-seed")))
+            seed->SetValue(std::to_string(std::random_device{}() % 1000000000u));
     } else if (cmd == "adj.reset") {
         Rml::ElementList list;
         root->GetElementsByClassName(list, "numedit");
@@ -765,10 +778,11 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
         if (dialog == "dlg-fx-unsharp" || dialog == "dlg-fx-highpass" || dialog == "dlg-fx-nl" || dialog == "dlg-fx-dog" || dialog == "dlg-fx-edge" ||
-            dialog == "dlg-fx-gradient") {
+            dialog == "dlg-fx-gradient" || dialog == "dlg-fx-cielch") {
             static const std::pair<const char*, const char*> defaults[] = {{"um-radius", "3.00"}, {"um-amount", "0.500"},
                 {"um-threshold", "0.000"}, {"hp-stddev", "4.00"}, {"hp-contrast", "1.000"}, {"nl-alpha", "0.30"}, {"nl-radius", "0.33"},
-                {"dog-r1", "1.00"}, {"dog-r2", "2.00"}, {"ed-amount", "2.000"}};
+                {"dog-r1", "1.00"}, {"dog-r2", "2.00"}, {"ed-amount", "2.000"}, {"cn-dull", "2"}, {"cn-light", "40.00"},
+                {"cn-chroma", "40.00"}, {"cn-hue", "3.00"}, {"cn-seed", "0"}};
             for (const char* id : {"ed-alg", "ed-border", "ig-mode"})
                 if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id)))
                     select->SetSelection(0);
@@ -842,7 +856,8 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
         {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-highpass", "High Pass"}, {"dlg-fx-nl", "NL Filter"},
-        {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"}};
+        {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"},
+        {"dlg-fx-cielch", "CIE lch Noise"}};
     const auto it = names.find(dialog);
     const std::string name = it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
