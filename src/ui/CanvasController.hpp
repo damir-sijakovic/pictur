@@ -27,6 +27,7 @@ class Event;
 
 namespace pictur {
 struct Rect;
+struct PresetShape;
 }
 
 namespace pictur::ui {
@@ -47,6 +48,9 @@ public:
         std::function<const doc::Tube*(const std::string& name)> tube; // a picture tube, loaded on first use
         std::function<void(const std::string&)> status;
         std::function<void()> documentChanged; // pixels, undo state, layers or selection changed
+        std::function<const PresetShape*(const std::string& name)> shape; // a preset shape (resources/shapes)
+        // An SVG drawn into w x h pixels (off-screen); false when it cannot be.
+        std::function<bool(const std::string& svg, int w, int h, std::vector<doc::Rgba>& out)> rasterizeSvg;
     };
 
     CanvasController(Rml::ElementDocument* doc, WindowManager& windows, ToolOptions& tools, Host host);
@@ -82,7 +86,13 @@ public:
 
 private:
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape };
+
+    // Preset Shapes: the shape in the dragged box as an SVG element, in image coordinates.
+    std::string ShapeMarkup(bool forPreview) const;
+    void CommitShape();
+    doc::PointF shapeEnd_{};
+    bool shapeSquare_ = false; // Shift held at the press: the box stays square
 
     doc::BrushSettings ReadBrush() const;
     int ReadNum(const char* id, int fallback) const;

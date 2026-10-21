@@ -1,4 +1,8 @@
 #include "ui/CanvasController.hpp"
+
+#include "gfx/ShapeLibrary.hpp"
+#include "gfx/SvgDraw.hpp"
+#include "gfx/SvgTree.hpp"
 #include "app/Config.hpp"
 
 #include "gfx/NvgRenderer.hpp"
@@ -176,6 +180,17 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     // Deform handles may lie outside the image (still inside the window).
     if (deform_.image == image)
         DrawDeform(vg, r, image->zoom);
+    // The preset shape being dragged out, as it will be drawn.
+    if (action_ == Action::Shape && target_ == image) {
+        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(true));
+        std::string error;
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x, r.y, image->doc->Width() * image->zoom, image->doc->Height() * image->zoom);
+        nvgTranslate(vg, r.x, r.y);
+        nvgScale(vg, image->zoom, image->zoom);
+        DrawSvg(vg, svg, float(image->doc->Width()), float(image->doc->Height()), error);
+        nvgRestore(vg);
+    }
 }
 
 void CanvasController::DrawCursor(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
@@ -567,6 +582,13 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return true;
     }
 
+    if (id == "shapes") {
+        // Preset Shapes: drag a box from corner to corner (Shift keeps it square).
+        shapeEnd_ = {startImage_.x, startImage_.y};
+        shapeSquare_ = shift;
+        action_ = Action::Shape;
+        return true;
+    }
     if (id == "deform") {
         // Handles may lie outside the image, over the grey around it.
         if (deform_.image && deform_.image != image)
@@ -884,6 +906,14 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     case Action::Deform:
         DragDeform(ip);
         break;
+    case Action::Shape: {
+        shapeEnd_ = {ip.x, ip.y};
+        if (shapeSquare_) {
+            const float side = std::max(std::fabs(ip.x - startImage_.x), std::fabs(ip.y - startImage_.y));
+            shapeEnd_ = {startImage_.x + (ip.x < startImage_.x ? -side : side), startImage_.y + (ip.y < startImage_.y ? -side : side)};
+        }
+        break;
+    }
     case Action::CropMove: {
         const int dx = std::clamp(int(std::lround(ip.x - startImage_.x)), -cropFrom_.x0, d.Width() - cropFrom_.x1);
         const int dy = std::clamp(int(std::lround(ip.y - startImage_.y)), -cropFrom_.y0, d.Height() - cropFrom_.y1);
@@ -944,6 +974,8 @@ void CanvasController::OnMouseUp()
         else if (combine_ == doc::Combine::Replace && (target_->doc->HasSelection() || target_->doc->FloatingIndex() >= 0))
             CommitMask(doc::Mask(size_t(target_->doc->Width()) * target_->doc->Height(), 0), 0, "Select None");
     }
+    if (action_ == Action::Shape && target_)
+        CommitShape();
     if (action_ == Action::Move) {
         moveFrom_.clear();
         moveMaskFrom_.clear();
@@ -963,6 +995,117 @@ void CanvasController::SprayTo(doc::PointF to)
     stroke_->Spray(sprayAt_.x, sprayAt_.y, to.x, to.y, seconds, sprayRate_);
     sprayAt_ = to;
     lastDab_ = now_;
+}
+
+// ---- Preset Shapes --------------------------------------------------------------------
+
+std::string CanvasController::ShapeMarkup(bool forPreview) const
+{
+    std::string name;
+    if (Rml::Element* box = doc_->GetElementById("opt-shape"))
+        name = box->GetAttribute<Rml::String>("value", "");
+    const PresetShape* shape = host_.shape ? host_.shape(name) : nullptr;
+    if (!shape)
+        return {};
+    // The foreground style outlines, the background style fills; a null style draws no outline or no fill.
+    ShapeStyle style;
+    style.retain = ReadCheck("opt-retain", true);
+    style.antialias = ReadCheck("opt-aa", true);
+    style.strokeWidth = float(ReadNum("opt-width", 1));
+    style.stroke = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+    style.fill = host_.nullStyle(true) ? "none" : std::format("#{:06x}", host_.background() & 0xFFFFFF);
+    (void)forPreview;
+    return ShapeElement(*shape, startImage_.x, startImage_.y, shapeEnd_.x, shapeEnd_.y, style, "shape");
+}
+
+void CanvasController::CommitShape()
+{
+    doc::Document& d = *target_->doc;
+    if (std::fabs(shapeEnd_.x - startImage_.x) < 1 || std::fabs(shapeEnd_.y - startImage_.y) < 1)
+        return; // a click, no box
+    std::string name;
+    if (Rml::Element* box = doc_->GetElementById("opt-shape"))
+        name = box->GetAttribute<Rml::String>("value", "");
+    const PresetShape* shape = host_.shape ? host_.shape(name) : nullptr;
+    if (!shape) {
+        host_.status("No preset shape: add SVG files to resources/shapes.");
+        return;
+    }
+    const int w = d.Width(), h = d.Height();
+    if (ReadCheck("opt-vector", true)) {
+        // Create as vector: into the current vector layer, or a new one above the current layer.
+        d.PushStructureUndo("Preset Shapes");
+        if (d.Current().kind != doc::LayerKind::Vector) {
+            int n = 1;
+            auto taken = [&](const std::string& nm) {
+                return std::any_of(d.Layers().begin(), d.Layers().end(), [&](const doc::Layer& l) { return l.name == nm; });
+            };
+            while (taken("Vector" + std::to_string(n)))
+                ++n;
+            const int index = d.AddLayer("Vector" + std::to_string(n));
+            doc::Layer& layer = d.Layers()[size_t(index)];
+            layer.kind = doc::LayerKind::Vector;
+            layer.markup = "<svg xmlns=\"http://www.w3.org/2000/svg\">\n</svg>\n";
+        }
+        doc::Layer& layer = d.Current();
+        // The box in the layer's own SVG units (it may have a viewBox).
+        float sx = 1, sy = 1, ox = 0, oy = 0;
+        SvgUnitsOnImage(layer.markup, float(w), float(h), sx, sy, ox, oy);
+        ShapeStyle style;
+        style.retain = ReadCheck("opt-retain", true);
+        style.antialias = ReadCheck("opt-aa", true);
+        style.strokeWidth = float(ReadNum("opt-width", 1)) / std::max(0.001f, (sx + sy) / 2);
+        style.stroke = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+        style.fill = host_.nullStyle(true) ? "none" : std::format("#{:06x}", host_.background() & 0xFFFFFF);
+        std::string id = shape->name;
+        std::replace(id.begin(), id.end(), ' ', '_');
+        id = UniqueSvgId(layer.markup, id);
+        const std::string element = ShapeElement(*shape, (startImage_.x - ox) / sx, (startImage_.y - oy) / sy, (shapeEnd_.x - ox) / sx,
+            (shapeEnd_.y - oy) / sy, style, id);
+        std::string path;
+        if (AppendSvgObject(layer.markup, element, path))
+            layer.selectedObject = path;
+        d.modified = true;
+        host_.documentChanged();
+        return;
+    }
+    // As pixels, on a raster layer.
+    if (d.Current().kind != doc::LayerKind::Raster) {
+        host_.status("Shapes drawn as pixels need a raster layer (or tick Create as vector).");
+        return;
+    }
+    std::vector<doc::Rgba> px;
+    const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(false));
+    if (!host_.rasterizeSvg || !host_.rasterizeSvg(svg, w, h, px))
+        return;
+    const bool aa = ReadCheck("opt-aa", true);
+    d.BeginEdit();
+    doc::Layer& layer = d.Current();
+    const doc::IRect area = d.EditArea();
+    doc::IRect changed;
+    for (int y = area.y0; y < area.y1; ++y)
+        for (int x = area.x0; x < area.x1; ++x) {
+            const doc::Rgba s = px[size_t(y) * w + x];
+            float k = (aa ? s.a / 255.f : (s.a >= 128 ? 1.f : 0.f)) * d.SelectionAt(x, y) / 255.f;
+            if (k <= 0)
+                continue;
+            doc::Rgba& p = layer.px[size_t(y) * w + x];
+            if (layer.lockAlpha) {
+                // Lock transparency: only the colour of what is there changes.
+                if (p.a == 0)
+                    continue;
+                auto mix = [k](uint8_t src, uint8_t dst) { return uint8_t(std::lround(dst + (src - dst) * k)); };
+                p = {mix(s.r, p.r), mix(s.g, p.g), mix(s.b, p.b), p.a};
+            } else {
+                // The shape over the layer (the Background layer stays opaque).
+                const float da = p.a / 255.f, oa = k + da * (1 - k);
+                auto mix = [&](uint8_t src, uint8_t dst) { return uint8_t(std::clamp(std::lround((src * k + dst * da * (1 - k)) / oa), 0L, 255L)); };
+                p = {mix(s.r, p.r), mix(s.g, p.g), mix(s.b, p.b), layer.background ? uint8_t(255) : uint8_t(std::lround(oa * 255))};
+            }
+            changed = changed.Union({x, y, x + 1, y + 1});
+        }
+    d.EndEdit("Preset Shapes", changed);
+    host_.documentChanged();
 }
 
 void CanvasController::Update(double now)

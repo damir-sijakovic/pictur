@@ -115,6 +115,7 @@ add_executable(pictur
     src/gfx/HtmlLayer.cpp
     src/gfx/SvgDraw.cpp
     src/gfx/SvgTree.cpp
+    src/gfx/ShapeLibrary.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )
 target_include_directories(pictur PRIVATE src vendor/RmlUi-master/Backends)

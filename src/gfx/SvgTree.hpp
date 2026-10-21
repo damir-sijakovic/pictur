@@ -20,6 +20,11 @@ struct SvgObject {
 // The objects in drawing order (first drawn first), groups before what they hold. Empty when the SVG cannot be read.
 std::vector<SvgObject> SvgObjects(const std::string& svg);
 
+// Adds an element (SVG markup) at the top of the drawing, writing the SVG back; its object path in 'path'.
+bool AppendSvgObject(std::string& svg, const std::string& element, std::string& path);
+// An id not yet used in the SVG: base, else base2, base3...
+std::string UniqueSvgId(const std::string& svg, const std::string& base);
+
 // Shows or hides an object (display="none"), writing the SVG back. False when the path is not an object.
 bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible);
 

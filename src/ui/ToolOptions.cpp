@@ -374,12 +374,18 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Combo("opt-linestyle", "Line style:", {"Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"}, 0, 166)) + Row(Check("opt-aa", "Antialias", true)) +
             Row(Check("opt-vector", "Create as vector", true)) + Row(Check("opt-close", "Close path", false));
         break;
-    case ToolKind::Shapes:
-        page = Row(Combo("opt-shapetype", "Shape type:", {"Rectangle", "Ellipse", "Circle", "Star 1", "Star 2", "Arrow 1", "Arrow 2", "Callout", "Heart", "Octagon", "Pentagon", "Triangle"}, 0, 120) +
-                   Num("opt-width", "Width:", 1, 1, 255)) +
-            Row(Combo("opt-linestyle", "Line style:", {"Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"}, 0, 166)) + Row(Check("opt-retain", "Retain style", false)) +
-            Row(Check("opt-aa", "Antialias", true)) + Row(Check("opt-vector", "Create as vector", true));
+    case ToolKind::Shapes: {
+        // As in PSP: the shape (preview with a picker) beside Retain style, Antialias and Create as vector; the line
+        // width below. Shapes are the SVG files in resources/shapes.
+        const std::string first = shapes_.empty() ? std::string() : shapes_.front();
+        page = Row(std::format(R"(<div class="shape-box"><div id="opt-shape" class="valuebox shape-preview" paint="shape-thumb" value="{}" tip="Click to choose a shape"/>)"
+                               R"(<div id="opt-shape-drop" icon="filled/caret-down" tip="Choose a shape"/></div>)",
+                       Escape(first)) +
+                   R"(<div style="display: flex; flex-direction: column; margin-left: 8px;">)" + Check("opt-retain", "Retain style", true) +
+                   Check("opt-aa", "Antialias", true) + Check("opt-vector", "Create as vector", true) + "</div>") +
+            Row(Num("opt-width", "Line width:", 1, 1, 255));
         break;
+    }
     }
     // Second tab: cursor and tablet options, shared by all tools; the tablet only affects painting tools.
     const bool painting = t.kind == ToolKind::Brush || t.kind == ToolKind::Eraser || t.kind == ToolKind::Retouch ||
@@ -501,6 +507,34 @@ void ToolOptions::OpenTubePicker()
     picker->SetClass("shown", true);
 }
 
+void ToolOptions::OpenShapePicker()
+{
+    Rml::Element* picker = doc_->GetElementById("shape-picker");
+    Rml::Element* box = doc_->GetElementById("opt-shape");
+    if (!picker || !box)
+        return;
+    const std::string current = Attr(box, "value");
+    std::string rml;
+    for (const std::string& name : shapes_)
+        rml += std::format(R"(<div class="shape-item{}" shape="{}" tip="{}"><div class="shape-thumb" paint="shape-thumb" shape="{}"/><div class="pp-name">{}</div></div>)",
+            name == current ? " sel" : "", Escape(name), Escape(name), Escape(name), Escape(name));
+    picker->SetInnerRML(rml);
+    // Below the preview, as in PSP.
+    const Rml::Vector2f p = Pos(box);
+    const Rml::Vector2i dim = doc_->GetContext()->GetDimensions();
+    SetPx(picker, "left", std::clamp(p.x - 10, 0.f, float(dim.x) - 175));
+    SetPx(picker, "top", std::clamp(p.y + Size(box).y, 0.f, float(dim.y) - 300));
+    picker->SetClass("shown", true);
+}
+
+void ToolOptions::CloseShapePicker()
+{
+    if (Rml::Element* picker = doc_->GetElementById("shape-picker")) {
+        picker->SetClass("shown", false);
+        picker->SetInnerRML("");
+    }
+}
+
 void ToolOptions::CloseTubePicker()
 {
     if (Rml::Element* picker = doc_->GetElementById("tube-picker")) {
@@ -538,6 +572,20 @@ bool ToolOptions::OnClick(Rml::Event& event)
             OpenTubePicker();
         return true;
     }
+    if (target->GetId() == "opt-shape" || target->GetId() == "opt-shape-drop") {
+        Rml::Element* picker = doc_->GetElementById("shape-picker");
+        if (picker && picker->IsClassSet("shown"))
+            CloseShapePicker();
+        else
+            OpenShapePicker();
+        return true;
+    }
+    if (Rml::Element* item = ClosestClass(target, "shape-item")) {
+        if (Rml::Element* box = doc_->GetElementById("opt-shape"))
+            box->SetAttribute("value", Attr(item, "shape"));
+        CloseShapePicker();
+        return true;
+    }
     if (Rml::Element* item = ClosestClass(target, "tube-item")) {
         ChooseTube(Attr(item, "tube"));
         CloseTubePicker();
@@ -567,6 +615,9 @@ bool ToolOptions::OnClick(Rml::Event& event)
 bool ToolOptions::OnMouseDown(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    if (Rml::Element* picker = doc_->GetElementById("shape-picker"); picker && picker->IsClassSet("shown") && !IsInside(target, picker) &&
+        target->GetId() != "opt-shape" && target->GetId() != "opt-shape-drop")
+        CloseShapePicker();
     if (Rml::Element* picker = doc_->GetElementById("tube-picker"); picker && picker->IsClassSet("shown") && !IsInside(target, picker) &&
         target->GetId() != "opt-tube" && target->GetId() != "opt-tube-drop")
         CloseTubePicker();

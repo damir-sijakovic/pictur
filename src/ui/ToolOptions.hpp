@@ -49,6 +49,10 @@ public:
     const CursorOptions& Cursor() const { return cursor_; }
     // The tubes in resources/tubes (set by App before the options are built).
     void SetTubes(std::vector<TubeChoice> tubes) { tubes_ = std::move(tubes); }
+    // Preset Shapes: the shape names (resources/shapes), and the picker beside the shape preview.
+    void SetShapes(std::vector<std::string> shapes) { shapes_ = std::move(shapes); }
+    void OpenShapePicker();
+    void CloseShapePicker();
     const std::vector<TubeChoice>& Tubes() const { return tubes_; }
     // Tube picker (a popup beside the Tool Options preview).
     void OpenTubePicker();
@@ -86,6 +90,7 @@ private:
     Rml::Element* barDrag_ = nullptr;
     CursorOptions cursor_;
     std::vector<TubeChoice> tubes_;
+    std::vector<std::string> shapes_;
     std::string retouchMode_ = "0"; // retouch mode whose brush the options show
     std::string tab_ = "main"; // shown Tool Options page ("main", "extra", "cursor"), kept when switching tools
 };

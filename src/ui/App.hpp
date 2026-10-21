@@ -8,6 +8,7 @@
 #include "ui/LayerPalette.hpp"
 #include "ui/MenuController.hpp"
 #include "gfx/HtmlLayer.hpp"
+#include "gfx/ShapeLibrary.hpp"
 #include "ui/AdjustDialogs.hpp"
 #include "ui/ImageDialogs.hpp"
 #include "ui/PaletteDialogs.hpp"
@@ -170,6 +171,8 @@ private:
     bool fullScreen_ = false;
     bool captureRequested_ = false;
     std::unique_ptr<HtmlLayerRenderer> html_;
+    NVGcontext* vg_ = nullptr;       // for off-screen drawing outside the frame (shapes drawn as pixels)
+    std::unique_ptr<ShapeLibrary> shapes_; // resources/shapes
     doc::Document* htmlDoc_ = nullptr; // the layer Html Edit shows
     int htmlLayer_ = -1;
     std::string htmlSynced_;  // markup the box and the layer agreed on last

@@ -110,6 +110,33 @@ std::vector<SvgObject> SvgObjects(const std::string& svg)
     return out;
 }
 
+bool AppendSvgObject(std::string& svg, const std::string& element, std::string& path)
+{
+    pugi::xml_document doc, part;
+    if (!doc.load_string(svg.c_str(), kParse) || !part.load_string(element.c_str()) || !part.document_element())
+        return false;
+    pugi::xml_node root = doc.document_element();
+    int index = 0;
+    for (pugi::xml_node c : root.children())
+        if (c.type() == pugi::node_element)
+            ++index;
+    root.append_copy(part.document_element());
+    path = std::to_string(index);
+    std::ostringstream out;
+    doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
+    svg = out.str();
+    return true;
+}
+
+std::string UniqueSvgId(const std::string& svg, const std::string& base)
+{
+    for (int n = 1;; ++n) {
+        const std::string id = n == 1 ? base : base + std::to_string(n);
+        if (svg.find("id=\"" + id + "\"") == std::string::npos)
+            return id;
+    }
+}
+
 bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible)
 {
     pugi::xml_document doc;

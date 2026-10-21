@@ -441,6 +441,7 @@ struct Style {
     float strokeWidth = 1, opacity = 1, fillOpacity = 1, strokeOpacity = 1, miterLimit = 4;
     std::string fillRule = "nonzero", lineCap = "butt", lineJoin = "miter";
     bool visible = true;
+    bool crisp = false; // shape-rendering crispEdges / optimizeSpeed: no antialiasing
 };
 
 // The element's presentation attributes and style="" declarations over the inherited style.
@@ -450,7 +451,7 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
     s.opacity = 1; // opacity is not inherited (it multiplies down through NanoVG's global alpha)
     std::map<std::string, std::string> props;
     for (const char* name : {"fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "fill-rule", "stroke-linecap",
-             "stroke-linejoin", "stroke-miterlimit", "visibility", "display"})
+             "stroke-linejoin", "stroke-miterlimit", "visibility", "display", "shape-rendering"})
         if (pugi::xml_attribute a = el.attribute(name))
             props[name] = a.value();
     // style="name: value; ..." wins over the attributes.
@@ -488,6 +489,8 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
             s.visible = Lower(v) == "visible" || Lower(v) == "inherit";
         else if (k == "display" && Lower(v) == "none")
             s.visible = false;
+        else if (k == "shape-rendering")
+            s.crisp = Lower(v) == "crispedges" || Lower(v) == "optimizespeed";
     }
     return s;
 }
@@ -743,6 +746,13 @@ private:
 
     void Paint(const Path& path, const Style& style, bool openShape)
     {
+        nvgShapeAntiAlias(vg_, style.crisp ? 0 : 1);
+        PaintShape(path, style, openShape);
+        nvgShapeAntiAlias(vg_, 1);
+    }
+
+    void PaintShape(const Path& path, const Style& style, bool openShape)
+    {
         const auto flat = Flatten(path);
         std::array<float, 4> bbox{1e9f, 1e9f, -1e9f, -1e9f};
         for (const auto& sp : flat)
@@ -825,6 +835,50 @@ private:
 
 } // namespace
 
+namespace {
+
+// The root viewBox placed on the image (preserveAspectRatio); false without a usable viewBox.
+bool RootPlacement(const pugi::xml_node& root, float width, float height, float& sx, float& sy, float& tx, float& ty, std::vector<float>& box)
+{
+    box = Numbers(root.attribute("viewBox").value());
+    if (box.size() != 4 || box[2] <= 0 || box[3] <= 0)
+        return false;
+    const std::string par = Lower(root.attribute("preserveAspectRatio").value());
+    sx = width / box[2];
+    sy = height / box[3];
+    tx = ty = 0;
+    if (par.find("none") == std::string::npos) {
+        const bool slice = par.find("slice") != std::string::npos;
+        const float s = slice ? std::max(sx, sy) : std::min(sx, sy);
+        sx = sy = s;
+        const std::string align = par.empty() ? "xmidymid" : par.substr(0, par.find(' '));
+        const float fx = align.find("xmin") != std::string::npos ? 0.f : align.find("xmax") != std::string::npos ? 1.f : 0.5f;
+        const float fy = align.find("ymin") != std::string::npos ? 0.f : align.find("ymax") != std::string::npos ? 1.f : 0.5f;
+        tx = (width - box[2] * s) * fx;
+        ty = (height - box[3] * s) * fy;
+    }
+    // Image = s * (unit - box origin) + t.
+    tx -= box[0] * sx;
+    ty -= box[1] * sy;
+    return true;
+}
+
+} // namespace
+
+void SvgUnitsOnImage(const std::string& svg, float width, float height, float& scaleX, float& scaleY, float& offsetX, float& offsetY)
+{
+    scaleX = scaleY = 1;
+    offsetX = offsetY = 0;
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str()))
+        return;
+    std::vector<float> box;
+    if (!RootPlacement(doc.document_element(), width, height, scaleX, scaleY, offsetX, offsetY, box)) {
+        scaleX = scaleY = 1;
+        offsetX = offsetY = 0;
+    }
+}
+
 bool DrawSvg(NVGcontext* vg, const std::string& svg, float width, float height, std::string& error)
 {
     pugi::xml_document doc;
@@ -840,25 +894,11 @@ bool DrawSvg(NVGcontext* vg, const std::string& svg, float width, float height, 
     }
     nvgSave(vg);
     // The root viewBox scaled into the image (preserveAspectRatio); without one, a unit is a pixel.
-    float vw = width, vh = height;
-    const std::vector<float> box = Numbers(root.attribute("viewBox").value());
-    if (box.size() == 4 && box[2] > 0 && box[3] > 0) {
-        const std::string par = Lower(root.attribute("preserveAspectRatio").value());
-        float sx = width / box[2], sy = height / box[3];
-        float tx = 0, ty = 0;
-        if (par.find("none") == std::string::npos) {
-            const bool slice = par.find("slice") != std::string::npos;
-            const float s = slice ? std::max(sx, sy) : std::min(sx, sy);
-            sx = sy = s;
-            const std::string align = par.empty() ? "xmidymid" : par.substr(0, par.find(' '));
-            const float fx = align.find("xmin") != std::string::npos ? 0.f : align.find("xmax") != std::string::npos ? 1.f : 0.5f;
-            const float fy = align.find("ymin") != std::string::npos ? 0.f : align.find("ymax") != std::string::npos ? 1.f : 0.5f;
-            tx = (width - box[2] * s) * fx;
-            ty = (height - box[3] * s) * fy;
-        }
+    float vw = width, vh = height, sx = 1, sy = 1, tx = 0, ty = 0;
+    std::vector<float> box;
+    if (RootPlacement(root, width, height, sx, sy, tx, ty, box)) {
         nvgTranslate(vg, tx, ty);
         nvgScale(vg, sx, sy);
-        nvgTranslate(vg, -box[0], -box[1]);
         vw = box[2];
         vh = box[3];
     }

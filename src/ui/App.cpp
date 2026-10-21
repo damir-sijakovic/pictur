@@ -4,6 +4,7 @@
 
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
+#include "gfx/SvgDraw.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/EditOps.hpp"
 #include "doc/ImageFile.hpp"
@@ -116,11 +117,31 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         });
         tools_->SetTubes(std::move(choices));
     }
+    // Preset Shapes: the SVG files in resources/shapes.
+    shapes_ = std::make_unique<ShapeLibrary>(resourceDir + "/shapes");
+    shapes_->Load();
+    {
+        std::vector<std::string> names;
+        for (const PresetShape& shape : shapes_->Shapes())
+            names.push_back(shape.name);
+        tools_->SetShapes(std::move(names));
+        if (shapes_->Skipped() > 0)
+            std::fprintf(stderr, "resources/shapes: %d file(s) named .svg are not SVG and were left out\n", shapes_->Skipped());
+    }
     tools_->BuildToolStrip();
     tools_->Select("arrow");
     ToolOptions::BuildNumEdits(doc_);
 
     CanvasController::Host host;
+    host.shape = [this](const std::string& name) { return shapes_ ? shapes_->Find(name) : nullptr; };
+    host.rasterizeSvg = [this](const std::string& svg, int w, int h, std::vector<doc::Rgba>& out) {
+        if (!vg_)
+            return false;
+        if (!html_)
+            html_ = std::make_unique<HtmlLayerRenderer>(vg_, *renderer_);
+        std::string error;
+        return html_->RenderSvg(svg, w, h, out, error);
+    };
     host.foreground = [this] { return ImageColor(fg_); };
     host.background = [this] { return ImageColor(bg_); };
     host.setColor = [this](unsigned rgb, bool background) {
@@ -149,6 +170,26 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         const char* name = std::getenv("USER");
         user->SetInnerRML(Escape(name ? name : ""));
     }
+    // Preset shape thumbnails (the picker and the Tool Options preview): the shape on white, fitted with a margin.
+    renderer.SetPainter("shape-thumb", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        nvgBeginPath(vg);
+        nvgRect(vg, r.x, r.y, r.w, r.h);
+        nvgFillColor(vg, nvgRGB(255, 255, 255));
+        nvgFill(vg);
+        std::string name = Attr(el, "shape");
+        if (name.empty())
+            name = Attr(el, "value");
+        const PresetShape* shape = shapes_ ? shapes_->Find(name) : nullptr;
+        if (!shape)
+            return;
+        const float pad = 4;
+        std::string error;
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x, r.y, r.w, r.h);
+        nvgTranslate(vg, r.x + pad, r.y + pad);
+        DrawSvg(vg, shape->markup, r.w - 2 * pad, r.h - 2 * pad, error);
+        nvgRestore(vg);
+    });
     renderer.SetPainter("full-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { DrawPreview(vg, r); });
     // Splash photo, scaled to cover its box and centred (CSS "center / cover").
     renderer.SetPainter("splash-image", [this, file = resourceDir + "/splash/image.jpg"](NVGcontext* vg, Rml::Element*, const Rect& r) {
@@ -1535,6 +1576,7 @@ void App::ShowSplash()
 
 void App::RenderHtmlLayers(NVGcontext* vg)
 {
+    vg_ = vg;
     for (const auto& im : windows_->Images()) {
         doc::Document& d = *im->doc;
         for (doc::Layer& layer : d.Layers()) {

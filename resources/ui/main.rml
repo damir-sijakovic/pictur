@@ -1300,6 +1300,9 @@
 <!-- Picture tube picker, opened from the Tool Options preview -->
 <div id="tube-picker"></div>
 
+<!-- Preset Shapes picker, opened from the Tool Options preview -->
+<div id="shape-picker"></div>
+
 <div id="tooltip"></div>
 
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
