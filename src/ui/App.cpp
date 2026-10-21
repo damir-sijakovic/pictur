@@ -742,7 +742,7 @@ void App::SaveAs(WindowManager::Image* image, bool copy, std::function<void()> t
         name = FileName(image->doc->path);
     }
     if (!doc::Document::CanSave(name))
-        name = fs::path(name).replace_extension("png").string();
+        name = fs::path(name).replace_extension("pictur").string();
     if (dir.empty())
         dir = Conf().String("files.start_dir", "");
     if (dir.empty())

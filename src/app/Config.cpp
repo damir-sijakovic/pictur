@@ -31,6 +31,7 @@ undo_levels = 64           ; undo steps kept per image
 
 [files]
 jpeg_quality = 90          ; 1..100
+jxl_effort = 3             ; .pictur raster layers (lossless JPEG XL): 1 fastest .. 9 smallest
 start_dir =                ; folder the Open dialog starts in when there is no recent folder
 
 [performance]

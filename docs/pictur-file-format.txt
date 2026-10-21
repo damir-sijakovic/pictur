@@ -1,0 +1,252 @@
+PICTUR IMAGE FILE FORMAT (.pictur)
+==================================
+
+Format version: 1
+Implementation: src/doc/PicturFile.cpp
+
+
+1. OVERVIEW
+-----------
+
+A .pictur file is Pictur's own image format. It keeps every layer exactly as it is edited:
+raster layers as pixels, vector layers as SVG and HTML layers as HTML. Nothing is flattened.
+
+The file is an ordinary ZIP archive. Everything inside it is a plain file that can be read with
+standard tools (unzip, a text editor, a JPEG XL viewer).
+
+    drawing.pictur
+        mimetype
+        info.conf
+        thumbnail.png
+        layer_0_raster/
+            layer.conf
+            pixels.jxl
+        layer_1_vector/
+            layer.conf
+            image.svg
+        layer_2_html/
+            layer.conf
+            index.html
+
+
+2. ZIP CONTAINER
+----------------
+
+- Standard ZIP. Entry names are UTF-8 and use "/" as the folder separator.
+- "mimetype" MUST be the first entry and MUST be stored uncompressed. This makes the file
+  recognisable from its first bytes: with no extra field in its local header (as libzip writes
+  it), the text "mimetypeapplication/x-pictur" appears at byte 30.
+- Files that are already compressed (pixels.jxl, thumbnail.png, mimetype) are stored
+  uncompressed (method 0). Text files (.conf, .svg, .html) are deflated (method 8).
+- Readers MUST accept any compression method their ZIP library supports, and any entry order
+  after "mimetype".
+- Readers MUST ignore entries they do not know. Future versions may add files.
+
+Writers should not overwrite an existing file in place: write a temporary file and rename it
+over the old one, so a failed save keeps the old file. (libzip does this.)
+
+
+3. ENTRIES
+----------
+
+3.1 mimetype
+
+    application/x-pictur
+
+ASCII, no line break. Readers trim surrounding white space before comparing.
+
+
+3.2 info.conf
+
+Information about the whole image, in the .conf format (section 4). Keys:
+
+    format          Integer. The format version, 1 for this document. REQUIRED.
+    width           Integer, pixels, > 0. REQUIRED.
+    height          Integer, pixels, > 0. REQUIRED.
+    layers          Integer. Number of layers (informative; readers count the layer folders).
+    current_layer   Integer. Index of the active layer (0 = bottom). Default 0.
+    color_mode      "rgb", "greyscale" or "palette". Default "rgb".
+    palette         Palette and greyscale images: the colours, separated by spaces,
+                    each "#rrggbb" (lower-case hex), e.g. "#000000 #010101 ... #ffffff".
+                    If missing or empty, the image is opened as rgb.
+    title           Creator information (Image > Image Information). Free text.
+    artist
+    copyright
+    description
+    created         Integer. Creation time, seconds since 1970-01-01 UTC.
+    modified        Integer. Last modification time, seconds since 1970-01-01 UTC.
+
+Example:
+
+    ; Pictur image
+    format = 1
+    width = 320
+    height = 200
+    layers = 4
+    current_layer = 3
+    color_mode = rgb
+    title = Round trip
+    artist =
+    copyright =
+    description = two\nlines; with = signs
+    created = 1792601562
+    modified = 1792601562
+
+
+3.3 thumbnail.png
+
+The flattened image (all visible layers composited), scaled down with a box filter so that its
+larger side is at most 256 pixels. Smaller images are stored at their own size. 8-bit RGBA PNG.
+
+Only for previews (file dialogs, file managers). Readers MUST NOT use it as image data, and a
+missing thumbnail is not an error.
+
+
+3.4 Layer folders
+
+Each layer is one folder named
+
+    layer_<index>_<kind>/
+
+    index   Decimal integer, the position in the layer stack. 0 is the bottom layer; higher
+            numbers are drawn on top.
+    kind    "raster", "vector" or "html".
+
+Readers order the layers by index. Indices should run 0, 1, 2 ... without gaps (writers renumber
+on every save), but readers only rely on their order. The kind in layer.conf takes precedence
+over the kind in the folder name.
+
+Every layer folder holds a layer.conf and one data file for its kind.
+
+
+3.5 layer.conf
+
+The layer's settings, in the .conf format (section 4). Keys and defaults:
+
+    name        Free text. The layer's name.                     Default "Layer<index + 1>"
+    kind        "raster", "vector" or "html".                    Default: from the folder name
+    visible     "true" or "false".                               Default true
+    opacity     Decimal number, 0 to 1.                          Default 1
+    blend       Blend mode (see below).                          Default normal
+    lock_alpha  "true" or "false". Lock transparency: painting   Default false
+                keeps each pixel's alpha.
+    background  "true" or "false". The opaque Background layer:  Default false
+                erasing paints the background colour.
+    group       Integer. Layer group number, 0 = none.           Default 0
+
+Blend modes (Paint Shop Pro 7's list):
+
+    normal  darken  lighten  hue  saturation  color  luminance  multiply  screen  dissolve
+    overlay  hard_light  soft_light  difference  dodge  burn  exclusion
+
+An unknown blend mode is read as normal.
+
+Example:
+
+    name = Shadow
+    kind = raster
+    visible = true
+    opacity = 0.75
+    blend = hard_light
+    lock_alpha = false
+    background = false
+    group = 0
+
+
+3.6 Raster layers: pixels.jxl
+
+The layer's pixels as a lossless JPEG XL image (ISO/IEC 18181), the same size as the image
+(width x height from info.conf). Layers are not offset or cropped.
+
+- 8 bits per sample, sRGB, straight (not premultiplied) alpha.
+- The writer stores only the channels the pixels need:
+      all pixels grey (R = G = B)  ->  1 colour channel (greyscale), else 3 (RGB)
+      all pixels opaque (A = 255)  ->  no alpha channel, else an 8-bit alpha channel
+  Readers decode to RGBA; missing alpha means opaque.
+- Encoding MUST be lossless (modular mode, uses_original_profile). The reader expects exactly the
+  pixels that were saved.
+- Encoder effort is up to the writer. Pictur uses files.jxl_effort from pictur.conf
+  (default 3; 1 = fastest, 9 = smallest).
+
+Measured on a 1000 x 1333 photo (PNG 1.65 MB): effort 3 is 23 % smaller than PNG in 0.16 s,
+effort 7 is 34 % smaller in 2.3 s.
+
+A raster layer without pixels.jxl, or with a pixels.jxl of the wrong size, makes the file
+unreadable.
+
+
+3.7 Vector layers: image.svg
+
+The layer's SVG document, UTF-8, exactly as edited. Pictur draws it over the image with one SVG
+unit per pixel, or fitted to the image when the root <svg> has a viewBox.
+
+Pixels are not stored: the reader draws the layer from the SVG when the image opens.
+
+Pictur draws a subset of SVG 1.1 (see src/gfx/SvgDraw.hpp). Other elements are kept in the file
+unchanged.
+
+
+3.8 HTML layers: index.html
+
+The layer's HTML document, UTF-8, exactly as edited. The <body> is the image area, width x height
+pixels. Pictur lays it out with RmlUi (a subset of HTML and CSS).
+
+Pixels are not stored: the reader draws the layer from the HTML when the image opens.
+
+
+4. THE .conf FORMAT
+-------------------
+
+info.conf and layer.conf are UTF-8 text, one setting per line:
+
+    key = value
+
+- White space around the key and the value is ignored.
+- Lines starting with ";" or "#" are comments. Blank lines are ignored.
+- There are no inline comments: ";" and "=" inside a value are part of the value.
+  (Only the first "=" on a line separates key and value.)
+- There are no sections.
+- Values are one line. A backslash escapes:
+      \n   line break
+      \\   backslash
+  Any other character after a backslash stands for itself. Writers drop carriage returns.
+- Unknown keys MUST be ignored. Missing keys take their defaults.
+- Booleans are written "true" / "false". Readers also accept "1" and "yes" as true.
+
+
+5. READING
+----------
+
+A reader:
+
+1. Opens the ZIP. Not a ZIP: not a Pictur image.
+2. Reads "mimetype" and checks that it is "application/x-pictur".
+3. Reads info.conf. If "format" is greater than the version the reader knows, it refuses the file
+   ("made by a newer Pictur") instead of guessing.
+4. Checks width and height (positive; Pictur refuses more than 2^30 pixels).
+5. Finds every entry whose name starts with "layer_", takes the number after "layer_" and the
+   folder name up to the first "/", and sorts the folders by number.
+6. For each folder reads layer.conf, then pixels.jxl, image.svg or index.html.
+7. Draws vector and HTML layers from their markup.
+
+At least one layer folder is required.
+
+
+6. VERSIONING
+-------------
+
+"format" in info.conf is increased only when an older reader would read the file wrongly. Adding
+keys or entries that older readers can safely ignore does not change it.
+
+
+7. NOT YET STORED
+-----------------
+
+Version 1 does not store:
+
+- the selection and masks
+- the undo history
+- floating selections (saved as ordinary layers)
+- images used by vector layers (patterns, <image>). When they are added they will live inside
+  the layer folder (e.g. layer_1_vector/patterns/pattern1.png) and be linked from image.svg with
+  relative paths.

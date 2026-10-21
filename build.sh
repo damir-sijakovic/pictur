@@ -9,7 +9,7 @@
 #   ./build.sh run [args] build, then start Pictur with args
 #   ./build.sh debug      build with debug info (-O0 -g) into its own folder
 #
-# Needs: sudo apt install cmake g++ pkg-config libglfw3-dev libgles2-mesa-dev
+# Needs: sudo apt install cmake g++ pkg-config libglfw3-dev libgles2-mesa-dev libwebp-dev libjxl-dev libzip-dev
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
@@ -36,6 +36,17 @@ case "$action" in
 clean) rm -rf "$dir" ;;
 cleanall) rm -rf build ;;
 esac
+
+# Libraries found through pkg-config: name what to install instead of a CMake error.
+missing=()
+for lib in glfw3:libglfw3-dev glesv2:libgles2-mesa-dev libwebp:libwebp-dev libjxl:libjxl-dev libjxl_threads:libjxl-dev libzip:libzip-dev; do
+    pkg-config --exists "${lib%%:*}" 2>/dev/null || missing+=("${lib#*:}")
+done
+if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "Missing libraries. Install them with:" >&2
+    echo "    sudo apt install $(printf '%s\n' "${missing[@]}" | sort -u | tr '\n' ' ')" >&2
+    exit 1
+fi
 
 mkdir -p build
 if [[ ! -f "$dir/CMakeCache.txt" ]]; then

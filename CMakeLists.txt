@@ -56,11 +56,14 @@ add_library(pictur_doc STATIC
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
+    src/doc/PicturFile.cpp
 )
 target_include_directories(pictur_doc PUBLIC src)
 target_include_directories(pictur_doc SYSTEM PRIVATE vendor/stb)
 pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
-target_link_libraries(pictur_doc PUBLIC nanovgx2 PkgConfig::WEBP)
+pkg_check_modules(JXL REQUIRED IMPORTED_TARGET libjxl libjxl_threads)
+pkg_check_modules(LIBZIP REQUIRED IMPORTED_TARGET libzip)
+target_link_libraries(pictur_doc PUBLIC nanovgx2 PkgConfig::WEBP PkgConfig::JXL PkgConfig::LIBZIP)
 target_compile_options(pictur_doc PRIVATE -Wall -Wextra -Wno-unused-parameter)
 set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
 
@@ -91,6 +94,9 @@ target_include_directories(filter_check SYSTEM PRIVATE vendor/stb)
 add_executable(gradient_check tools/gradient_check.cpp)
 target_link_libraries(gradient_check PRIVATE pictur_doc)
 target_include_directories(gradient_check SYSTEM PRIVATE vendor/stb)
+# Saves and opens a .pictur file with every layer type, and times the JPEG XL efforts.
+add_executable(pictur_file_check tools/pictur_file_check.cpp)
+target_link_libraries(pictur_file_check PRIVATE pictur_doc)
 
 # --- app ------------------------------------------------------------------------
 add_executable(pictur

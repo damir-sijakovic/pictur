@@ -1,6 +1,7 @@
 #include "ui/FileDialog.hpp"
 
 #include "gfx/NvgRenderer.hpp"
+#include "doc/PicturFile.hpp"
 #include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
 
@@ -36,7 +37,8 @@ struct FileType {
 const std::vector<FileType>& OpenTypes()
 {
     static const std::vector<FileType> types = {
-        {"All Supported Images", {"png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "pnm", "ppm", "pgm"}},
+        {"All Supported Images", {"pictur", "png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "pnm", "ppm", "pgm"}},
+        {"Pictur Image (*.pictur)", {"pictur"}},
         {"PNG - Portable Network Graphics (*.png)", {"png"}},
         {"JPEG - JFIF Compliant (*.jpg, *.jpeg)", {"jpg", "jpeg"}},
         {"BMP - Windows Bitmap (*.bmp)", {"bmp"}},
@@ -51,6 +53,7 @@ const std::vector<FileType>& OpenTypes()
 const std::vector<FileType>& SaveTypes()
 {
     static const std::vector<FileType> types = {
+        {"Pictur Image (*.pictur)", {"pictur"}},
         {"PNG - Portable Network Graphics (*.png)", {"png"}},
         {"JPEG - JFIF Compliant (*.jpg)", {"jpg", "jpeg"}},
         {"BMP - Windows Bitmap (*.bmp)", {"bmp"}},
@@ -70,6 +73,29 @@ std::string Extension(const std::string& name)
 {
     std::string ext = fs::path(name).extension().string();
     return ext.empty() ? ext : Lower(ext.substr(1));
+}
+
+// Box-filtered thumbnail of RGBA pixels, no larger than kPreviewSize.
+void BoxThumbnail(const unsigned char* data, int w, int h, std::vector<unsigned char>& out, int& ow, int& oh)
+{
+    const float scale = std::min(1.f, float(kPreviewSize) / float(std::max(w, h)));
+    ow = std::max(1, int(std::lround(w * scale)));
+    oh = std::max(1, int(std::lround(h * scale)));
+    out.assign(size_t(ow) * oh * 4, 0);
+    for (int ty = 0; ty < oh; ++ty) {
+        const int y0 = ty * h / oh, y1 = std::max(y0 + 1, (ty + 1) * h / oh);
+        for (int tx = 0; tx < ow; ++tx) {
+            const int x0 = tx * w / ow, x1 = std::max(x0 + 1, (tx + 1) * w / ow);
+            unsigned sum[4] = {0, 0, 0, 0};
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x)
+                    for (int c = 0; c < 4; ++c)
+                        sum[c] += data[(size_t(y) * w + x) * 4 + c];
+            const unsigned count = unsigned((y1 - y0) * (x1 - x0));
+            for (int c = 0; c < 4; ++c)
+                out[(size_t(ty) * ow + tx) * 4 + c] = uint8_t(sum[c] / count);
+        }
+    }
 }
 
 std::string SizeText(std::uintmax_t bytes)
@@ -288,6 +314,20 @@ void FileDialog::LoadPreview(const std::string& path)
     Rml::Element* info = doc_->GetElementById("fd-info");
     std::error_code ec;
     int w = 0, h = 0, n = 0;
+    if (Extension(path) == "pictur") {
+        // The thumbnail stored in the file.
+        std::vector<uint8_t> thumb;
+        int tw = 0, th = 0;
+        if (!doc::ReadPicturThumbnail(path, thumb, tw, th, w, h)) {
+            if (info)
+                info->SetInnerRML("No preview available");
+            return;
+        }
+        if (info)
+            info->SetInnerRML(std::format("{} x {}<br/>Pictur image", w, h));
+        BoxThumbnail(thumb.data(), tw, th, previewPx_, previewW_, previewH_);
+        return;
+    }
     if (!stbi_info(path.c_str(), &w, &h, &n)) {
         if (info)
             info->SetInnerRML("No preview available");
@@ -300,25 +340,7 @@ void FileDialog::LoadPreview(const std::string& path)
     unsigned char* data = stbi_load(path.c_str(), &w, &h, &n, 4);
     if (!data)
         return;
-    // Box-filtered thumbnail no larger than kPreviewSize.
-    const float scale = std::min(1.f, float(kPreviewSize) / float(std::max(w, h)));
-    previewW_ = std::max(1, int(std::lround(w * scale)));
-    previewH_ = std::max(1, int(std::lround(h * scale)));
-    previewPx_.assign(size_t(previewW_) * previewH_ * 4, 0);
-    for (int ty = 0; ty < previewH_; ++ty) {
-        const int y0 = ty * h / previewH_, y1 = std::max(y0 + 1, (ty + 1) * h / previewH_);
-        for (int tx = 0; tx < previewW_; ++tx) {
-            const int x0 = tx * w / previewW_, x1 = std::max(x0 + 1, (tx + 1) * w / previewW_);
-            unsigned sum[4] = {0, 0, 0, 0};
-            for (int y = y0; y < y1; ++y)
-                for (int x = x0; x < x1; ++x)
-                    for (int c = 0; c < 4; ++c)
-                        sum[c] += data[(size_t(y) * w + x) * 4 + c];
-            const unsigned count = unsigned((y1 - y0) * (x1 - x0));
-            for (int c = 0; c < 4; ++c)
-                previewPx_[(size_t(ty) * previewW_ + tx) * 4 + c] = uint8_t(sum[c] / count);
-        }
-    }
+    BoxThumbnail(data, w, h, previewPx_, previewW_, previewH_);
     stbi_image_free(data);
 }
 

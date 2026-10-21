@@ -1,5 +1,6 @@
 #include "doc/Document.hpp"
 #include "doc/Palette.hpp"
+#include "doc/PicturFile.hpp"
 #include "doc/Selection.hpp"
 #include "app/Config.hpp"
 
@@ -59,6 +60,8 @@ Document::Document(int width, int height, bool transparent, unsigned background)
 
 std::unique_ptr<Document> Document::Load(const std::string& path, std::string& error)
 {
+    if (LowerExtension(path) == "pictur")
+        return LoadPicturFile(path, error);
     int w = 0, h = 0, n = 0;
     unsigned char* data = stbi_load(path.c_str(), &w, &h, &n, 4);
     if (!data) {
@@ -82,12 +85,19 @@ std::unique_ptr<Document> Document::Load(const std::string& path, std::string& e
 bool Document::CanSave(const std::string& path)
 {
     const std::string ext = LowerExtension(path);
-    return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga";
+    return ext == "pictur" || ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga";
 }
 
 bool Document::Save(const std::string& file, std::string& error, int jpegQuality)
 {
     const std::string ext = LowerExtension(file);
+    if (ext == "pictur") {
+        if (!SavePicturFile(*this, file, error, std::clamp(Conf().Int("files.jxl_effort", 3), 1, 9)))
+            return false;
+        path = file;
+        modified = false;
+        return true;
+    }
     const std::vector<Rgba>& img = Composite();
     const void* data = img.data();
     int ok = 0;
