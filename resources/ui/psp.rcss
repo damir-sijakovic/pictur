@@ -671,3 +671,9 @@ textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3
 .shape-item .shape-thumb { width: 46px; height: 46px; margin: 2px; background-color: #ffffff; }
 .shape-item.sel .shape-thumb { border: 2px #0a246a; }
 .shape-item .pp-name { white-space: nowrap; overflow: hidden; font-size: 11px; }
+
+/* Each layer's name and eye sit in a cell with a line under it, as in PSP; the property rows match. */
+.layer-row .lcell { flex: 1; display: flex; flex-direction: row; align-items: center; height: 18px; box-sizing: border-box;
+    border-bottom: 1px #a0a0a0; margin-left: 2px; }
+.layer-row .lcell .lname { margin-left: 0; }
+.lprop-row { border-bottom-color: #a0a0a0; }

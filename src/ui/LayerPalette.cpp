@@ -77,8 +77,8 @@ void LayerPalette::Refresh()
                 ? std::format(R"(<div class="lfold" fold="" tip="Show or hide the layer's objects">{}</div>)", open ? "-" : "+")
                 : std::string();
             left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/>{}{})"
-                                R"(<div class="lname" status="Click to select the layer, drag to change the layer order, double click for properties.">{}</div>)"
-                                R"(<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div>)",
+                                R"(<div class="lcell"><div class="lname" status="Click to select the layer, drag to change the layer order, double click for properties.">{}</div>)"
+                                R"(<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div></div>)",
                 current ? " sel" : "", i, i == 0 ? " last" : "", fold,
                 l.kind == doc::LayerKind::Html     ? R"(<div class="ldots" icon="code" style="icon-size: 14; color: #0060c0;"/>)"
                 : l.kind == doc::LayerKind::Vector ? R"(<div class="ldots" icon="vector" style="icon-size: 14; color: #b04000;"/>)"
@@ -118,8 +118,8 @@ void LayerPalette::Refresh()
                         ? std::format(R"(<div class="lfold" fold="{}" tip="Show or hide the group's objects">{}</div>)", o.path, groupOpen ? "-" : "+")
                         : std::string();
                     left += std::format(R"(<div class="layer-row obj-row{}" layer="{}" obj="{}"><div style="width: {}px;"/><div class="ltree{}"/>{})"
-                                        R"(<div class="ldots" paint="svg-object" kind="{}"/><div class="lname" status="Click to choose the object.">{}</div>)"
-                                        R"(<div class="leye{}" icon="eyeglass" tip="Object Visibility Toggle" status="Show or hide this object."><div class="lx" icon="x"/></div></div>)",
+                                        R"(<div class="ldots" paint="svg-object" kind="{}"/><div class="lcell"><div class="lname" status="Click to choose the object.">{}</div>)"
+                                        R"(<div class="leye{}" icon="eyeglass" tip="Object Visibility Toggle" status="Show or hide this object."><div class="lx" icon="x"/></div></div></div>)",
                         l.selectedObject == o.path ? " osel" : "", i, o.path, 12 + 12 * depth, last ? " last" : "", ofold, o.kind, Escape(o.name),
                         o.visible ? "" : " hidden");
                     right += std::format(R"(<div class="lprop-row" layer="{}" obj="{}"/>)", i, o.path);

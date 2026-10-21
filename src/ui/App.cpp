@@ -165,6 +165,12 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_->RegisterPainters(renderer);
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
+    // The Html / SVG Edit box's font size (pictur.conf [ui] svg_html_edit_font_size).
+    if (Rml::Element* box = doc_->GetElementById("html-text")) {
+        const int size = std::clamp(Conf().Int("ui.svg_html_edit_font_size", 16), 6, 72);
+        box->SetProperty("font-size", std::format("{}px", size));
+        box->SetProperty("line-height", std::format("{}px", int(std::lround(size * 1.2))));
+    }
     // "Registered To:" the person logged in.
     if (Rml::Element* user = doc_->GetElementById("sp-user")) {
         const char* name = std::getenv("USER");
