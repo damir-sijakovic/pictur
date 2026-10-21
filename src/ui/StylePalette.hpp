@@ -38,6 +38,7 @@ public:
         std::shared_ptr<const doc::PatternImage> image;
         std::string gradient = "#1 Foreground-Background"; // gradient name
         doc::GradientSettings gradientSettings;
+        unsigned color = 0; // Color: the colour, for the Vector Properties swatches (the palette's come from the colours)
     };
     struct OpenImage {
         std::string title;
@@ -91,6 +92,19 @@ public:
     void CloseFlyout();
     void ClosePicker();
 
+    // Vector Properties: while it is open, the style flyout and the Pattern and Gradient dialogs work on its Stroke
+    // and Fill swatches (#vp-stroke, #vp-fill) instead of the palette's.
+    void BeginVector(const Style& stroke, const Style& fill);
+    void EndVector();
+    bool VectorMode() const { return vector_; }
+    Style& VectorStyle(bool fill) { return fill ? vFill_ : vStroke_; }
+    // The gradient a style names (the colour gradients from the current colours).
+    doc::Gradient GradientOf(const Style& style) const { return FindGradient(style.gradient); }
+    // Loads the image of a style's pattern id; false when there is no such pattern.
+    bool LoadPattern(Style& style);
+    // The file of a pattern id ("" for open images and unknown ids).
+    std::string PatternFile(const std::string& id);
+
 private:
     struct Entry {
         std::string id, name, path;
@@ -120,9 +134,13 @@ private:
     // Thumbnail texture: the pattern tiled twice across, optionally at a scale and angle.
     int Thumbnail(NVGcontext* vg, const doc::PatternImage& image, int w, int h, int scale, int angle);
 
+    Style& Slot(bool background) { return vector_ ? (background ? vFill_ : vStroke_) : (background ? bg_ : fg_); }
+
     Rml::ElementDocument* doc_;
     std::string patternDir_;
     Style fg_, bg_;
+    Style vStroke_, vFill_; // the Vector Properties swatches
+    bool vector_ = false;
     std::vector<Entry> entries_;      // open images first, then the pattern folder
     bool scanned_ = false;
     bool flyoutBackground_ = false;

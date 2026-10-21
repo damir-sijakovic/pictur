@@ -332,6 +332,37 @@ void StylePalette::Swap()
     std::swap(fg_, bg_);
 }
 
+void StylePalette::BeginVector(const Style& stroke, const Style& fill)
+{
+    vector_ = true;
+    vStroke_ = stroke;
+    vFill_ = fill;
+    CloseFlyout();
+}
+
+void StylePalette::EndVector()
+{
+    vector_ = false;
+    CloseFlyout();
+}
+
+std::string StylePalette::PatternFile(const std::string& id)
+{
+    ScanPatterns();
+    const Entry* e = Find(id);
+    return e ? e->path : std::string();
+}
+
+bool StylePalette::LoadPattern(Style& style)
+{
+    ScanPatterns();
+    Entry* e = Find(style.pattern);
+    if (!e)
+        return false;
+    style.image = Load(*e);
+    return style.image && !style.image->Empty();
+}
+
 std::shared_ptr<const doc::PaintSource> StylePalette::Source(bool background, doc::Document& doc) const
 {
     const Style& s = Get(background);
@@ -347,25 +378,33 @@ std::shared_ptr<const doc::PaintSource> StylePalette::Source(bool background, do
 void StylePalette::OpenFlyout(bool background, bool texture)
 {
     Rml::Element* flyout = doc_->GetElementById(texture ? "texture-flyout" : "style-flyout");
-    Rml::Element* swatch = doc_->GetElementById(texture ? (background ? "cp-bgtex-style" : "cp-fgtex-style") : (background ? "cp-bg-style" : "cp-fg-style"));
+    Rml::Element* swatch = doc_->GetElementById(vector_   ? (background ? "vp-fill" : "vp-stroke")
+                                                 : texture ? (background ? "cp-bgtex-style" : "cp-fgtex-style")
+                                                           : (background ? "cp-bg-style" : "cp-fg-style"));
     if (!flyout || !swatch)
         return;
     CloseFlyout();
     flyoutBackground_ = background;
     flyoutTexture_ = texture;
     flyoutOpen_ = true;
-    // Below the swatch, its right edge at the palette's right edge (as in PSP).
     const Rml::Vector2f p = Pos(swatch), s = Size(swatch);
     const float width = (texture ? 2 : 4) * 24 + 6;
-    const float right = std::min(p.x + s.x + 22, float(doc_->GetContext()->GetDimensions().x) - 2);
-    SetPx(flyout, "left", right - width);
-    SetPx(flyout, "top", p.y + s.y + 3);
+    if (vector_) {
+        // Vector Properties: beside the swatch, as in PSP.
+        SetPx(flyout, "left", p.x + s.x + 2);
+        SetPx(flyout, "top", p.y + std::round((s.y - 30) / 2));
+    } else {
+        // Below the swatch, its right edge at the palette's right edge (as in PSP).
+        const float right = std::min(p.x + s.x + 22, float(doc_->GetContext()->GetDimensions().x) - 2);
+        SetPx(flyout, "left", right - width);
+        SetPx(flyout, "top", p.y + s.y + 3);
+    }
     flyout->SetClass("shown", true);
     Rml::ElementList buttons;
     flyout->GetElementsByClassName(buttons, "fly-btn");
     for (Rml::Element* b : buttons) {
         const std::string kind = Attr(b, "kind");
-        b->SetClass("sel", texture ? (kind == "texture") == GetTexture(background).on : KindFrom(kind) == Get(background).kind);
+        b->SetClass("sel", texture ? (kind == "texture") == GetTexture(background).on : KindFrom(kind) == Slot(background).kind);
     }
 }
 
@@ -395,7 +434,7 @@ void StylePalette::SetKind(Kind kind)
         UpdateTextureSwatches();
         return;
     }
-    Style& s = flyoutBackground_ ? bg_ : fg_;
+    Style& s = Slot(flyoutBackground_);
     s.kind = kind;
     if (kind == Kind::Pattern && (!s.image || s.image->Empty())) {
         ScanPatterns();
@@ -422,7 +461,10 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
     }
     if (ClosestClass(target, "arrow")) {
         for (Rml::Element* e = target; e; e = e->GetParentNode())
-            if (e->GetId() == "cp-fg-style" || e->GetId() == "cp-bg-style") {
+            if (vector_ && (e->GetId() == "vp-stroke" || e->GetId() == "vp-fill")) {
+                OpenFlyout(e->GetId() == "vp-fill");
+                return true;
+            } else if (!vector_ && (e->GetId() == "cp-fg-style" || e->GetId() == "cp-bg-style")) {
                 OpenFlyout(e->GetId() == "cp-bg-style");
                 return true;
             } else if (e->GetId() == "cp-fgtex-style" || e->GetId() == "cp-bgtex-style") {
@@ -583,7 +625,7 @@ void StylePalette::PrepareGradientDialog(bool background)
 {
     gradientDialog_ = true;
     dialogBackground_ = background;
-    edit_ = Get(background);
+    edit_ = Slot(background);
     edit_.gradient = FindGradient(edit_.gradient).name;
     const auto& g = edit_.gradientSettings;
     auto set = [&](const char* id, int value) {
@@ -607,7 +649,7 @@ void StylePalette::PrepareGradientDialog(bool background)
 void StylePalette::AcceptGradientDialog()
 {
     Update();
-    Style& s = dialogBackground_ ? bg_ : fg_;
+    Style& s = Slot(dialogBackground_);
     s.gradient = edit_.gradient;
     s.gradientSettings = edit_.gradientSettings;
     s.kind = Kind::Gradient;
@@ -711,7 +753,7 @@ void StylePalette::PrepareDialog(bool background, std::vector<OpenImage> openIma
 
     gradientDialog_ = false;
     dialogBackground_ = background;
-    edit_ = Get(background);
+    edit_ = Slot(background);
     if (!Find(edit_.pattern) && !entries_.empty()) {
         edit_.pattern = entries_.front().id;
         edit_.image = Load(entries_.front());
@@ -726,8 +768,10 @@ void StylePalette::PrepareDialog(bool background, std::vector<OpenImage> openIma
 void StylePalette::AcceptDialog()
 {
     Update();
-    Style& s = dialogBackground_ ? bg_ : fg_;
+    Style& s = Slot(dialogBackground_);
+    const unsigned color = s.color;
     s = edit_;
+    s.color = color;
     s.kind = Kind::Pattern;
     ClosePicker();
 }
@@ -867,16 +911,19 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
         nvgFill(vg);
     };
 
-    // The Styles swatches: the colour comes from the element's background; patterns and null draw over it.
-    renderer.SetPainter("style-swatch", [this, drawThumb, drawGradient](NVGcontext* vg, Rml::Element* el, const Rect& r) {
-        const bool background = Attr(el, "which") == "bg";
-        const Style& s = Get(background);
-        if (s.kind == Kind::Pattern) {
-            drawThumb(vg, background ? "swatch-bg" : "swatch-fg", s.image, r, 100, 0);
+    // A style swatch: patterns, gradients and null drawn; a colour only when ownColor (the palette's comes from the
+    // element's background).
+    auto drawStyle = [this, drawThumb, drawGradient](NVGcontext* vg, const std::string& slot, const Style& s, const Rect& r, bool ownColor) {
+        if (s.kind == Kind::Color && ownColor) {
+            nvgBeginPath(vg);
+            nvgRect(vg, r.x, r.y, r.w, r.h);
+            nvgFillColor(vg, nvgRGB(uint8_t(s.color >> 16), uint8_t(s.color >> 8), uint8_t(s.color)));
+            nvgFill(vg);
+        } else if (s.kind == Kind::Pattern) {
+            drawThumb(vg, slot, s.image, r, 100, 0);
         } else if (s.kind == Kind::Gradient) {
             const auto [fg, bg] = colors_();
-            drawGradient(vg, background ? "swatch-bg" : "swatch-fg", FindGradient(s.gradient), s.gradientSettings, r,
-                std::format("{:06x}{:06x}", fg, bg));
+            drawGradient(vg, slot, FindGradient(s.gradient), s.gradientSettings, r, std::format("{:06x}{:06x}", fg, bg));
         } else if (s.kind == Kind::None) {
             nvgBeginPath(vg);
             nvgRect(vg, r.x, r.y, r.w, r.h);
@@ -892,6 +939,15 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
             nvgStrokeWidth(vg, 1.5f);
             nvgStroke(vg);
         }
+    };
+    renderer.SetPainter("style-swatch", [this, drawStyle](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const bool background = Attr(el, "which") == "bg";
+        drawStyle(vg, background ? "swatch-bg" : "swatch-fg", Get(background), r, false);
+    });
+    // The Vector Properties swatches.
+    renderer.SetPainter("vector-swatch", [this, drawStyle](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const bool fill = Attr(el, "which") == "fill";
+        drawStyle(vg, fill ? "vswatch-fill" : "vswatch-stroke", fill ? vFill_ : vStroke_, r, true);
     });
 
     // Textures swatches and the Texture dialog.

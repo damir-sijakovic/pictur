@@ -10,6 +10,7 @@
 #include "ui/ToolOptions.hpp"
 #include "ui/UiUtil.hpp"
 
+#include <GLFW/glfw3.h>
 #include <nanovgx.h>
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <cmath>
 #include <format>
+#include <numbers>
 
 namespace pictur::ui {
 
@@ -180,6 +182,11 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     // Deform handles may lie outside the image (still inside the window).
     if (deform_.image == image)
         DrawDeform(vg, r, image->zoom);
+    // The selected object's box: with the Object Selector, and with Draw once a line is drawn (as in PSP).
+    if (tools_.Current().kind == ToolKind::Object || (tools_.Current().kind == ToolKind::Draw && !draw_.image && action_ != Action::Draw))
+        DrawObject(vg, image, r);
+    if (draw_.image == image)
+        DrawLinePreview(vg, image, r);
     // The preset shape being dragged out, as it will be drawn.
     if (action_ == Action::Shape && target_ == image) {
         const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(true));
@@ -449,7 +456,32 @@ void CanvasController::UpdateHoverCursor(Rml::Vector2f mouse)
     const ToolKind kind = tools_.Current().kind;
     const bool selectTool = kind == ToolKind::Selection || kind == ToolKind::Freehand || kind == ToolKind::MagicWand;
     const bool over = canvas && selectTool && points_.empty() && OverSelection(windows_.FindByElement(canvas), mouse);
-    const std::string name = over ? "move" : canvas && tools_.Cursor().precise ? "none" : "";
+    std::string name = over ? "move" : canvas && tools_.Cursor().precise ? "none" : "";
+    // Node Edit: the move cursor over nodes and the chosen node's handles.
+    if (WindowManager::Image* image = canvas ? windows_.FindByElement(canvas) : nullptr; image && kind == ToolKind::Object && nodeEdit_) {
+        const Rml::Vector2f ip = windows_.ToImage(image, mouse);
+        const float reach = 5 / image->zoom;
+        auto near = [&](const std::array<float, 2>& p) { return std::fabs(p[0] - ip.x) <= reach && std::fabs(p[1] - ip.y) <= reach; };
+        const std::vector<SvgNode> nodes = SelectedNodes(*image->doc);
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            const bool chosen = std::find(nodeSel_.begin(), nodeSel_.end(), int(i)) != nodeSel_.end();
+            if (near(nodes[i].p) || (chosen && ((nodes[i].hasIn && near(nodes[i].in)) || (nodes[i].hasOut && near(nodes[i].out)))))
+                name = "move";
+        }
+    }
+    // Object Selector: move inside the selected object's box, resize arrows on its handles.
+    const bool drawHandles = kind == ToolKind::Draw && !draw_.image;
+    if (WindowManager::Image* image = canvas ? windows_.FindByElement(canvas) : nullptr;
+        image && ((kind == ToolKind::Object && !nodeEdit_) || drawHandles)) {
+        std::array<float, 4> box{};
+        if (SelectedObjectBox(*image->doc, box)) {
+            static const char* const cursors[] = {"nwse-resize", "nesw-resize", "nwse-resize", "nesw-resize", "ns-resize", "ew-resize", "ns-resize",
+                "ew-resize", "move", "move"};
+            const int handle = ObjectHandleAt(box, windows_.ToImage(image, mouse), image->zoom);
+            if (handle >= 0 && !(drawHandles && handle == 8))
+                name = cursors[handle];
+        }
+    }
     Rml::Element* want = name.empty() ? nullptr : canvas;
     if (want == cursorCanvas_ && name == cursorName_)
         return;
@@ -463,6 +495,14 @@ void CanvasController::UpdateHoverCursor(Rml::Vector2f mouse)
 
 bool CanvasController::Cancel()
 {
+    if (draw_.image) {
+        draw_ = {};
+        return true;
+    }
+    if (nodeEdit_) {
+        nodeEdit_ = false;
+        return true;
+    }
     if (deform_.image) {
         CancelDeform();
         return true;
@@ -483,6 +523,11 @@ bool CanvasController::Cancel()
 
 void CanvasController::ToolChanged()
 {
+    // A line still being drawn (point to point, Bezier) is kept when another tool is chosen.
+    if (draw_.image && tools_.Current().kind != ToolKind::Draw)
+        FinishDraw();
+    if (tools_.Current().kind != ToolKind::Object)
+        nodeEdit_ = false;
     if (tools_.Current().kind != ToolKind::Deform)
         ApplyDeform();
     else if (WindowManager::Image* image = windows_.Active(); image && !deform_.image && !image->doc->Current().background) {
@@ -567,6 +612,7 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     startImage_ = lastImage_ = windows_.ToImage(image, mouse);
     const bool shift = event.GetParameter<int>("shift_key", 0) != 0;
     const bool ctrl = event.GetParameter<int>("ctrl_key", 0) != 0;
+    ctrlPress_ = ctrl;
     combine_ = shift ? doc::Combine::Add : ctrl ? doc::Combine::Subtract : doc::Combine::Replace;
     doc::Document& d = *image->doc;
     const Tool& tool = tools_.Current();
@@ -582,6 +628,18 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return true;
     }
 
+    if (id == "object" && nodeEdit_ && target->IsClassSet("viewport")) {
+        nodeSel_.clear(); // outside the image: no node chosen
+        return true;
+    }
+    if (id == "object" && target->IsClassSet("canvas"))
+        return StartObject(image, startImage_, shift);
+    if (id == "draw") {
+        // The line just drawn can be resized and rotated by its handles; elsewhere a new line begins.
+        if (!draw_.image && target->IsClassSet("canvas") && StartObjectHandle(image, startImage_, shift))
+            return true;
+        return StartDraw(image, startImage_, shift);
+    }
     if (id == "shapes") {
         // Preset Shapes: drag a box from corner to corner (Shift keeps it square).
         shapeEnd_ = {startImage_.x, startImage_.y};
@@ -822,6 +880,13 @@ bool CanvasController::OnDoubleClick(Rml::Event& event, Rml::Vector2f mouse)
     if (!image)
         return false;
     const std::string id = tools_.Current().id;
+    if (id == "object") {
+        // Double click on an object: Vector Properties, as in PSP.
+        doc::Document& d = *image->doc;
+        if (d.Current().kind == doc::LayerKind::Vector && !d.Current().selectedObject.empty() && host_.objectProperties)
+            host_.objectProperties(d.CurrentIndex(), d.Current().selectedObject);
+        return true;
+    }
     if (id == "freehand" && pointsImage_ == image && points_.size() >= 4) {
         // The double click added two points at the end; drop the duplicates and close the shape.
         std::vector<doc::PointF> poly = points_;
@@ -851,6 +916,11 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     if (action_ == Action::None && pointsImage_ && !points_.empty() && tools_.Current().kind == ToolKind::Freehand) {
         const Rml::Vector2f ip = windows_.ToImage(pointsImage_, mouse);
         points_.back() = {ip.x, ip.y};
+        return;
+    }
+    if (action_ == Action::None && draw_.image) {
+        const Rml::Vector2f ip = windows_.ToImage(draw_.image, mouse);
+        draw_.hover = {ip.x, ip.y};
         return;
     }
     if (action_ == Action::None)
@@ -905,6 +975,12 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     }
     case Action::Deform:
         DragDeform(ip);
+        break;
+    case Action::Object:
+        DragObject(ip);
+        break;
+    case Action::Draw:
+        DragDraw(ip);
         break;
     case Action::Shape: {
         shapeEnd_ = {ip.x, ip.y};
@@ -976,6 +1052,12 @@ void CanvasController::OnMouseUp()
     }
     if (action_ == Action::Shape && target_)
         CommitShape();
+    if (action_ == Action::Draw)
+        EndDrag();
+    if (action_ == Action::Object && object_.undo)
+        host_.documentChanged();
+    if (action_ == Action::Object)
+        object_ = {};
     if (action_ == Action::Move) {
         moveFrom_.clear();
         moveMaskFrom_.clear();
@@ -1018,6 +1100,956 @@ std::string CanvasController::ShapeMarkup(bool forPreview) const
     return ShapeElement(*shape, startImage_.x, startImage_.y, shapeEnd_.x, shapeEnd_.y, style, "shape");
 }
 
+// ---- Draw ----------------------------------------------------------------------------
+
+namespace {
+
+// Ramer-Douglas-Peucker: the points that keep the line within epsilon.
+void Simplify(const std::vector<doc::PointF>& in, size_t first, size_t last, float epsilon, std::vector<bool>& keep)
+{
+    if (last <= first + 1)
+        return;
+    const float dx = in[last].x - in[first].x, dy = in[last].y - in[first].y, len = std::hypot(dx, dy);
+    float worst = -1;
+    size_t at = first;
+    for (size_t i = first + 1; i < last; ++i) {
+        const float d = len > 1e-6f ? std::fabs(dy * (in[i].x - in[first].x) - dx * (in[i].y - in[first].y)) / len
+                                    : std::hypot(in[i].x - in[first].x, in[i].y - in[first].y);
+        if (d > worst) {
+            worst = d;
+            at = i;
+        }
+    }
+    if (worst > epsilon) {
+        keep[at] = true;
+        Simplify(in, first, at, epsilon, keep);
+        Simplify(in, at, last, epsilon, keep);
+    }
+}
+
+// A coordinate with at most two decimals, without trailing zeros.
+std::string Coord(float v)
+{
+    std::string s = std::format("{:.2f}", v);
+    s.erase(s.find_last_not_of('0') + 1);
+    if (s.back() == '.')
+        s.pop_back();
+    return s == "-0" ? "0" : s;
+}
+
+} // namespace
+
+bool CanvasController::StartDraw(WindowManager::Image* image, Rml::Vector2f ip, bool shift)
+{
+    const int type = std::clamp(ReadSelect("opt-linetype", 0), 0, 3);
+    if (draw_.image && (draw_.image != image || draw_.type != type))
+        FinishDraw();
+    const doc::PointF p{ip.x, ip.y};
+    draw_.shift = shift;
+    if (draw_.image && type == 1) {
+        // Bezier: the next press places a control point.
+        draw_.pts[size_t(1 + draw_.phase)] = p;
+        action_ = Action::Draw;
+        return true;
+    }
+    if (draw_.image && type == 3) {
+        // Point to point: a double click, or a click on the first node, ends the line.
+        const doc::PointF first = draw_.pts.front();
+        const bool onFirst = draw_.pts.size() >= 3 && std::hypot(p.x - first.x, p.y - first.y) * image->zoom < 5;
+        const bool twice = now_ - draw_.clickTime < 0.5 && std::hypot(startMouse_.x - draw_.clickAt.x, startMouse_.y - draw_.clickAt.y) < 4;
+        if (onFirst || twice) {
+            FinishDraw();
+            return true;
+        }
+        draw_.clickTime = now_;
+        draw_.clickAt = startMouse_;
+        draw_.pts.push_back(p);
+        draw_.handles.push_back({0, 0});
+        action_ = Action::Draw;
+        return true;
+    }
+    draw_ = {};
+    draw_.image = image;
+    draw_.type = type;
+    draw_.shift = shift;
+    draw_.hover = p;
+    if (type == 0)
+        draw_.pts = {p, p};
+    else if (type == 1)
+        draw_.pts = {p, p, p, p};
+    else
+        draw_.pts = {p};
+    if (type == 3) {
+        draw_.handles = {{0, 0}};
+        draw_.clickTime = now_;
+        draw_.clickAt = startMouse_;
+    }
+    action_ = Action::Draw;
+    return true;
+}
+
+void CanvasController::DragDraw(Rml::Vector2f ip)
+{
+    if (!draw_.image)
+        return;
+    doc::PointF p{ip.x, ip.y};
+    draw_.hover = p;
+    auto& pts = draw_.pts;
+    switch (draw_.type) {
+    case 0:
+        if (draw_.shift) {
+            // Shift: in steps of 45 degrees.
+            const float dx = p.x - pts[0].x, dy = p.y - pts[0].y, len = std::hypot(dx, dy);
+            const float a = std::round(std::atan2(dy, dx) / (std::numbers::pi_v<float> / 4)) * (std::numbers::pi_v<float> / 4);
+            p = {pts[0].x + len * std::cos(a), pts[0].y + len * std::sin(a)};
+        }
+        pts[1] = p;
+        break;
+    case 1:
+        if (draw_.phase == 0) {
+            // The line first; its control points start on it, a third of the way from each end.
+            pts[1] = p;
+            pts[2] = {pts[0].x + (p.x - pts[0].x) / 3, pts[0].y + (p.y - pts[0].y) / 3};
+            pts[3] = {pts[0].x + (p.x - pts[0].x) * 2 / 3, pts[0].y + (p.y - pts[0].y) * 2 / 3};
+        } else {
+            pts[size_t(1 + draw_.phase)] = p;
+        }
+        break;
+    case 2: {
+        const doc::PointF& last = pts.back();
+        if (std::hypot(p.x - last.x, p.y - last.y) * draw_.image->zoom >= 1)
+            pts.push_back(p);
+        break;
+    }
+    case 3:
+        // Dragging from a new node pulls out its control points: a smooth node.
+        draw_.handles.back() = {p.x - pts.back().x, p.y - pts.back().y};
+        break;
+    }
+}
+
+void CanvasController::EndDrag()
+{
+    if (!draw_.image)
+        return;
+    switch (draw_.type) {
+    case 0:
+    case 2:
+        FinishDraw();
+        break;
+    case 1:
+        if (draw_.phase == 0 && std::hypot(draw_.pts[1].x - draw_.pts[0].x, draw_.pts[1].y - draw_.pts[0].y) < 1) {
+            draw_ = {}; // a click, no line
+            break;
+        }
+        if (++draw_.phase > 2)
+            FinishDraw();
+        else
+            host_.status(draw_.phase == 1 ? "Click or drag to place the first control point." : "Click or drag to place the second control point.");
+        break;
+    case 3:
+        host_.status("Click to add points (drag for a curve). Double click, or click the first point, to finish. Esc cancels.");
+        break;
+    }
+}
+
+std::string CanvasController::DrawPathData(float sx, float sy, float ox, float oy, bool preview) const
+{
+    const auto& pts = draw_.pts;
+    auto pt = [&](doc::PointF p) { return Coord((p.x - ox) / sx) + " " + Coord((p.y - oy) / sy); };
+    const bool close = ReadCheck("opt-close", false);
+    std::string d;
+    switch (draw_.type) {
+    case 0:
+        if (std::hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) < (preview ? 0.01f : 1.f))
+            return {};
+        d = "M " + pt(pts[0]) + " L " + pt(pts[1]);
+        break;
+    case 1:
+        d = "M " + pt(pts[0]) + " C " + pt(pts[2]) + " " + pt(pts[3]) + " " + pt(pts[1]);
+        break;
+    case 2: {
+        if (pts.size() < 2)
+            return {};
+        // Curve tracking: how closely the line keeps to the mouse's way (higher: fewer nodes, smoother).
+        const float epsilon = std::max(0.25f, float(ReadNum("opt-tracking", 10)) / 10.f);
+        std::vector<bool> keep(pts.size(), false);
+        keep.front() = keep.back() = true;
+        Simplify(pts, 0, pts.size() - 1, epsilon, keep);
+        std::vector<doc::PointF> k;
+        for (size_t i = 0; i < pts.size(); ++i)
+            if (keep[i])
+                k.push_back(pts[i]);
+        d = "M " + pt(k[0]);
+        if (k.size() == 2) {
+            d += " L " + pt(k[1]);
+            break;
+        }
+        // Through the kept points as a smooth curve (Catmull-Rom as cubic Beziers).
+        for (size_t i = 0; i + 1 < k.size(); ++i) {
+            const doc::PointF p0 = k[i == 0 ? 0 : i - 1], p1 = k[i], p2 = k[i + 1], p3 = k[std::min(i + 2, k.size() - 1)];
+            const doc::PointF c1{p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6}, c2{p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6};
+            d += " C " + pt(c1) + " " + pt(c2) + " " + pt(p2);
+        }
+        break;
+    }
+    case 3: {
+        std::vector<doc::PointF> nodes = pts;
+        std::vector<doc::PointF> handles = draw_.handles;
+        if (preview && action_ != Action::Draw) {
+            nodes.push_back(draw_.hover); // the segment to come
+            handles.push_back({0, 0});
+        }
+        if (nodes.size() < 2)
+            return {};
+        d = "M " + pt(nodes[0]);
+        for (size_t i = 0; i + 1 < nodes.size(); ++i) {
+            const doc::PointF h0 = handles[i], h1 = handles[i + 1];
+            if (h0.x == 0 && h0.y == 0 && h1.x == 0 && h1.y == 0)
+                d += " L " + pt(nodes[i + 1]);
+            else
+                d += " C " + pt({nodes[i].x + h0.x, nodes[i].y + h0.y}) + " " + pt({nodes[i + 1].x - h1.x, nodes[i + 1].y - h1.y}) + " " + pt(nodes[i + 1]);
+        }
+        break;
+    }
+    }
+    if (close && draw_.type != 0)
+        d += " Z";
+    return d;
+}
+
+std::string CanvasController::DrawElement(const std::string& data, const std::string& id, float unitScale) const
+{
+    // As in PSP: the foreground style draws the line, the background style fills it (not a single line).
+    const std::string stroke = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+    const std::string fill = host_.nullStyle(true) || draw_.type == 0 ? "none" : std::format("#{:06x}", host_.background() & 0xFFFFFF);
+    static const char* const joins[] = {"miter", "round", "bevel"};
+    const char* join = joins[std::clamp(ReadSelect("opt-join", 0), 0, 2)];
+    std::string el = std::format(R"(<path id="{}" d="{}" fill="{}" stroke="{}" stroke-width="{}" stroke-linejoin="{}")", id, data, fill, stroke,
+        Coord(float(ReadNum("opt-width", 1)) / unitScale), join);
+    if (std::string(join) == "miter")
+        el += std::format(R"( stroke-miterlimit="{}")", ReadNum("opt-miter", 10));
+    if (!ReadCheck("opt-aa", true))
+        el += R"( shape-rendering="crispEdges")";
+    return el + "/>";
+}
+
+void CanvasController::FinishDraw()
+{
+    WindowManager::Image* image = draw_.image;
+    if (!image) {
+        draw_ = {};
+        return;
+    }
+    doc::Document& d = *image->doc;
+    static const char* const names[] = {"Line", "Curve", "Freehand", "Path"};
+    if (ReadCheck("opt-vector", true)) {
+        // The layer's own units (it may have a viewBox); checked before anything changes.
+        const std::string& current = d.Current().kind == doc::LayerKind::Vector ? d.Current().markup : std::string();
+        float sx = 1, sy = 1, ox = 0, oy = 0;
+        if (!current.empty())
+            SvgUnitsOnImage(current, float(d.Width()), float(d.Height()), sx, sy, ox, oy);
+        const std::string data = DrawPathData(sx, sy, ox, oy, false);
+        if (data.empty()) {
+            draw_ = {};
+            return;
+        }
+        doc::Layer& layer = VectorLayerForObject(d, "Draw");
+        const std::string element = DrawElement(data, UniqueSvgId(layer.markup, names[draw_.type]), std::max(0.001f, (sx + sy) / 2));
+        std::string path;
+        if (AppendSvgObject(layer.markup, element, path))
+            layer.selectedObject = path;
+        d.modified = true;
+        draw_ = {};
+        host_.documentChanged();
+        return;
+    }
+    if (d.Current().kind != doc::LayerKind::Raster) {
+        host_.status("Lines drawn as pixels need a raster layer (or tick Create as vector).");
+        draw_ = {};
+        return;
+    }
+    const std::string data = DrawPathData(1, 1, 0, 0, false);
+    const std::string element = data.empty() ? std::string() : DrawElement(data, "line", 1);
+    const bool aa = ReadCheck("opt-aa", true);
+    draw_ = {};
+    if (!element.empty())
+        PaintSvgOnLayer(d, element, aa, "Draw");
+}
+
+void CanvasController::DrawLinePreview(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
+{
+    const std::string data = DrawPathData(1, 1, 0, 0, true);
+    const float zoom = image->zoom;
+    nvgSave(vg);
+    if (!data.empty()) {
+        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", DrawElement(data, "preview", 1));
+        std::string error;
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x, r.y, image->doc->Width() * zoom, image->doc->Height() * zoom);
+        nvgTranslate(vg, r.x, r.y);
+        nvgScale(vg, zoom, zoom);
+        DrawSvg(vg, svg, float(image->doc->Width()), float(image->doc->Height()), error);
+        nvgRestore(vg);
+    }
+    // Control points: lines to the handles, and the nodes.
+    auto sx = [&](float x) { return std::floor(r.x + x * zoom) + .5f; };
+    auto sy = [&](float y) { return std::floor(r.y + y * zoom) + .5f; };
+    auto handleLine = [&](doc::PointF a, doc::PointF b) {
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, sx(a.x), sy(a.y));
+        nvgLineTo(vg, sx(b.x), sy(b.y));
+        nvgStrokeColor(vg, nvgRGB(0, 0, 255));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    };
+    auto node = [&](doc::PointF p, bool round) {
+        nvgBeginPath(vg);
+        if (round)
+            nvgCircle(vg, sx(p.x), sy(p.y), 3);
+        else
+            nvgRect(vg, sx(p.x) - 3, sy(p.y) - 3, 6, 6);
+        nvgFillColor(vg, nvgRGB(255, 255, 255));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    };
+    const auto& pts = draw_.pts;
+    if (draw_.type == 1 && draw_.phase > 0) {
+        handleLine(pts[0], pts[2]);
+        handleLine(pts[1], pts[3]);
+        node(pts[2], true);
+        node(pts[3], true);
+        node(pts[0], false);
+        node(pts[1], false);
+    }
+    if (draw_.type == 3) {
+        for (size_t i = 0; i < pts.size(); ++i) {
+            const doc::PointF h = draw_.handles[i];
+            if (h.x != 0 || h.y != 0) {
+                handleLine({pts[i].x - h.x, pts[i].y - h.y}, {pts[i].x + h.x, pts[i].y + h.y});
+                node({pts[i].x - h.x, pts[i].y - h.y}, true);
+                node({pts[i].x + h.x, pts[i].y + h.y}, true);
+            }
+            node(pts[i], false);
+        }
+    }
+    nvgRestore(vg);
+}
+
+// ---- Object Selector ---------------------------------------------------------------
+
+void CanvasController::ToggleNodeEdit()
+{
+    WindowManager::Image* image = windows_.Active();
+    std::array<float, 4> box{};
+    if (!nodeEdit_ && (!image || !SelectedObjectBox(*image->doc, box))) {
+        host_.status("Select a vector object first (click it with the Object Selector).");
+        return;
+    }
+    nodeEdit_ = !nodeEdit_;
+    nodeSel_.clear();
+    nodeDrawing_ = false;
+}
+
+std::vector<SvgNode> CanvasController::SelectedNodes(doc::Document& d)
+{
+    const doc::Layer& l = d.Current();
+    if (l.kind != doc::LayerKind::Vector || l.selectedObject.empty())
+        return {};
+    return SvgObjectNodes(l.markup, float(d.Width()), float(d.Height()), l.selectedObject);
+}
+
+bool CanvasController::SelectedObjectBox(doc::Document& d, std::array<float, 4>& box)
+{
+    const doc::Layer& l = d.Layers()[size_t(d.CurrentIndex())];
+    if (l.kind != doc::LayerKind::Vector || l.selectedObject.empty())
+        return false;
+    ObjectCache& c = objectCache_;
+    if (c.markup != l.markup || c.path != l.selectedObject || c.width != d.Width() || c.height != d.Height()) {
+        c.markup = l.markup;
+        c.path = l.selectedObject;
+        c.width = d.Width();
+        c.height = d.Height();
+        c.ok = SvgObjectBox(l.markup, float(d.Width()), float(d.Height()), l.selectedObject, c.box);
+    }
+    box = c.box;
+    return c.ok;
+}
+
+Rml::Vector2f CanvasController::RotationHandle(const std::array<float, 4>& b, float zoom)
+{
+    const float cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    return {cx + std::max((b[2] - b[0]) / 4, 24 / zoom), cy};
+}
+
+int CanvasController::ObjectHandleAt(const std::array<float, 4>& b, Rml::Vector2f p, float zoom)
+{
+    const float reach = 4 / zoom; // handles are drawn 7 screen pixels across
+    const Rml::Vector2f rot = RotationHandle(b, zoom);
+    if (std::fabs(p.x - rot.x) <= reach && std::fabs(p.y - rot.y) <= reach)
+        return 9;
+    const float cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    const float hx[8] = {b[0], b[2], b[2], b[0], cx, b[2], cx, b[0]};
+    const float hy[8] = {b[1], b[1], b[3], b[3], b[1], cy, b[3], cy};
+    for (int i = 0; i < 8; ++i)
+        if (std::fabs(p.x - hx[i]) <= reach && std::fabs(p.y - hy[i]) <= reach)
+            return i;
+    if (p.x >= b[0] && p.x <= b[2] && p.y >= b[1] && p.y <= b[3])
+        return 8;
+    return -1;
+}
+
+// ---- Node Edit ---------------------------------------------------------------------
+
+bool CanvasController::StartNode(WindowManager::Image* image, Rml::Vector2f ip, bool toggle)
+{
+    doc::Document& d = *image->doc;
+    doc::Layer& l = d.Current();
+    if (l.kind != doc::LayerKind::Vector || l.selectedObject.empty())
+        return false;
+    const std::vector<SvgNode> nodes = SelectedNodes(d);
+    const float reach = 5 / image->zoom;
+    auto near = [&](const std::array<float, 2>& p) { return std::fabs(p[0] - ip.x) <= reach && std::fabs(p[1] - ip.y) <= reach; };
+    auto chosen = [&](int i) { return std::find(nodeSel_.begin(), nodeSel_.end(), i) != nodeSel_.end(); };
+    auto begin = [&](int part) {
+        object_ = {};
+        object_.layer = d.CurrentIndex();
+        object_.path = l.selectedObject;
+        object_.markup = l.markup;
+        object_.handle = -1;
+        nodePart_ = part;
+        action_ = Action::Object;
+    };
+    int hit = -1;
+    for (int i = 0; hit < 0 && i < int(nodes.size()); ++i)
+        if (near(nodes[size_t(i)].p))
+            hit = i;
+    if (rightButton_) {
+        // The node menu, for the node under the mouse (chosen if it was not) or the chosen ones.
+        if (hit >= 0 && !chosen(hit))
+            nodeSel_ = {hit};
+        OpenNodeMenu(d, startMouse_);
+        return true;
+    }
+    // A chosen node's handle.
+    for (int k : nodeSel_) {
+        const SvgNode& n = nodes[size_t(k)];
+        const int part = n.hasIn && near(n.in) ? 1 : n.hasOut && near(n.out) ? 2 : 0;
+        if (part) {
+            nodeGrab_ = k;
+            begin(part);
+            return true;
+        }
+    }
+    if (hit >= 0) {
+        // Ctrl or Shift adds or removes a node; a plain click chooses it (keeping a group already chosen).
+        if (toggle && chosen(hit)) {
+            std::erase(nodeSel_, hit);
+            return true;
+        }
+        if (toggle)
+            nodeSel_.push_back(hit);
+        else if (!chosen(hit))
+            nodeSel_ = {hit};
+        begin(0);
+        return true;
+    }
+    if (nodeDrawing_) {
+        // Drawing Mode: a new node, after the chosen end node (or starting a new contour); drag for a curve.
+        std::string svg = l.markup;
+        const int after = nodeSel_.size() == 1 ? nodeSel_[0] : -1;
+        const int added = SvgAddNode(svg, float(d.Width()), float(d.Height()), l.selectedObject, after, ip.x, ip.y);
+        if (added < 0)
+            return true;
+        d.PushStructureUndo("Add Node");
+        l.markup = std::move(svg);
+        d.modified = true;
+        nodeSel_ = {added};
+        nodeGrab_ = added;
+        begin(3);
+        object_.undo = true;
+        host_.documentChanged();
+        return true;
+    }
+    if (!toggle)
+        nodeSel_.clear();
+    return false;
+}
+
+void CanvasController::OpenNodeMenu(doc::Document& d, Rml::Vector2f window)
+{
+    const std::vector<SvgNode> nodes = SelectedNodes(d);
+    std::vector<const SvgNode*> sel;
+    for (int k : nodeSel_)
+        if (k >= 0 && k < int(nodes.size()))
+            sel.push_back(&nodes[size_t(k)]);
+    auto any = [&](auto f) { return std::any_of(sel.begin(), sel.end(), [&](const SvgNode* n) { return f(*n); }); };
+    auto set = [&](const char* id, bool enabled, bool checked = false) {
+        if (Rml::Element* item = doc_->GetElementById(id)) {
+            if (enabled)
+                item->RemoveAttribute("disabled");
+            else
+                item->SetAttribute("disabled", "1");
+            if (checked)
+                item->SetAttribute("checked", "1");
+            else
+                item->RemoveAttribute("checked");
+        }
+    };
+    const bool has = !sel.empty();
+    auto isEnd = [](const SvgNode& n) { return !n.closed && (n.first || n.last); };
+    const bool twoEnds = sel.size() == 2 && isEnd(*sel[0]) && isEnd(*sel[1]);
+    // The type all the chosen nodes have is marked (and has nothing to do).
+    const char type = has && std::all_of(sel.begin(), sel.end(), [&](const SvgNode* n) { return n->type == sel[0]->type; }) ? sel[0]->type : 0;
+    set("nm-drawing", true, nodeDrawing_);
+    set("nm-undo", d.CanUndo());
+    set("nm-redo", d.CanRedo());
+    set("nm-copy", true);
+    set("nm-paste", !nodeClipboard_.empty());
+    set("nm-delete", has);
+    set("nm-selall", !nodes.empty());
+    set("nm-selnone", has);
+    set("nm-join", twoEnds);
+    set("nm-merge", twoEnds);
+    set("nm-break", any([](const SvgNode& n) { return n.closed || (!n.first && !n.last); }));
+    set("nm-close", any([](const SvgNode& n) { return !n.closed; }));
+    set("nm-revcontour", has);
+    set("nm-revpath", true);
+    set("nm-asym", any([](const SvgNode& n) { return n.before || n.after; }) && type != 'a', type == 'a');
+    set("nm-sym", any([](const SvgNode& n) { return n.before || n.after; }) && type != 's', type == 's');
+    set("nm-cusp", has && type != 'c', type == 'c');
+    set("nm-tangent", any([](const SvgNode& n) { return n.before && n.after && n.curveBefore != n.curveAfter; }) && type != 't', type == 't');
+    set("nm-toline", any([](const SvgNode& n) { return n.curveBefore || n.curveAfter; }));
+    set("nm-linebefore", any([](const SvgNode& n) { return n.curveBefore; }));
+    set("nm-lineafter", any([](const SvgNode& n) { return n.curveAfter; }));
+    // As in PSP, a curve already there shows its mark.
+    const bool allCurveBefore = has && std::all_of(sel.begin(), sel.end(), [](const SvgNode* n) { return n->curveBefore; });
+    const bool allCurveAfter = has && std::all_of(sel.begin(), sel.end(), [](const SvgNode* n) { return n->curveAfter; });
+    set("nm-curvebefore", any([](const SvgNode& n) { return n.before && !n.curveBefore; }), allCurveBefore);
+    set("nm-curveafter", any([](const SvgNode& n) { return n.after && !n.curveAfter; }), allCurveAfter);
+    if (host_.popup)
+        host_.popup("m-node", window.x, window.y);
+}
+
+const char* CanvasController::NodeKeyCommand(int key, bool ctrl, bool shift, bool alt)
+{
+    struct Key {
+        bool ctrl, shift, alt;
+        int key;
+        const char* cmd;
+    };
+    static const Key keys[] = {
+        {true, false, false, GLFW_KEY_E, "node.drawing"},
+        {true, false, false, GLFW_KEY_Z, "node.undo"},
+        {true, false, true, GLFW_KEY_Z, "node.redo"},
+        {true, false, false, GLFW_KEY_C, "node.copy"},
+        {true, false, false, GLFW_KEY_V, "node.paste"},
+        {false, false, false, GLFW_KEY_DELETE, "node.delete"},
+        {true, false, false, GLFW_KEY_A, "node.selectall"},
+        {true, false, false, GLFW_KEY_D, "node.selectnone"},
+        {true, false, false, GLFW_KEY_J, "node.join"},
+        {true, false, false, GLFW_KEY_M, "node.merge"},
+        {true, false, false, GLFW_KEY_K, "node.break"},
+        {true, true, false, GLFW_KEY_C, "node.close"},
+        {true, false, false, GLFW_KEY_R, "node.reversecontour"},
+        {true, true, false, GLFW_KEY_R, "node.reversepath"},
+        {true, true, false, GLFW_KEY_S, "node.asymmetric"},
+        {true, false, false, GLFW_KEY_S, "node.symmetric"},
+        {true, false, false, GLFW_KEY_X, "node.cusp"},
+        {true, false, false, GLFW_KEY_T, "node.tangent"},
+        {true, false, false, GLFW_KEY_L, "node.toline"},
+        {true, false, false, GLFW_KEY_B, "node.linebefore"},
+        {true, false, false, GLFW_KEY_F, "node.lineafter"},
+        {true, false, false, GLFW_KEY_1, "node.curvebefore"},
+        {true, false, false, GLFW_KEY_2, "node.curveafter"},
+        {false, false, false, GLFW_KEY_F5, "node.refresh"},
+        {true, false, false, GLFW_KEY_Q, "node.quit"},
+    };
+    for (const Key& k : keys)
+        if (k.key == key && k.ctrl == ctrl && k.shift == shift && k.alt == alt)
+            return k.cmd;
+    return nullptr;
+}
+
+bool CanvasController::NodeCommand(const std::string& cmd)
+{
+    WindowManager::Image* image = windows_.Active();
+    if (!nodeEdit_ || !image)
+        return false;
+    doc::Document& d = *image->doc;
+    doc::Layer& l = d.Current();
+    if (l.kind != doc::LayerKind::Vector || l.selectedObject.empty())
+        return false;
+    const float w = float(d.Width()), h = float(d.Height());
+    // A change to the layer's SVG, undoable; the object goes when its last node does.
+    auto commit = [&](std::string svg, const char* name) {
+        if (svg == l.markup)
+            return;
+        const size_t before = SvgObjects(l.markup).size();
+        d.PushStructureUndo(name);
+        l.markup = std::move(svg);
+        d.modified = true;
+        if (SvgObjects(l.markup).size() < before && SvgObjectNodes(l.markup, w, h, l.selectedObject).empty()) {
+            l.selectedObject.clear();
+            nodeEdit_ = false;
+            nodeSel_.clear();
+        }
+        host_.documentChanged();
+    };
+    static const std::pair<const char*, std::pair<SvgNodeOp, const char*>> ops[] = {
+        {"node.delete", {SvgNodeOp::Delete, "Delete Nodes"}}, {"node.join", {SvgNodeOp::Join, "Join Nodes"}},
+        {"node.merge", {SvgNodeOp::Merge, "Merge Nodes"}}, {"node.break", {SvgNodeOp::Break, "Break"}},
+        {"node.close", {SvgNodeOp::Close, "Close Contour"}}, {"node.reversecontour", {SvgNodeOp::ReverseContour, "Reverse Contour"}},
+        {"node.reversepath", {SvgNodeOp::ReversePath, "Reverse Path"}}, {"node.symmetric", {SvgNodeOp::Symmetric, "Symmetric Node"}},
+        {"node.asymmetric", {SvgNodeOp::Asymmetric, "Asymmetric Node"}}, {"node.cusp", {SvgNodeOp::Cusp, "Cusp Node"}},
+        {"node.tangent", {SvgNodeOp::Tangent, "Smooth Node"}}, {"node.toline", {SvgNodeOp::ToLine, "Convert To Line"}},
+        {"node.linebefore", {SvgNodeOp::LineBefore, "Line Before"}}, {"node.lineafter", {SvgNodeOp::LineAfter, "Line After"}},
+        {"node.curvebefore", {SvgNodeOp::CurveBefore, "Curve Before"}}, {"node.curveafter", {SvgNodeOp::CurveAfter, "Curve After"}},
+    };
+    for (const auto& [name, op] : ops)
+        if (cmd == name) {
+            std::string svg = l.markup;
+            std::vector<int> sel = nodeSel_;
+            if (!EditSvgNodes(svg, w, h, l.selectedObject, sel, op.first)) {
+                host_.status(op.first == SvgNodeOp::Join || op.first == SvgNodeOp::Merge ? "Choose the two end nodes to join (Ctrl+click the second)."
+                                                                                     : "That does not apply to the chosen nodes.");
+                return true;
+            }
+            nodeSel_ = sel;
+            commit(std::move(svg), op.second);
+            return true;
+        }
+    if (cmd == "node.drawing") {
+        nodeDrawing_ = !nodeDrawing_;
+        host_.status(nodeDrawing_ ? "Drawing Mode: click to add nodes (after a chosen end node, or a new contour); drag for curves."
+                                  : "Drawing Mode is off.");
+    } else if (cmd == "node.undo") {
+        Undo();
+    } else if (cmd == "node.redo") {
+        Redo();
+    } else if (cmd == "node.copy") {
+        nodeClipboard_ = SvgNodesCopy(l.markup, w, h, l.selectedObject, nodeSel_);
+    } else if (cmd == "node.paste") {
+        if (nodeClipboard_.empty())
+            return true;
+        std::string svg = l.markup;
+        std::vector<int> sel;
+        if (SvgNodesPaste(svg, w, h, l.selectedObject, nodeSel_.empty() ? -1 : nodeSel_[0], nodeClipboard_, 10, 10, sel)) {
+            commit(std::move(svg), "Paste Nodes");
+            nodeSel_ = sel;
+        }
+    } else if (cmd == "node.selectall") {
+        nodeSel_.clear();
+        for (int i = 0; i < int(SelectedNodes(d).size()); ++i)
+            nodeSel_.push_back(i);
+    } else if (cmd == "node.selectnone") {
+        nodeSel_.clear();
+    } else if (cmd == "node.refresh") {
+        objectCache_ = {};
+    } else if (cmd == "node.quit") {
+        nodeEdit_ = false;
+        nodeSel_.clear();
+        nodeDrawing_ = false;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+bool CanvasController::StartObjectHandle(WindowManager::Image* image, Rml::Vector2f ip, bool shift)
+{
+    doc::Document& d = *image->doc;
+    std::array<float, 4> box{};
+    if (nodeEdit_ || !SelectedObjectBox(d, box))
+        return false;
+    const int handle = ObjectHandleAt(box, ip, image->zoom);
+    if (handle < 0 || handle == 8)
+        return false;
+    object_ = {};
+    object_.layer = d.CurrentIndex();
+    object_.path = d.Current().selectedObject;
+    object_.markup = d.Current().markup;
+    object_.handle = handle;
+    object_.shift = shift;
+    object_.box = box;
+    action_ = Action::Object;
+    return true;
+}
+
+bool CanvasController::StartObject(WindowManager::Image* image, Rml::Vector2f ip, bool shift)
+{
+    doc::Document& d = *image->doc;
+    const float w = float(d.Width()), h = float(d.Height());
+    auto begin = [&](int layer, const std::string& path, int handle) {
+        doc::Layer& l = d.Layers()[size_t(layer)];
+        object_ = {};
+        object_.layer = layer;
+        object_.path = path;
+        object_.markup = l.markup;
+        object_.handle = handle;
+        object_.shift = shift;
+        SvgObjectBox(l.markup, w, h, path, object_.box);
+        action_ = Action::Object;
+    };
+    // Node Edit: nodes and handles first.
+    if (nodeEdit_ && StartNode(image, ip, shift || ctrlPress_))
+        return true;
+    // The selected object's handles come first.
+    std::array<float, 4> box{};
+    const bool selected = SelectedObjectBox(d, box);
+    const int handle = selected && !nodeEdit_ ? ObjectHandleAt(box, ip, image->zoom) : -1;
+    if (handle >= 0 && handle != 8) {
+        begin(d.CurrentIndex(), d.Current().selectedObject, handle);
+        return true;
+    }
+    // The object under the mouse: on the current vector layer, else the topmost vector layer with one there.
+    std::vector<int> order{d.CurrentIndex()};
+    for (int i = d.LayerCount() - 1; i >= 0; --i)
+        if (i != d.CurrentIndex())
+            order.push_back(i);
+    const float tolerance = 3 / image->zoom;
+    for (int i : order) {
+        doc::Layer& l = d.Layers()[size_t(i)];
+        if (l.kind != doc::LayerKind::Vector || !l.visible)
+            continue;
+        const std::string path = SvgObjectAt(l.markup, w, h, ip.x, ip.y, tolerance);
+        if (path.empty())
+            continue;
+        // A second press on the same object, quickly and in place: Vector Properties, as in PSP.
+        if (l.selectedObject == path && d.CurrentIndex() == i && now_ - objectClickTime_ < 0.5 &&
+            std::hypot(startMouse_.x - objectClickAt_.x, startMouse_.y - objectClickAt_.y) < 4 && host_.objectProperties) {
+            objectClickTime_ = -1;
+            host_.objectProperties(i, path);
+            return true;
+        }
+        objectClickTime_ = now_;
+        objectClickAt_ = startMouse_;
+        if (d.CurrentIndex() != i)
+            d.SetCurrent(i);
+        if (l.selectedObject != path) {
+            nodeEdit_ = false;
+            nodeSel_.clear();
+            nodeDrawing_ = false;
+        }
+        l.selectedObject = path;
+        begin(i, path, 8);
+        host_.documentChanged();
+        return true;
+    }
+    // Inside the selected object's box (between its shapes): drag it.
+    if (handle == 8) {
+        begin(d.CurrentIndex(), d.Current().selectedObject, 8);
+        return true;
+    }
+    // Nothing there: no object selected.
+    if (d.Current().kind == doc::LayerKind::Vector && !d.Current().selectedObject.empty()) {
+        d.Current().selectedObject.clear();
+        host_.documentChanged();
+    }
+    nodeEdit_ = false;
+    return true;
+}
+
+void CanvasController::DragObject(Rml::Vector2f ip)
+{
+    if (!target_ || object_.layer < 0 || object_.layer >= target_->doc->LayerCount())
+        return;
+    doc::Document& d = *target_->doc;
+    if (nodeEdit_) {
+        // A node or handle follows the mouse (from the SVG as it was at the press).
+        if (object_.handle != -1 || nodePart_ < 0 || (ip.x == startImage_.x && ip.y == startImage_.y && nodePart_ != 3))
+            return;
+        std::string markup = object_.markup;
+        const float w = float(d.Width()), h = float(d.Height());
+        bool ok = false;
+        if (nodePart_ == 0) {
+            ok = MoveSvgNodes(markup, w, h, object_.path, nodeSel_, 0, ip.x - startImage_.x, ip.y - startImage_.y, 0, 0);
+        } else if (nodePart_ == 3) {
+            // A node just added in Drawing Mode: dragging pulls out its handles (a smooth node).
+            std::vector<int> one{nodeGrab_};
+            if (std::hypot(ip.x - startImage_.x, ip.y - startImage_.y) * target_->zoom < 2)
+                return;
+            ok = EditSvgNodes(markup, w, h, object_.path, one, SvgNodeOp::Symmetric);
+            const std::vector<SvgNode> nodes = SvgObjectNodes(markup, w, h, object_.path);
+            if (ok && nodeGrab_ < int(nodes.size())) {
+                const SvgNode& n = nodes[size_t(nodeGrab_)];
+                ok = n.after ? MoveSvgNodes(markup, w, h, object_.path, one, 2, 0, 0, ip.x, ip.y)
+                             : MoveSvgNodes(markup, w, h, object_.path, one, 1, 0, 0, 2 * n.p[0] - ip.x, 2 * n.p[1] - ip.y);
+            }
+        } else {
+            ok = MoveSvgNodes(markup, w, h, object_.path, {nodeGrab_}, nodePart_, 0, 0, ip.x, ip.y);
+        }
+        if (!ok)
+            return;
+        if (!object_.undo) {
+            d.PushStructureUndo("Node Edit");
+            object_.undo = true;
+        }
+        d.Layers()[size_t(object_.layer)].markup = std::move(markup);
+        d.modified = true;
+        return;
+    }
+    const float dx = ip.x - startImage_.x, dy = ip.y - startImage_.y;
+    const std::array<float, 4>& b = object_.box;
+    std::array<float, 6> a{1, 0, 0, 1, dx, dy};
+    if (object_.handle == 9) {
+        // Rotate about the box's centre by the angle the mouse turned (Shift: in steps of 15 degrees).
+        const float cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+        float angle = std::atan2(ip.y - cy, ip.x - cx) - std::atan2(startImage_.y - cy, startImage_.x - cx);
+        if (object_.shift) {
+            const float step = std::numbers::pi_v<float> / 12;
+            angle = std::round(angle / step) * step;
+        }
+        const float c = std::cos(angle), s = std::sin(angle);
+        a = {c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy};
+    } else if (object_.handle >= 0 && object_.handle < 8) {
+        // Resize: the dragged corner or edge follows the mouse, the opposite one stays.
+        std::array<float, 4> n = b;
+        const int hd = object_.handle;
+        if (hd == 0 || hd == 3 || hd == 7)
+            n[0] += dx;
+        if (hd == 1 || hd == 2 || hd == 5)
+            n[2] += dx;
+        if (hd == 0 || hd == 1 || hd == 4)
+            n[1] += dy;
+        if (hd == 2 || hd == 3 || hd == 6)
+            n[3] += dy;
+        const float bw = std::max(1e-3f, b[2] - b[0]), bh = std::max(1e-3f, b[3] - b[1]);
+        float kx = std::max(1.f, n[2] - n[0]) / bw, ky = std::max(1.f, n[3] - n[1]) / bh;
+        if (hd < 4 && object_.shift) {
+            // Shift on a corner: keep the proportions.
+            kx = ky = std::max(kx, ky);
+        }
+        if (hd == 4 || hd == 6)
+            kx = 1;
+        if (hd == 5 || hd == 7)
+            ky = 1;
+        // The fixed point: the corner or edge opposite the handle.
+        const float fx = (hd == 0 || hd == 3 || hd == 7) ? b[2] : b[0];
+        const float fy = (hd == 0 || hd == 1 || hd == 4) ? b[3] : b[1];
+        a = {kx, 0, 0, ky, fx - kx * fx, fy - ky * fy};
+    }
+    if (a == std::array<float, 6>{1, 0, 0, 1, 0, 0} && !object_.undo)
+        return;
+    std::string markup = object_.markup;
+    if (!TransformSvgObject(markup, float(d.Width()), float(d.Height()), object_.path, a))
+        return;
+    if (!object_.undo) {
+        d.PushStructureUndo(object_.handle == 8 ? "Move Object" : object_.handle == 9 ? "Rotate Object" : "Resize Object");
+        object_.undo = true;
+    }
+    d.Layers()[size_t(object_.layer)].markup = std::move(markup);
+    d.modified = true;
+}
+
+void CanvasController::DrawObject(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
+{
+    doc::Document& d = *image->doc;
+    if (image != windows_.Active())
+        return;
+    std::array<float, 4> box{};
+    if (!SelectedObjectBox(d, box))
+        return;
+    const float zoom = image->zoom;
+    auto sx = [&](float x) { return r.x + x * zoom; };
+    auto sy = [&](float y) { return r.y + y * zoom; };
+    nvgSave(vg);
+    if (nodeEdit_) {
+        // Node Edit: the object's paths as lines, a handle on every node.
+        const doc::Layer& l = d.Current();
+        const std::vector<SvgOutline> outlines = SvgObjectOutlines(l.markup, float(d.Width()), float(d.Height()), l.selectedObject);
+        nvgBeginPath(vg);
+        for (const SvgOutline& o : outlines)
+            for (const SvgOutline::Segment& s : o.segments) {
+                if (s.op == 'M')
+                    nvgMoveTo(vg, sx(s.p[0]), sy(s.p[1]));
+                else if (s.op == 'L')
+                    nvgLineTo(vg, sx(s.p[0]), sy(s.p[1]));
+                else if (s.op == 'C')
+                    nvgBezierTo(vg, sx(s.p[0]), sy(s.p[1]), sx(s.p[2]), sy(s.p[3]), sx(s.p[4]), sy(s.p[5]));
+                else
+                    nvgClosePath(vg);
+            }
+        nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 200));
+        nvgStrokeWidth(vg, 3);
+        nvgStroke(vg);
+        nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        // The nodes; the chosen ones filled, with their handles.
+        const std::vector<SvgNode> nodes = SelectedNodes(d);
+        std::erase_if(nodeSel_, [&](int k) { return k < 0 || k >= int(nodes.size()); }); // the object changed (undo)
+        auto px = [&](const std::array<float, 2>& p) { return std::array<float, 2>{std::floor(sx(p[0])) + .5f, std::floor(sy(p[1])) + .5f}; };
+        for (int k : nodeSel_) {
+            const SvgNode& n = nodes[size_t(k)];
+            const auto c = px(n.p);
+            for (int side = 0; side < 2; ++side) {
+                if (!(side == 0 ? n.hasIn : n.hasOut))
+                    continue;
+                const auto hp = px(side == 0 ? n.in : n.out);
+                nvgBeginPath(vg);
+                nvgMoveTo(vg, c[0], c[1]);
+                nvgLineTo(vg, hp[0], hp[1]);
+                nvgStrokeColor(vg, nvgRGB(0, 0, 255));
+                nvgStrokeWidth(vg, 1);
+                nvgStroke(vg);
+                nvgBeginPath(vg);
+                nvgCircle(vg, hp[0], hp[1], 3);
+                nvgFillColor(vg, nvgRGB(255, 255, 255));
+                nvgFill(vg);
+                nvgStrokeColor(vg, nvgRGB(0, 0, 255));
+                nvgStroke(vg);
+            }
+        }
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            const auto c = px(nodes[i].p);
+            const bool chosen = std::find(nodeSel_.begin(), nodeSel_.end(), int(i)) != nodeSel_.end();
+            nvgBeginPath(vg);
+            nvgRect(vg, c[0] - 3, c[1] - 3, 6, 6);
+            nvgFillColor(vg, chosen ? nvgRGB(0, 0, 0) : nvgRGB(255, 255, 255));
+            nvgFill(vg);
+            nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+            nvgStrokeWidth(vg, 1);
+            nvgStroke(vg);
+        }
+    } else {
+        // The selection box, with handles at the corners and the middles of the edges.
+        const std::vector<doc::PointF> corners{{box[0], box[1]}, {box[2], box[1]}, {box[2], box[3]}, {box[0], box[3]}};
+        DrawAntsPolygon(vg, r, zoom, corners, true);
+        const float cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+        const float hx[8] = {box[0], box[2], box[2], box[0], cx, box[2], cx, box[0]};
+        const float hy[8] = {box[1], box[1], box[3], box[3], box[1], cy, box[3], cy};
+        // The rotation handle at the end of a line from the centre.
+        const Rml::Vector2f rot = RotationHandle(box, zoom);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, std::floor(sx(cx)) + .5f, std::floor(sy(cy)) + .5f);
+        nvgLineTo(vg, std::floor(sx(rot.x)) + .5f, std::floor(sy(rot.y)) + .5f);
+        nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        float hx9[9], hy9[9];
+        std::copy(hx, hx + 8, hx9);
+        std::copy(hy, hy + 8, hy9);
+        hx9[8] = rot.x;
+        hy9[8] = rot.y;
+        for (int i = 0; i < 9; ++i) {
+            const float x = std::floor(sx(hx9[i])), y = std::floor(sy(hy9[i]));
+            nvgBeginPath(vg);
+            nvgRect(vg, x - 3, y - 3, 7, 7);
+            nvgFillColor(vg, nvgRGB(0, 0, 0));
+            nvgFill(vg);
+            nvgBeginPath(vg);
+            nvgRect(vg, x - 2.5f, y - 2.5f, 6, 6);
+            nvgStrokeColor(vg, nvgRGB(255, 255, 255));
+            nvgStrokeWidth(vg, 1);
+            nvgStroke(vg);
+        }
+    }
+    nvgRestore(vg);
+}
+
 void CanvasController::CommitShape()
 {
     doc::Document& d = *target_->doc;
@@ -1033,21 +2065,7 @@ void CanvasController::CommitShape()
     }
     const int w = d.Width(), h = d.Height();
     if (ReadCheck("opt-vector", true)) {
-        // Create as vector: into the current vector layer, or a new one above the current layer.
-        d.PushStructureUndo("Preset Shapes");
-        if (d.Current().kind != doc::LayerKind::Vector) {
-            int n = 1;
-            auto taken = [&](const std::string& nm) {
-                return std::any_of(d.Layers().begin(), d.Layers().end(), [&](const doc::Layer& l) { return l.name == nm; });
-            };
-            while (taken("Vector" + std::to_string(n)))
-                ++n;
-            const int index = d.AddLayer("Vector" + std::to_string(n));
-            doc::Layer& layer = d.Layers()[size_t(index)];
-            layer.kind = doc::LayerKind::Vector;
-            layer.markup = "<svg xmlns=\"http://www.w3.org/2000/svg\">\n</svg>\n";
-        }
-        doc::Layer& layer = d.Current();
+        doc::Layer& layer = VectorLayerForObject(d, "Preset Shapes");
         // The box in the layer's own SVG units (it may have a viewBox).
         float sx = 1, sy = 1, ox = 0, oy = 0;
         SvgUnitsOnImage(layer.markup, float(w), float(h), sx, sy, ox, oy);
@@ -1074,11 +2092,35 @@ void CanvasController::CommitShape()
         host_.status("Shapes drawn as pixels need a raster layer (or tick Create as vector).");
         return;
     }
+    PaintSvgOnLayer(d, ShapeMarkup(false), ReadCheck("opt-aa", true), "Preset Shapes");
+}
+
+doc::Layer& CanvasController::VectorLayerForObject(doc::Document& d, const char* undoName)
+{
+    // Into the current vector layer, or a new one above the current layer.
+    d.PushStructureUndo(undoName);
+    if (d.Current().kind != doc::LayerKind::Vector) {
+        int n = 1;
+        auto taken = [&](const std::string& nm) {
+            return std::any_of(d.Layers().begin(), d.Layers().end(), [&](const doc::Layer& l) { return l.name == nm; });
+        };
+        while (taken("Vector" + std::to_string(n)))
+            ++n;
+        const int index = d.AddLayer("Vector" + std::to_string(n));
+        doc::Layer& layer = d.Layers()[size_t(index)];
+        layer.kind = doc::LayerKind::Vector;
+        layer.markup = "<svg xmlns=\"http://www.w3.org/2000/svg\">\n</svg>\n";
+    }
+    return d.Current();
+}
+
+void CanvasController::PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName)
+{
+    const int w = d.Width(), h = d.Height();
     std::vector<doc::Rgba> px;
-    const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(false));
+    const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", element);
     if (!host_.rasterizeSvg || !host_.rasterizeSvg(svg, w, h, px))
         return;
-    const bool aa = ReadCheck("opt-aa", true);
     d.BeginEdit();
     doc::Layer& layer = d.Current();
     const doc::IRect area = d.EditArea();
@@ -1104,7 +2146,8 @@ void CanvasController::CommitShape()
             }
             changed = changed.Union({x, y, x + 1, y + 1});
         }
-    d.EndEdit("Preset Shapes", changed);
+    d.Invalidate(changed); // EndEdit records the undo step; the composite must be redrawn here
+    d.EndEdit(undoName, changed);
     host_.documentChanged();
 }
 

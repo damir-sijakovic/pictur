@@ -134,6 +134,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
 
     CanvasController::Host host;
     host.shape = [this](const std::string& name) { return shapes_ ? shapes_->Find(name) : nullptr; };
+    host.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
+    host.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
     host.rasterizeSvg = [this](const std::string& svg, int w, int h, std::vector<doc::Rgba>& out) {
         if (!vg_)
             return false;
@@ -160,6 +162,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt", resourceDir + "/textures",
         [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; });
     styles_->RegisterPainters(renderer);
+    vector_ = std::make_unique<VectorDialog>(doc_, *styles_);
     imageDialogs_ = std::make_unique<ImageDialogs>(doc_);
     adjust_ = std::make_unique<AdjustDialogs>(doc_);
     adjust_->RegisterPainters(renderer);
@@ -227,6 +230,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     layerHost.changed = [this] { refreshPending_ = true; };
     layerHost.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
     layerHost.properties = [this](int layer) { ShowLayerDialog(layer, false); };
+    layerHost.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
     layers_ = std::make_unique<LayerPalette>(doc_, std::move(layerHost));
     if (auto* blend = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ld-blend")))
         for (int i = 0; i < doc::kBlendModeCount; ++i)
@@ -881,6 +885,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             styles_->AcceptGradientDialog();
             CloseDialog();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-vector") {
+            doc::Document* d = ActiveDocument();
+            const bool changed = d && vector_->Apply(*d);
+            CloseDialog();
+            if (changed)
+                RefreshImageState();
         } else if (cmd == "dialog.ok" && top == "dlg-pattern") {
             styles_->AcceptDialog();
             CloseDialog();
@@ -915,6 +925,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         } else {
             if (AdjustDialogs::Handles(top))
                 adjust_->Cancel();
+            if (top == "dlg-vector")
+                vector_->Cancel();
             CloseDialog();
         }
         return;
@@ -1089,6 +1101,16 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
     } else if (cmd == "tube.options") {
         ShowTubeOptions();
+    } else if (cmd.starts_with("node.")) {
+        canvas_->NodeCommand(cmd);
+    } else if (cmd == "obj.nodeedit") {
+        canvas_->ToggleNodeEdit();
+    } else if (cmd == "obj.properties") {
+        doc::Document* d = ActiveDocument();
+        if (d && d->Current().kind == doc::LayerKind::Vector && !d->Current().selectedObject.empty())
+            ShowVectorDialog(d->CurrentIndex(), d->Current().selectedObject);
+        else
+            SetStatus("Select a vector object first (click it with the Object Selector).");
     } else if (cmd == "deform.apply") {
         canvas_->ApplyDeform();
     } else if (cmd == "deform.cancel") {
@@ -1557,6 +1579,14 @@ void App::ShowGradientDialog(bool background)
     ShowDialog("dlg-gradient");
 }
 
+void App::ShowVectorDialog(int layer, const std::string& path)
+{
+    doc::Document* d = ActiveDocument();
+    if (!d || !vector_->Prepare(*d, layer, path))
+        return;
+    ShowDialog("dlg-vector");
+}
+
 void App::ShowPatternDialog(bool background)
 {
     // Open images can be used as patterns too, as in PSP.
@@ -1885,6 +1915,9 @@ void App::ShowColorDialog(bool background)
 void App::OnMouseDown(Rml::Event& event)
 {
     Rml::Element* target = event.GetTargetElement();
+    // Node Edit: a press anywhere outside the image (and its menus) leaves no node chosen.
+    if (canvas_->NodeEditing() && !ClosestClass(target, "menu") && !ClosestClass(target, "canvas"))
+        canvas_->ClearNodeSelection();
     if (previewOn_) {
         previewDrag_ = true;
         previewDragFrom_ = mouse_;
@@ -1900,7 +1933,8 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture") && styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector") &&
+        styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
     }
@@ -1908,8 +1942,15 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event) || layers_->OnMouseDown(event, mouse_) || windows_->OnMouseDown(event, mouse_) ||
-        canvas_->OnMouseDown(event, mouse_)) {
+    if (menus_->OnMouseDown(event) || tools_->OnMouseDown(event)) {
+        event.StopPropagation();
+        return;
+    }
+    // The Layer palette's presses keep propagating: RmlUi only counts a double click (Layer and Vector Properties) when the
+    // press was not stopped.
+    if (layers_->OnMouseDown(event, mouse_))
+        return;
+    if (windows_->OnMouseDown(event, mouse_) || canvas_->OnMouseDown(event, mouse_)) {
         event.StopPropagation();
         return;
     }
@@ -1962,7 +2003,8 @@ void App::OnClick(Rml::Event& event)
             return;
         }
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture") && styles_->OnClick(event)) {
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector") &&
+        styles_->OnClick(event)) {
         event.StopPropagation();
         return;
     }
@@ -1976,6 +2018,23 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // Vector Properties: its Stroke and Fill swatches edit their colour, gradient or pattern.
+    if (TopDialog() == "dlg-vector" && !ClosestClass(target, "arrow"))
+        for (Rml::Element* e = target; e; e = e->GetParentNode())
+            if (e->GetId() == "vp-stroke" || e->GetId() == "vp-fill") {
+                const bool fill = e->GetId() == "vp-fill";
+                StylePalette::Style& s = styles_->VectorStyle(fill);
+                if (s.kind == StylePalette::Kind::Pattern) {
+                    ShowPatternDialog(fill);
+                } else if (s.kind == StylePalette::Kind::Gradient) {
+                    ShowGradientDialog(fill);
+                } else if (s.kind == StylePalette::Kind::Color) {
+                    colors_->Prepare("Color", s.color, [this, fill](unsigned rgb) { styles_->VectorStyle(fill).color = rgb; });
+                    ShowDialog("dlg-color");
+                }
+                event.StopPropagation();
+                return;
+            }
     // Clicking the colour swatches (not their style arrows) opens the Color dialog.
     if (dialogs_.empty() && !ClosestClass(target, "arrow")) {
         for (Rml::Element* e = target; e; e = e->GetParentNode()) {
@@ -2239,10 +2298,15 @@ void App::Update(double now)
         RefreshImageState();
     }
     layers_->Update();
+    // Node Edit ends with Esc, another object or tool: the button follows.
+    if (Rml::Element* b = doc_->GetElementById("opt-nodeedit"); b && b->IsClassSet("on") != canvas_->NodeEditing())
+        b->SetClass("on", canvas_->NodeEditing());
     if (TopDialog() == "dlg-color")
         colors_->Update();
     if (TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture")
         styles_->Update();
+    if (TopDialog() == "dlg-vector")
+        vector_->Update();
     if (ImageDialogs::Handles(TopDialog()))
         imageDialogs_->Update(TopDialog());
     if (AdjustDialogs::Handles(TopDialog()))
@@ -2345,6 +2409,12 @@ bool App::OnKey(int key, int action, int mods)
         const char* cmd;
         bool needsImage;
     };
+    // Node Edit has its own keys, as in PSP (Ctrl+S makes a node symmetric there).
+    if (image && canvas_->NodeEditing() && dialogs_.empty())
+        if (const char* cmd = CanvasController::NodeKeyCommand(key, ctrl, shift, alt)) {
+            Execute(cmd);
+            return true;
+        }
     static const Accel accels[] = {
         {true, false, false, GLFW_KEY_N, "file.new", false},
         {true, false, false, GLFW_KEY_O, "file.open", false},

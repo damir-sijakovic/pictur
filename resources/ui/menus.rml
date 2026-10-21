@@ -369,6 +369,50 @@
     <sep/>
     <mi cmd="layer.toraster" disabled="1">Convert to Ra<u>s</u>ter Layer</mi>
 </div>
+<!-- Node Edit: right-click on the canvas (Object Selector, Node Edit), as in PSP -->
+<div class="menu compact" id="m-node">
+    <mi cmd="node.drawing" id="nm-drawing" key="Ctrl+E" status="Click to add nodes: after a chosen end node, or starting a new contour.">Drawing Mode</mi>
+    <sep/>
+    <mi sub="m-node-edit">Edit</mi>
+    <sep/>
+    <mi sub="m-node-type">Node Type</mi>
+    <sep/>
+    <mi cmd="node.refresh" key="F5" status="Redraw the nodes.">Refresh</mi>
+    <sep/>
+    <mi cmd="node.quit" key="Ctrl+Q" status="Leave Node Edit.">Quit Node Editing</mi>
+</div>
+<div class="menu compact" id="m-node-edit">
+    <mi cmd="node.undo" id="nm-undo" key="Ctrl+Z">Undo</mi>
+    <mi cmd="node.redo" id="nm-redo" key="Ctrl+Alt+Z">Redo</mi>
+    <sep/>
+    <mi cmd="node.copy" id="nm-copy" key="Ctrl+C" status="Copy the contours of the chosen nodes.">Copy</mi>
+    <mi cmd="node.paste" id="nm-paste" key="Ctrl+V" status="Paste copied contours into the object.">Paste</mi>
+    <sep/>
+    <mi cmd="node.delete" id="nm-delete" key="Del" status="Delete the chosen nodes.">Delete</mi>
+    <sep/>
+    <mi cmd="node.selectall" id="nm-selall" key="Ctrl+A">Select All</mi>
+    <mi cmd="node.selectnone" id="nm-selnone" key="Ctrl+D">Select None</mi>
+    <sep/>
+    <mi cmd="node.join" id="nm-join" key="Ctrl+J" status="Join two end nodes with a line.">Join Select</mi>
+    <mi cmd="node.merge" id="nm-merge" key="Ctrl+M" status="Weld two end nodes into one.">Merge</mi>
+    <mi cmd="node.break" id="nm-break" key="Ctrl+K" status="Break the contour at the chosen nodes.">Break</mi>
+    <mi cmd="node.close" id="nm-close" key="Shift+Ctrl+C" status="Close the open contours of the chosen nodes.">Close</mi>
+    <mi cmd="node.reversecontour" id="nm-revcontour" key="Ctrl+R" status="Reverse the direction of the chosen nodes' contours.">Reverse Contour</mi>
+    <mi cmd="node.reversepath" id="nm-revpath" key="Shift+Ctrl+R" status="Reverse the direction of every contour of the path.">Reverse Path</mi>
+</div>
+<div class="menu compact" id="m-node-type">
+    <mi cmd="node.asymmetric" id="nm-asym" key="Shift+Ctrl+S" status="Handles in a line, each keeping its length.">Asymmetric</mi>
+    <mi cmd="node.symmetric" id="nm-sym" key="Ctrl+S" status="Handles in a line and of equal length.">Symmetric</mi>
+    <mi cmd="node.cusp" id="nm-cusp" key="Ctrl+X" status="Handles that move on their own.">Cusp</mi>
+    <mi cmd="node.tangent" id="nm-tangent" key="Ctrl+T" status="The curve's handle continues the line on the other side.">Smooth/Tangent</mi>
+    <sep/>
+    <mi cmd="node.toline" id="nm-toline" key="Ctrl+L" status="Make the curves on both sides straight lines.">Convert To Line</mi>
+    <mi cmd="node.linebefore" id="nm-linebefore" key="Ctrl+B" status="Make the curve before the node a straight line.">Line Before</mi>
+    <mi cmd="node.lineafter" id="nm-lineafter" key="Ctrl+F" status="Make the curve after the node a straight line.">Line After</mi>
+    <sep/>
+    <mi cmd="node.curvebefore" id="nm-curvebefore" key="Ctrl+1" status="Make the line before the node a curve.">Curve Before</mi>
+    <mi cmd="node.curveafter" id="nm-curveafter" key="Ctrl+2" status="Make the line after the node a curve.">Curve After</mi>
+</div>
 <div class="menu compact" id="m-blend">
     <mi cmd="layer.setblend" mode="0">Normal</mi>
     <mi cmd="layer.setblend" mode="1">Darken</mi>

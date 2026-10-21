@@ -320,6 +320,45 @@
     </div>
 </div>
 
+<!-- Vector Properties: double-click a vector object in the Layer palette -->
+<div class="dialog active" id="dlg-vector" style="width: 470px;">
+    <div class="caption"><div class="ctitle">Vector Properties</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="vp-body" style="position: relative; height: 302px; padding: 0;">
+        <div style="left: 14px; top: 24px;"><u>N</u>ame:</div>
+        <input type="text" class="text" id="vp-name" style="left: 64px; top: 19px; width: 389px; height: 22px;"/>
+        <fieldset style="left: 10px; top: 59px; width: 152px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Styles</div></fieldset>
+        <div style="left: 17px; top: 82px;">Stroke:</div>
+        <div class="cp-style vp-style" id="vp-stroke" style="left: 74px; top: 72px;" tip="Stroke properties" status="Outline style: solid color, gradient, pattern or none. Click to edit; the arrow chooses the type."><div class="fill" paint="vector-swatch" which="stroke"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
+        <div style="left: 60px; top: 120px;">Fill:</div>
+        <div class="cp-style vp-style" id="vp-fill" style="left: 92px; top: 110px;" tip="Fill properties" status="Fill style: solid color, gradient, pattern or none. Click to edit; the arrow chooses the type."><div class="fill" paint="vector-swatch" which="fill"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
+        <fieldset style="left: 10px; top: 162px; width: 152px; height: 89px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Textures</div></fieldset>
+        <div class="off" style="left: 17px; top: 185px;">Stroke:</div>
+        <div class="cp-style tex vp-style off" style="left: 74px; top: 175px;" tip="Textures are not available for vector objects"><div class="fill"/><div class="arrow" paint="corner-arrow"/></div>
+        <div class="off" style="left: 60px; top: 222px;">Fill:</div>
+        <div class="cp-style tex vp-style off" style="left: 92px; top: 212px;" tip="Textures are not available for vector objects"><div class="fill"/><div class="arrow" paint="corner-arrow"/></div>
+        <div id="vp-width-label" style="left: 179px; top: 66px;">Stroke <u>w</u>idth:</div>
+        <div style="left: 178px; top: 82px;"><div class="numedit plain" id="vp-width" value="1" min="1" max="500" style="width: 60px;"/></div>
+        <div id="vp-join-label" style="left: 274px; top: 66px;"><u>J</u>oin:</div>
+        <select id="vp-join" style="left: 274px; top: 82px; width: 74px;">
+            <option value="miter" selected="">Miter</option>
+            <option value="round">Round</option>
+            <option value="bevel">Bevel</option>
+        </select>
+        <div id="vp-miter-label" style="left: 376px; top: 66px;"><u>M</u>iter limit:</div>
+        <div style="left: 376px; top: 82px;"><div class="numedit plain" id="vp-miter" value="10" min="1" max="100" style="width: 60px;"/></div>
+        <div style="left: 179px; top: 162px;"><u>L</u>ine style:</div>
+        <select id="vp-linestyle" style="left: 178px; top: 179px; width: 168px; height: 24px;">
+            <option value="solid" selected=""><div class="vp-solid"/></option>
+        </select>
+        <div class="button" disabled="" style="left: 178px; top: 217px; width: 100px; height: 24px;" tip="Custom line styles (not available yet)">Custom...</div>
+        <div class="checkrow" style="left: 376px; top: 185px;"><input type="checkbox" class="checkbox" id="vp-visible" checked=""/><span><u>V</u>isible</span></div>
+        <div class="checkrow" style="left: 376px; top: 215px;"><input type="checkbox" class="checkbox" id="vp-antialias" checked=""/><span><u>A</u>ntialias</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 62px; top: 265px; width: 95px; height: 25px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 177px; top: 265px; width: 100px; height: 25px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 297px; top: 265px; width: 105px; height: 25px;">Help</div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-number" style="width: 250px;">
     <div class="caption"><div class="ctitle" id="num-title">Expand Selection</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody">

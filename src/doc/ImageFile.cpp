@@ -1,6 +1,7 @@
 #include "doc/ImageFile.hpp"
 
 #include <stb_image.h>
+#include <stb_image_write.h>
 #include <webp/decode.h>
 
 #include <algorithm>
@@ -111,6 +112,51 @@ bool LoadImageFile(const std::string& path, PatternImage& out)
     else
         stbi_image_free(data);
     return true;
+}
+
+std::string DataUri(const std::string& bytes, const std::string& mime)
+{
+    static const char* chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out = "data:" + mime + ";base64,";
+    out.reserve(out.size() + (bytes.size() + 2) / 3 * 4);
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        const unsigned b0 = uint8_t(bytes[i]), b1 = i + 1 < bytes.size() ? uint8_t(bytes[i + 1]) : 0, b2 = i + 2 < bytes.size() ? uint8_t(bytes[i + 2]) : 0;
+        const unsigned v = b0 << 16 | b1 << 8 | b2;
+        out += chars[v >> 18 & 63];
+        out += chars[v >> 12 & 63];
+        out += i + 1 < bytes.size() ? chars[v >> 6 & 63] : '=';
+        out += i + 2 < bytes.size() ? chars[v & 63] : '=';
+    }
+    return out;
+}
+
+namespace {
+
+void Append(void* ctx, void* data, int n)
+{
+    static_cast<std::string*>(ctx)->append(static_cast<const char*>(data), size_t(n));
+}
+
+} // namespace
+
+std::string PngDataUri(const std::vector<Rgba>& px, int width, int height)
+{
+    std::string png;
+    stbi_write_png_to_func(Append, &png, width, height, 4, px.data(), width * 4);
+    return DataUri(png, "image/png");
+}
+
+std::string JpegDataUri(const std::vector<Rgba>& px, int width, int height, int quality)
+{
+    std::vector<uint8_t> rgb(px.size() * 3);
+    for (size_t i = 0; i < px.size(); ++i) {
+        rgb[i * 3] = px[i].r;
+        rgb[i * 3 + 1] = px[i].g;
+        rgb[i * 3 + 2] = px[i].b;
+    }
+    std::string jpg;
+    stbi_write_jpg_to_func(Append, &jpg, width, height, 3, rgb.data(), quality);
+    return DataUri(jpg, "image/jpeg");
 }
 
 } // namespace pictur::doc

@@ -677,3 +677,17 @@ textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3
     border-bottom: 1px #a0a0a0; margin-left: 2px; }
 .layer-row .lcell .lname { margin-left: 0; }
 .lprop-row { border-bottom-color: #a0a0a0; }
+
+/* ---- Vector Properties ---------------------------------------------------------- */
+#vp-body > div, #vp-body > input, #vp-body > fieldset, #vp-body > select { position: absolute; }
+#vp-body .vp-style { width: 50px; height: 32px; }
+#vp-body .vp-style .arrow { width: 16px; height: 16px; }
+#vp-body .off { text-emboss: disabled; }
+#vp-body .cp-style.off { pointer-events: none; }
+#vp-body .cp-style.off .fill { opacity: 0.5; }
+#vp-body .numedit.off { opacity: 1; }
+.vp-solid { width: 128px; height: 2px; margin-top: 7px; background-color: #000000; }
+#vp-linestyle selectvalue { height: 20px; }
+#opt-nodeedit.on { bevel: pressed; pattern: dither; }
+/* Node Edit menus: the current node type (and curves already there) marked with a bullet, as in PSP */
+#m-node-type mi[checked] .mi-icon { icon: filled/point; icon-size: 8; }

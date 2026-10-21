@@ -13,6 +13,7 @@
 #include "ui/ImageDialogs.hpp"
 #include "ui/PaletteDialogs.hpp"
 #include "ui/StylePalette.hpp"
+#include "ui/VectorDialog.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
 
@@ -145,6 +146,7 @@ private:
     void DrawPreview(NVGcontext* vg, const Rect& r);
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
+    void ShowVectorDialog(int layer, const std::string& path);
     void ShowTextureDialog(bool background);
     // Picture tubes: loaded on first use from resources/tubes; the Picture Tube Options dialog.
     doc::Tube* GetTube(const std::string& name);
@@ -164,6 +166,7 @@ private:
     std::unique_ptr<LayerPalette> layers_;
     std::unique_ptr<ColorDialog> colors_;
     std::unique_ptr<StylePalette> styles_;
+    std::unique_ptr<VectorDialog> vector_;
     std::unique_ptr<ImageDialogs> imageDialogs_;
     std::unique_ptr<AdjustDialogs> adjust_;
     std::unique_ptr<PaletteDialogs> palettes_;

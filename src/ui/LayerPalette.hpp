@@ -27,6 +27,7 @@ public:
         std::function<void()> changed;                         // layers changed: refresh everything
         std::function<void(const std::string&, float, float)> popup; // open a popup menu at a window position
         std::function<void(int layer)> properties;             // open Layer Properties for a layer
+        std::function<void(int layer, const std::string& path)> objectProperties; // open Vector Properties for an object
     };
 
     LayerPalette(Rml::ElementDocument* doc, Host host);
@@ -57,6 +58,7 @@ private:
     // Unfolded vector layers and groups, per image: "layer index#object path" ("" path for the layer itself).
     std::map<const doc::Document*, std::set<std::string>> unfolded_;
     bool Unfolded(const doc::Document* d, int layer, const std::string& path) const;
+    std::string Shown(doc::Document* d) const; // what the rows show: layers, objects and folds
     Drag drag_ = Drag::None;
     int dragLayer_ = -1;
     int dropTarget_ = -1;

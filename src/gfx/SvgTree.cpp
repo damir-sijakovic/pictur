@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <format>
+#include <functional>
 #include <map>
+#include <set>
 #include <sstream>
 
 namespace pictur {
@@ -98,6 +101,87 @@ pugi::xml_node Find(pugi::xml_node root, const std::string& path)
     return node;
 }
 
+// A property from the element's style="" declarations, else its attribute; "" when it has neither.
+std::string Property(const pugi::xml_node& el, const std::string& name)
+{
+    std::istringstream in(el.attribute("style").value());
+    std::string found;
+    for (std::string decl; std::getline(in, decl, ';');) {
+        const size_t colon = decl.find(':');
+        if (colon == std::string::npos)
+            continue;
+        std::string key = decl.substr(0, colon), value = decl.substr(colon + 1);
+        key.erase(std::remove_if(key.begin(), key.end(), [](char c) { return std::isspace(static_cast<unsigned char>(c)); }), key.end());
+        if (key == name) {
+            const size_t a = value.find_first_not_of(" \t\r\n"), b = value.find_last_not_of(" \t\r\n");
+            found = a == std::string::npos ? "" : value.substr(a, b - a + 1);
+        }
+    }
+    return found.empty() ? std::string(el.attribute(name.c_str()).value()) : found;
+}
+
+// The value in effect: the element's own, else inherited from its parents.
+std::string Inherited(pugi::xml_node el, const std::string& name, const std::string& fallback)
+{
+    for (; el && el.type() == pugi::node_element; el = el.parent())
+        if (std::string v = Property(el, name); !v.empty() && v != "inherit")
+            return v;
+    return fallback;
+}
+
+// Sets an attribute, dropping the same property from style="" (which would win over it).
+void SetProperty(pugi::xml_node el, const char* name, const std::string& value)
+{
+    if (pugi::xml_attribute style = el.attribute("style")) {
+        std::istringstream in(style.value());
+        std::string kept;
+        for (std::string decl; std::getline(in, decl, ';');) {
+            std::string key = decl.substr(0, decl.find(':'));
+            key.erase(std::remove_if(key.begin(), key.end(), [](char c) { return std::isspace(static_cast<unsigned char>(c)); }), key.end());
+            if (key != name && !key.empty())
+                kept += (kept.empty() ? "" : ";") + decl;
+        }
+        if (kept.empty())
+            el.remove_attribute(style);
+        else
+            style.set_value(kept.c_str());
+    }
+    if (value.empty())
+        el.remove_attribute(name);
+    else
+        (el.attribute(name) ? el.attribute(name) : el.append_attribute(name)).set_value(value.c_str());
+}
+
+bool IsShape(const pugi::xml_node& el)
+{
+    const std::string k = KindOf(el);
+    return !k.empty() && k != "group" && k != "use";
+}
+
+void ShapesUnder(const pugi::xml_node& el, const std::string& path, std::vector<std::pair<std::string, pugi::xml_node>>& out)
+{
+    if (IsShape(el)) {
+        out.push_back({path, el});
+        return;
+    }
+    if (KindOf(el) != "group")
+        return;
+    int index = 0;
+    for (pugi::xml_node c : el.children()) {
+        if (c.type() != pugi::node_element)
+            continue;
+        ShapesUnder(c, path.empty() ? std::to_string(index) : path + "/" + std::to_string(index), out);
+        ++index;
+    }
+}
+
+std::string Save(const pugi::xml_document& doc)
+{
+    std::ostringstream out;
+    doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
+    return out.str();
+}
+
 } // namespace
 
 std::vector<SvgObject> SvgObjects(const std::string& svg)
@@ -169,6 +253,146 @@ bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible
     std::ostringstream out;
     doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
     svg = out.str();
+    return true;
+}
+
+std::vector<std::string> SvgShapePaths(const std::string& svg, const std::string& path)
+{
+    std::vector<std::string> out;
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), kParse))
+        return out;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el || path.empty())
+        return out;
+    std::vector<std::pair<std::string, pugi::xml_node>> shapes;
+    ShapesUnder(el, path, shapes);
+    for (auto& s : shapes)
+        out.push_back(s.first);
+    return out;
+}
+
+std::string SvgElementById(const std::string& svg, const std::string& id)
+{
+    pugi::xml_document doc;
+    if (id.empty() || !doc.load_string(svg.c_str(), kParse))
+        return {};
+    pugi::xml_node el = doc.find_node([&](pugi::xml_node n) { return n.type() == pugi::node_element && id == n.attribute("id").value(); });
+    if (!el)
+        return {};
+    std::ostringstream out;
+    el.print(out, "", pugi::format_raw);
+    return out.str();
+}
+
+bool GetSvgObjectStyle(const std::string& svg, const std::string& path, SvgObjectStyle& out)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), kParse))
+        return false;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el || path.empty() || KindOf(el).empty())
+        return false;
+    out = SvgObjectStyle{};
+    out.name = el.attribute("id").value();
+    out.visible = !Hidden(el);
+    std::vector<std::pair<std::string, pugi::xml_node>> shapes;
+    ShapesUnder(el, path, shapes);
+    const pugi::xml_node shape = shapes.empty() ? el : shapes.front().second;
+    out.fill = Inherited(shape, "fill", "black");
+    out.stroke = Inherited(shape, "stroke", "none");
+    out.strokeWidth = std::strtof(Inherited(shape, "stroke-width", "1").c_str(), nullptr);
+    out.join = Inherited(shape, "stroke-linejoin", "miter");
+    if (out.join != "round" && out.join != "bevel")
+        out.join = "miter";
+    out.miterLimit = std::strtof(Inherited(shape, "stroke-miterlimit", "4").c_str(), nullptr);
+    std::string rendering = Inherited(shape, "shape-rendering", "auto");
+    std::transform(rendering.begin(), rendering.end(), rendering.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    out.antialias = rendering != "crispedges" && rendering != "optimizespeed";
+    return true;
+}
+
+bool SetSvgObjectStyle(std::string& svg, const std::string& path, const SvgStyleChange& change)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), kParse))
+        return false;
+    pugi::xml_node root = doc.document_element();
+    pugi::xml_node el = Find(root, path);
+    if (!el || path.empty() || KindOf(el).empty())
+        return false;
+    const SvgObjectStyle& st = change.style;
+
+    // Name: the id, unless another element has it.
+    if (st.name != el.attribute("id").value()) {
+        pugi::xml_node other = st.name.empty() ? pugi::xml_node()
+                                               : doc.find_node([&](pugi::xml_node n) {
+                                                     return n.type() == pugi::node_element && n != el && st.name == n.attribute("id").value();
+                                                 });
+        const std::string id = other ? UniqueSvgId(svg, st.name) : st.name;
+        if (id.empty())
+            el.remove_attribute("id");
+        else
+            (el.attribute("id") ? el.attribute("id") : el.prepend_attribute("id")).set_value(id.c_str());
+    }
+    SetProperty(el, "display", st.visible ? "" : "none");
+    // Antialias on the object; its shapes inherit it.
+    SetProperty(el, "shape-rendering", st.antialias ? "" : "crispEdges");
+
+    std::vector<std::pair<std::string, pugi::xml_node>> shapes;
+    ShapesUnder(el, path, shapes);
+    for (auto& [shapePath, shape] : shapes) {
+        if (shape != el)
+            SetProperty(shape, "shape-rendering", "");
+        if (change.stroke) {
+            const auto it = change.strokeFor.find(shapePath);
+            SetProperty(shape, "stroke", it != change.strokeFor.end() ? it->second : st.stroke);
+        }
+        if (change.fill) {
+            const auto it = change.fillFor.find(shapePath);
+            SetProperty(shape, "fill", it != change.fillFor.end() ? it->second : st.fill);
+        }
+        if (change.strokeWidth) {
+            const auto it = change.strokeWidthFor.find(shapePath);
+            SetProperty(shape, "stroke-width", std::format("{:.6g}", it != change.strokeWidthFor.end() ? it->second : st.strokeWidth));
+        }
+        if (change.join)
+            SetProperty(shape, "stroke-linejoin", st.join);
+        if (change.miterLimit)
+            SetProperty(shape, "stroke-miterlimit", std::format("{:.6g}", st.miterLimit));
+    }
+
+    // Paint servers into <defs> (made when there is none).
+    if (!change.defs.empty()) {
+        pugi::xml_node defs;
+        for (pugi::xml_node c : root.children())
+            if (Local(c.name()) == "defs") {
+                defs = c;
+                break;
+            }
+        if (!defs)
+            defs = root.prepend_child("defs");
+        for (const std::string& markup : change.defs) {
+            pugi::xml_document part;
+            if (part.load_string(markup.c_str()) && part.document_element())
+                defs.append_copy(part.document_element());
+        }
+    }
+
+    // Pictur's paint servers nothing refers to any more go.
+    std::string text = Save(doc);
+    std::vector<pugi::xml_node> unused;
+    doc.find_node([&](pugi::xml_node n) {
+        if (n.type() == pugi::node_element && n.attribute("data-pictur")) {
+            const std::string ref = std::string("url(#") + n.attribute("id").value() + ")";
+            if (text.find(ref) == std::string::npos)
+                unused.push_back(n);
+        }
+        return false;
+    });
+    for (pugi::xml_node n : unused)
+        n.parent().remove_child(n);
+    svg = Save(doc);
     return true;
 }
 

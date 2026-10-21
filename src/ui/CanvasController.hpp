@@ -5,12 +5,14 @@
 #include "doc/Paint.hpp"
 #include "doc/Retouch.hpp"
 #include "doc/Tube.hpp"
+#include "gfx/SvgDraw.hpp"
 #include "doc/Selection.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
 
 #include <RmlUi/Core/Types.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -51,6 +53,8 @@ public:
         std::function<const PresetShape*(const std::string& name)> shape; // a preset shape (resources/shapes)
         // An SVG drawn into w x h pixels (off-screen); false when it cannot be.
         std::function<bool(const std::string& svg, int w, int h, std::vector<doc::Rgba>& out)> rasterizeSvg;
+        std::function<void(int layer, const std::string& path)> objectProperties; // Vector Properties for an object
+        std::function<void(const std::string& menu, float x, float y)> popup;      // a context menu at a window position
     };
 
     CanvasController(Rml::ElementDocument* doc, WindowManager& windows, ToolOptions& tools, Host host);
@@ -66,7 +70,7 @@ public:
     void OnMouseMove(Rml::Vector2f mouse);
     void OnMouseUp();
     void Update(double now);
-    bool Busy() const { return action_ != Action::None || !points_.empty(); }
+    bool Busy() const { return action_ != Action::None || !points_.empty() || draw_.image; }
     // Esc: cancels a point-to-point selection in progress. Returns true when something was cancelled.
     bool Cancel();
     void ToolChanged();
@@ -83,14 +87,90 @@ public:
     // Deform tool: keep the deformation (one undo step) or put the layer back.
     void ApplyDeform();
     void CancelDeform();
+    // Object Selector: show the selected object's path and nodes (Node Edit), or its box and handles.
+    void ToggleNodeEdit();
+    bool NodeEditing() const { return nodeEdit_; }
+    // Node Edit's menu commands (node.*: the right-click menu and its keys); false when not node editing.
+    bool NodeCommand(const std::string& cmd);
+    // The node.* command for a key while node editing, as in PSP (Ctrl+E Drawing Mode, Del, Ctrl+M Merge...); null for none.
+    static const char* NodeKeyCommand(int glfwKey, bool ctrl, bool shift, bool alt);
+    void ClearNodeSelection() { nodeSel_.clear(); }
 
 private:
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw };
+
+    // Object Selector: choose the object under the mouse (the current vector layer first, then the others from the
+    // top), then move it or, by a handle, resize it.
+    bool StartObject(WindowManager::Image* image, Rml::Vector2f imagePoint, bool shift);
+    void DragObject(Rml::Vector2f imagePoint);
+    // Handle of a box under an image point: 0-3 corners (top left, clockwise), 4-7 edges (top, right, bottom, left),
+    // 8 inside, 9 the rotation handle; -1 none.
+    static int ObjectHandleAt(const std::array<float, 4>& box, Rml::Vector2f imagePoint, float zoom);
+    // The rotation handle: on a line from the box's centre to the right, as in PSP.
+    static Rml::Vector2f RotationHandle(const std::array<float, 4>& box, float zoom);
+    // Grabs a handle (resize or rotate) of the selected object; false when the point is on none.
+    bool StartObjectHandle(WindowManager::Image* image, Rml::Vector2f imagePoint, bool shift);
+    // The selected object's box on the image (cached by the SVG); false when no vector object is selected.
+    bool SelectedObjectBox(doc::Document& d, std::array<float, 4>& box);
+    void DrawObject(NVGcontext* vg, WindowManager::Image* image, const Rect& r);
+    struct ObjectDrag {
+        int layer = -1;
+        std::string path, markup;   // the object, and the layer's SVG before the drag
+        std::array<float, 4> box{}; // its box before the drag
+        int handle = -1;
+        bool shift = false, undo = false;
+    } object_;
+    bool nodeEdit_ = false;
+    // Node Edit: the chosen node (its index among the object's nodes), and the node being dragged with which part
+    // (0 the node, 1 its incoming handle, 2 its outgoing handle).
+    std::vector<int> nodeSel_;  // the chosen nodes (numbers as SvgObjectNodes gives them)
+    int nodeGrab_ = -1;         // the node whose handle is dragged
+    int nodePart_ = -1;         // dragging: 0 the chosen nodes, 1 / 2 a handle, 3 a new node's handles (Drawing Mode)
+    bool nodeDrawing_ = false;  // Drawing Mode: clicks add nodes
+    bool ctrlPress_ = false;    // Ctrl held at the last press
+    std::string nodeClipboard_; // copied contours (path data on the image)
+    std::vector<SvgNode> SelectedNodes(doc::Document& d);
+    bool StartNode(WindowManager::Image* image, Rml::Vector2f imagePoint, bool toggle);
+    void OpenNodeMenu(doc::Document& d, Rml::Vector2f window);
+
+    // Draw tool: the line being drawn, in image coordinates, until it is finished.
+    struct DrawLine {
+        WindowManager::Image* image = nullptr;
+        int type = 0;                     // 0 single line, 1 Bezier curve, 2 freehand, 3 point to point
+        int phase = 0;                    // Bezier: 0 dragging the line, 1 and 2 placing its control points
+        std::vector<doc::PointF> pts;     // single: start, end; Bezier: start, end, control 1, control 2; else the points
+        std::vector<doc::PointF> handles; // point to point: each node's control offset (0 0: a corner)
+        doc::PointF hover{};              // point to point: the mouse, for the segment to come
+        bool shift = false;
+        double clickTime = -1;            // point to point: the last click, for the double click that ends the line
+        Rml::Vector2f clickAt{};
+    } draw_;
+    bool StartDraw(WindowManager::Image* image, Rml::Vector2f imagePoint, bool shift);
+    void DragDraw(Rml::Vector2f imagePoint);
+    void EndDrag(); // mouse up while drawing
+    void FinishDraw(); // the line into the layer (as an SVG path or pixels)
+    // The line as SVG path data; image coordinates mapped by (x - ox) / sx. "" while there is no line.
+    std::string DrawPathData(float sx, float sy, float ox, float oy, bool preview) const;
+    std::string DrawElement(const std::string& data, const std::string& id, float unitScale) const;
+    void DrawLinePreview(NVGcontext* vg, WindowManager::Image* image, const Rect& r);
+    // The last press on an object, for double clicks (the canvas stops presses, so RmlUi sends none).
+    double objectClickTime_ = -1;
+    Rml::Vector2f objectClickAt_{};
+    struct ObjectCache {
+        std::string markup, path;
+        int width = 0, height = 0;
+        bool ok = false;
+        std::array<float, 4> box{};
+    } objectCache_;
 
     // Preset Shapes: the shape in the dragged box as an SVG element, in image coordinates.
     std::string ShapeMarkup(bool forPreview) const;
     void CommitShape();
+    // New vector objects go into the current vector layer, or a new one above the current layer (undoable).
+    doc::Layer& VectorLayerForObject(doc::Document& d, const char* undoName);
+    // An SVG element (image coordinates) painted onto the current raster layer, through the selection (undoable).
+    void PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName);
     doc::PointF shapeEnd_{};
     bool shapeSquare_ = false; // Shift held at the press: the box stays square
 

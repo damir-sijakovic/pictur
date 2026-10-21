@@ -39,6 +39,15 @@ bool LayerPalette::Unfolded(const doc::Document* d, int layer, const std::string
     return it != unfolded_.end() && it->second.contains(std::format("{}#{}", layer, path));
 }
 
+std::string LayerPalette::Shown(doc::Document* d) const
+{
+    std::string sig = Signature(d);
+    if (const auto it = unfolded_.find(d); it != unfolded_.end())
+        for (const std::string& k : it->second)
+            sig += "+" + k;
+    return sig;
+}
+
 int LayerPalette::RowIndex(Rml::Element* el) const
 {
     for (; el; el = el->GetParentNode())
@@ -55,10 +64,7 @@ void LayerPalette::Refresh()
     if (!list || !props)
         return;
 
-    std::string sig = Signature(d);
-    if (const auto it = unfolded_.find(d); it != unfolded_.end())
-        for (const std::string& k : it->second)
-            sig += "+" + k;
+    const std::string sig = Shown(d);
     if (sig == shown_)
         return;
     shown_ = sig;
@@ -198,6 +204,17 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         if (d->CurrentIndex() != layer)
             d->SetCurrent(layer);
         l.selectedObject = path;
+        // Mark the rows in place: rebuilding them would lose a double click (Vector Properties) on the row.
+        Rml::ElementList rows;
+        doc_->QuerySelectorAll(rows, "#layer-list .layer-row");
+        for (Rml::Element* r : rows) {
+            const int i = r->GetAttribute<int>("layer", -1);
+            if (r->IsClassSet("obj-row"))
+                r->SetClass("osel", i == layer && Attr(r, "obj") == path);
+            else
+                r->SetClass("sel", i == layer);
+        }
+        shown_ = Shown(d);
         host_.changed();
         return true;
     }
@@ -259,8 +276,12 @@ bool LayerPalette::OnDoubleClick(Rml::Event& event)
     Rml::Element* target = event.GetTargetElement();
     if (!ClosestClass(target, "lname"))
         return false;
-    if (ClosestClass(target, "obj-row"))
-        return true; // objects have no Layer Properties
+    if (Rml::Element* row = ClosestClass(target, "obj-row")) {
+        // Objects open Vector Properties, as in PSP.
+        if (const int layer = RowIndex(target); layer >= 0 && host_.objectProperties)
+            host_.objectProperties(layer, Attr(row, "obj"));
+        return true;
+    }
     const int layer = RowIndex(target);
     if (layer >= 0)
         host_.properties(layer);

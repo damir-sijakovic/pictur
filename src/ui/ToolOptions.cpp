@@ -259,6 +259,8 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             R"(<div class="custom-brush" icon="brush" tip="Custom brushes" style="color: #800000;"/>)");
     };
     std::string extra; // a middle tab between the options and the cursor tab
+    const char* extraIcon = "stack-2";
+    const char* extraTip = "Sample merged";
 
     switch (t.kind) {
     case ToolKind::Arrow:
@@ -282,8 +284,18 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Combo("opt-snap", "Snap crop rectangle to:", {"Current selection", "Opaque area - layer", "Opaque area - merged"}, 0, 166)) +
             R"(<div class="optrow" style="justify-content: center;"><div class="button" cmd="tool.crop">Crop Image</div></div>)";
         break;
-    case ToolKind::Mover:
     case ToolKind::Object:
+        // As in PSP: Node Edit (the object's path and nodes), Properties (Vector Properties), Edit Text.
+        page = R"(<div style="height: 34px;"/>)"
+               R"(<div class="optrow" style="justify-content: center;"><div class="button" id="opt-nodeedit" cmd="obj.nodeedit" style="width: 92px;" )"
+               R"(status="Show the selected object's path and nodes.">Node Edit</div></div>)"
+               R"(<div class="optrow" style="justify-content: center; margin-top: 10px;"><div class="button" cmd="obj.properties" style="width: 92px;" )"
+               R"(status="Change the selected object's name, styles and line.">Properties</div></div>)"
+               R"(<div class="optrow" style="justify-content: center; margin-top: 10px;"><div class="button" disabled="" style="width: 92px;" )"
+               R"(tip="Text objects are not available yet">Edit Text</div></div>)"
+               R"(<div style="height: 30px;"/>)";
+        break;
+    case ToolKind::Mover:
         page = R"(<div style="height: 60px;"/><div style="text-align: center; color: #808080;">This tool has no options.</div><div style="height: 70px;"/>)";
         break;
     case ToolKind::Selection:
@@ -369,10 +381,19 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             R"(<div style="height: 76px;"/>)";
         break;
     case ToolKind::Draw:
-        page = Row(Combo("opt-linetype", "Type:", {"Single Line", "Bezier Curve", "Freehand Line", "Point to Point Line"}, 0, 120) +
-                   Num("opt-width", "Width:", 1, 1, 255)) +
-            Row(Combo("opt-linestyle", "Line style:", {"Solid", "Dash", "Dot", "Dash Dot", "Dash Dot Dot"}, 0, 166)) + Row(Check("opt-aa", "Antialias", true)) +
-            Row(Check("opt-vector", "Create as vector", true)) + Row(Check("opt-close", "Close path", false));
+        // As in PSP: the line type, width and style, then Join, Miter limit and Curve tracking on the second tab.
+        page = Row(Combo("opt-linetype", "Type:", {"Single Line", "Bezier Curve", "Freehand Line", "Point to Point Line"}, 0, 166)) +
+            Row(Num("opt-width", "Width:", 1, 1, 255)) +
+            Row(R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Line style:</div>)"
+                R"(<div class="button" disabled="" style="width: 70px;" tip="Custom line styles are not available yet">Custom...</div></div>)") +
+            Row(R"(<div class="optcell wide" style="width: 166px;"><select id="opt-linestyle"><option value="0" selected=""><div class="vp-solid"/></option></select></div>)") +
+            Row(Check("opt-aa", "Antialias", true) + Check("opt-vector", "Create as vector", true)) + Row(Check("opt-close", "Close path", false));
+        extra = std::string(R"(<div style="height: 8px;"/>)") +
+            R"(<div class="optrow" style="justify-content: center;">)" + Combo("opt-join", "Join:", {"Miter", "Round", "Bevel"}, 0, 80) + "</div>" +
+            R"(<div class="optrow" style="justify-content: center;">)" + Num("opt-miter", "Miter limit:", 10, 1, 100) + "</div>" +
+            R"(<div class="optrow" style="justify-content: center;">)" + Num("opt-tracking", "Curve tracking:", 10, 1, 100) + "</div>";
+        extraIcon = "route";
+        extraTip = "Join, miter limit and curve tracking";
         break;
     case ToolKind::Shapes: {
         // As in PSP: the shape (preview with a picker) beside Retain style, Antialias and Create as vector; the line
@@ -397,7 +418,7 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         Check("tab-width", "Vary width", cursor_.varyWidth, painting) + "</fieldset>";
     std::vector<std::array<const char*, 3>> tabs{{"main", t.icon, "Tool options"}};
     if (!extra.empty())
-        tabs.push_back({"extra", "stack-2", "Sample merged"});
+        tabs.push_back({"extra", extraIcon, extraTip});
     tabs.push_back({"cursor", "settings", "Cursor and tablet options"});
     // A tool without the remembered page shows its first page.
     const std::string shown = tab_ == "extra" && extra.empty() ? "main" : tab_;

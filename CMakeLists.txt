@@ -115,6 +115,7 @@ add_executable(pictur
     src/ui/LayerPalette.cpp
     src/ui/ColorDialog.cpp
     src/ui/StylePalette.cpp
+    src/ui/VectorDialog.cpp
     src/ui/ImageDialogs.cpp
     src/ui/AdjustDialogs.cpp
     src/ui/PaletteDialogs.cpp

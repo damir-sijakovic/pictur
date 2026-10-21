@@ -2,6 +2,7 @@
 
 #include <nanovgx.h>
 #include <pugixml.hpp>
+#include <stb_image.h>
 
 #include <algorithm>
 #include <array>
@@ -13,7 +14,11 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <format>
+#include <set>
+#include <sstream>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace pictur {
@@ -495,6 +500,97 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
     return s;
 }
 
+// ---- images ----------------------------------------------------------------------------------
+
+std::string DecodeBase64(std::string_view in)
+{
+    static const auto table = [] {
+        std::array<int8_t, 256> t{};
+        t.fill(-1);
+        const char* chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        for (int i = 0; i < 64; ++i)
+            t[static_cast<unsigned char>(chars[i])] = int8_t(i);
+        t['-'] = 62; // URL-safe alphabet too
+        t['_'] = 63;
+        return t;
+    }();
+    std::string out;
+    out.reserve(in.size() * 3 / 4);
+    unsigned acc = 0;
+    int bits = 0;
+    for (char ch : in) {
+        const int v = table[static_cast<unsigned char>(ch)];
+        if (v < 0)
+            continue; // padding, white space
+        acc = acc << 6 | unsigned(v);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out += char((acc >> bits) & 0xFF);
+        }
+    }
+    return out;
+}
+
+// NanoVG textures of the images SVGs embed (data: URIs), repeating, by their href. Kept while used; an image
+// unused for many drawings is deleted.
+struct ImageCache {
+    struct Entry {
+        int image = 0, width = 0, height = 0;
+        unsigned lastUse = 0;
+    };
+    NVGcontext* vg = nullptr;
+    std::unordered_map<std::string, Entry> entries;
+    unsigned drawing = 0;
+
+    void Begin(NVGcontext* context)
+    {
+        if (vg != context) {
+            entries.clear(); // another context: its textures are not ours to delete
+            vg = context;
+        }
+        ++drawing;
+        if (entries.size() > 32)
+            std::erase_if(entries, [&](const auto& kv) {
+                if (drawing - kv.second.lastUse < 64)
+                    return false;
+                nvgDeleteImage(vg, kv.second.image);
+                return true;
+            });
+    }
+
+    const Entry* Get(const std::string& href)
+    {
+        if (auto it = entries.find(href); it != entries.end()) {
+            it->second.lastUse = drawing;
+            return it->second.image ? &it->second : nullptr;
+        }
+        Entry e;
+        e.lastUse = drawing;
+        // data:[<type>][;base64],<data>
+        if (href.rfind("data:", 0) == 0) {
+            const size_t comma = href.find(',');
+            if (comma != std::string::npos && href.substr(0, comma).find(";base64") != std::string::npos) {
+                const std::string bytes = DecodeBase64(std::string_view(href).substr(comma + 1));
+                int n = 0;
+                if (unsigned char* px = stbi_load_from_memory(reinterpret_cast<const unsigned char*>(bytes.data()), int(bytes.size()), &e.width,
+                        &e.height, &n, 4)) {
+                    e.image = nvgCreateImageRGBA(vg, e.width, e.height, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY, px);
+                    stbi_image_free(px);
+                }
+            }
+        }
+        auto& stored = entries[href] = e;
+        return stored.image ? &stored : nullptr;
+    }
+};
+
+ImageCache& Images()
+{
+    static ImageCache cache;
+    return cache;
+}
+
 // ---- the drawing ---------------------------------------------------------------------------
 
 class Drawer {
@@ -568,6 +664,26 @@ public:
         }
         alpha_ = savedAlpha;
         nvgRestore(vg_);
+    }
+
+    // A shape element as a path in its own user units; false for what is not a shape.
+    bool ShapePath(const pugi::xml_node& el, Path& path) { return Shape(el, Local(el.name()), path); }
+
+    // A shape's bounding box in its own user units (before its transform); false for what is not a shape.
+    bool LocalBounds(const pugi::xml_node& el, std::array<float, 4>& bbox)
+    {
+        Path path;
+        if (!Shape(el, Local(el.name()), path))
+            return false;
+        bbox = {1e9f, 1e9f, -1e9f, -1e9f};
+        for (const auto& sp : Flatten(path))
+            for (const auto& p : sp) {
+                bbox[0] = std::min(bbox[0], p[0]);
+                bbox[1] = std::min(bbox[1], p[1]);
+                bbox[2] = std::max(bbox[2], p[0]);
+                bbox[3] = std::max(bbox[3], p[1]);
+            }
+        return bbox[2] >= bbox[0];
     }
 
 private:
@@ -669,6 +785,8 @@ private:
             return false;
         pugi::xml_node g = it->second;
         const std::string kind = Local(g.name());
+        if (kind == "pattern")
+            return PatternPaint(g, opacity, bbox, paint, paintXf);
         if (kind != "linearGradient" && kind != "radialGradient")
             return false;
         // Attributes and stops may come from gradients it refers to (href).
@@ -719,8 +837,7 @@ private:
             return false;
         if (stops.size() == 1)
             stops.push_back(stops[0]);
-        if (stops.size() > NVG_MAX_GRADIENT_STOPS)
-            stops.resize(NVG_MAX_GRADIENT_STOPS);
+        // More than NVG_MAX_GRADIENT_STOPS stops go through NanoVGX2's colour ramp texture.
         const bool userSpace = attr("gradientUnits") == "userSpaceOnUse";
         // Gradient coordinates: fractions of the bounding box, or user units.
         paintXf = userSpace ? Xf{} : Xf{bbox[2] - bbox[0], 0, 0, bbox[3] - bbox[1], bbox[0], bbox[1]};
@@ -742,6 +859,54 @@ private:
             paint = nvgRadialGradientStops(vg_, cx, cy, r, r, stops.data(), n, 0);
         }
         return true;
+    }
+
+    // Fill paint for a <pattern> whose tile is one <image> (a data: URI): the image repeated with the tile's period.
+    bool PatternPaint(const pugi::xml_node& pattern, float opacity, const std::array<float, 4>& bbox, NVGpaint& paint, Xf& paintXf)
+    {
+        pugi::xml_node image;
+        for (pugi::xml_node c : pattern.children())
+            if (Local(c.name()) == "image") {
+                image = c;
+                break;
+            }
+        if (!image)
+            return false;
+        std::string href = image.attribute("href").value();
+        if (href.empty())
+            href = image.attribute("xlink:href").value();
+        const ImageCache::Entry* tex = Images().Get(href);
+        if (!tex)
+            return false;
+        const float bw = bbox[2] - bbox[0], bh = bbox[3] - bbox[1];
+        const bool tileBox = std::string(pattern.attribute("patternUnits").value()) != "userSpaceOnUse";
+        const bool contentBox = std::string(pattern.attribute("patternContentUnits").value()) == "objectBoundingBox";
+        float tx = Length(pattern.attribute("x").value(), tileBox ? 1 : vw_), ty = Length(pattern.attribute("y").value(), tileBox ? 1 : vh_);
+        if (tileBox) {
+            tx = bbox[0] + tx * bw;
+            ty = bbox[1] + ty * bh;
+        }
+        // The image in the tile (content units); its size defaults to its pixels.
+        float ix = Length(image.attribute("x").value(), contentBox ? 1 : vw_), iy = Length(image.attribute("y").value(), contentBox ? 1 : vh_);
+        float iw = Length(image.attribute("width").value(), contentBox ? 1 : vw_, contentBox ? 1 : float(tex->width));
+        float ih = Length(image.attribute("height").value(), contentBox ? 1 : vh_, contentBox ? 1 : float(tex->height));
+        if (contentBox) {
+            ix *= bw, iy *= bh, iw *= bw, ih *= bh;
+        }
+        if (iw <= 0 || ih <= 0)
+            return false;
+        paintXf = ParseTransform(pattern.attribute("patternTransform").value());
+        paint = nvgImagePattern(vg_, tx + ix, ty + iy, iw, ih, 0, tex->image, opacity);
+        return true;
+    }
+
+    // The paint with the paint server's placement (bounding box, gradientTransform) folded into it. The current
+    // transform must stay as it is: NanoVG scales stroke widths by it.
+    static NVGpaint Placed(NVGpaint paint, const Xf& px)
+    {
+        const float m[6] = {px.a, px.b, px.c, px.d, px.e, px.f};
+        nvgTransformMultiply(paint.xform, m);
+        return paint;
     }
 
     void Paint(const Path& path, const Style& style, bool openShape)
@@ -782,17 +947,15 @@ private:
                     winding[i] = depth % 2 ? NVG_HOLE : NVG_SOLID;
                 }
             }
-            const std::string fill = Lower(Trim(style.fill));
+            // Ids in url(#id) keep their case.
+            const std::string fill = Lower(Trim(style.fill)).rfind("url(", 0) == 0 ? Trim(style.fill) : Lower(Trim(style.fill));
             if (fill.rfind("url(", 0) == 0) {
                 NVGpaint paint;
                 Xf px;
                 if (GradientPaint(fill, style.fillOpacity, bbox, paint, px)) {
                     Emit(path, winding);
-                    nvgSave(vg_);
-                    nvgTransform(vg_, px.a, px.b, px.c, px.d, px.e, px.f);
-                    nvgFillPaint(vg_, paint);
+                    nvgFillPaint(vg_, Placed(paint, px));
                     nvgFill(vg_);
-                    nvgRestore(vg_);
                 }
             } else if (auto c = ParseColor(fill)) {
                 c->a *= style.fillOpacity;
@@ -802,7 +965,7 @@ private:
             }
         }
         // Stroke.
-        const std::string stroke = Lower(Trim(style.stroke));
+        const std::string stroke = Lower(Trim(style.stroke)).rfind("url(", 0) == 0 ? Trim(style.stroke) : Lower(Trim(style.stroke));
         if (stroke == "none" || style.strokeWidth <= 0)
             return;
         Emit(path, {});
@@ -814,11 +977,8 @@ private:
             NVGpaint paint;
             Xf px;
             if (GradientPaint(stroke, style.strokeOpacity, bbox, paint, px)) {
-                nvgSave(vg_);
-                nvgTransform(vg_, px.a, px.b, px.c, px.d, px.e, px.f);
-                nvgStrokePaint(vg_, paint);
+                nvgStrokePaint(vg_, Placed(paint, px));
                 nvgStroke(vg_);
-                nvgRestore(vg_);
             }
         } else if (auto c = ParseColor(stroke)) {
             c->a *= style.strokeOpacity;
@@ -892,6 +1052,7 @@ bool DrawSvg(NVGcontext* vg, const std::string& svg, float width, float height, 
         error = "The markup is not an <svg> element.";
         return false;
     }
+    Images().Begin(vg);
     nvgSave(vg);
     // The root viewBox scaled into the image (preserveAspectRatio); without one, a unit is a pixel.
     float vw = width, vh = height, sx = 1, sy = 1, tx = 0, ty = 0;
@@ -906,6 +1067,1117 @@ bool DrawSvg(NVGcontext* vg, const std::string& svg, float width, float height, 
     drawer.Children(root, StyleFor(root, Style{}, std::sqrt((vw * vw + vh * vh) / 2)), 0);
     nvgRestore(vg);
     return true;
+}
+
+std::optional<unsigned> SvgColor(const std::string& value)
+{
+    const std::optional<NVGcolor> c = ParseColor(Lower(Trim(value)));
+    if (!c || c->a <= 0)
+        return std::nullopt;
+    auto ch = [](float v) { return unsigned(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+    return ch(c->r) << 16 | ch(c->g) << 8 | ch(c->b);
+}
+
+bool SvgObjectGeometry(const std::string& svg, float width, float height, const std::string& path, std::array<float, 4>& bbox,
+    std::array<float, 6>& toImage)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str()))
+        return false;
+    pugi::xml_node root = doc.document_element();
+    float vw = width, vh = height, sx = 1, sy = 1, tx = 0, ty = 0;
+    std::vector<float> box;
+    Xf m;
+    if (RootPlacement(root, width, height, sx, sy, tx, ty, box)) {
+        m = {sx, 0, 0, sy, tx, ty};
+        vw = box[2];
+        vh = box[3];
+    }
+    // Down the path ("2/0": element children by index), through each element's transform.
+    pugi::xml_node node = root;
+    size_t i = 0;
+    while (i < path.size()) {
+        const size_t slash = std::min(path.find('/', i), path.size());
+        const int want = std::atoi(path.substr(i, slash - i).c_str());
+        i = slash + 1;
+        int index = 0;
+        pugi::xml_node next;
+        for (pugi::xml_node c : node.children())
+            if (c.type() == pugi::node_element && index++ == want) {
+                next = c;
+                break;
+            }
+        if (!next)
+            return false;
+        node = next;
+        if (const char* t = node.attribute("transform").value(); *t)
+            m = m * ParseTransform(t);
+        if (std::string_view(node.name()) == "svg")
+            m = m * Xf{1, 0, 0, 1, Length(node.attribute("x").value(), vw), Length(node.attribute("y").value(), vh)};
+    }
+    Drawer drawer(nullptr, doc, vw, vh);
+    if (!drawer.LocalBounds(node, bbox))
+        return false;
+    toImage = {m.a, m.b, m.c, m.d, m.e, m.f};
+    return true;
+}
+
+// ---- objects on the image (Object Selector) ---------------------------------------------------
+
+namespace {
+
+constexpr unsigned kKeepParse = pugi::parse_default | pugi::parse_comments | pugi::parse_declaration;
+
+Xf Invert(const Xf& m)
+{
+    const float det = m.a * m.d - m.b * m.c;
+    if (std::fabs(det) < 1e-12f)
+        return {};
+    return {m.d / det, -m.b / det, -m.c / det, m.a / det, (m.c * m.f - m.d * m.e) / det, (m.b * m.e - m.a * m.f) / det};
+}
+
+std::array<float, 2> Apply(const Xf& m, float x, float y)
+{
+    return {m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f};
+}
+
+bool IsHidden(const std::string& name)
+{
+    return name == "defs" || name == "linearGradient" || name == "radialGradient" || name == "symbol" || name == "title" || name == "desc" ||
+           name == "metadata" || name == "style" || name == "clipPath" || name == "mask" || name == "pattern";
+}
+
+std::string LocalName(const char* n)
+{
+    const char* colon = std::strchr(n, ':');
+    return colon ? colon + 1 : n;
+}
+
+// A drawn shape with what places it on the image.
+struct PlacedShape {
+    std::string path;  // object path ("2/0")
+    Path data;         // in the shape's own units
+    Xf toImage;
+    Style style;
+    bool open = false; // line, polyline
+};
+
+// The root's placement on the image, and its viewport size in its own units.
+Xf RootXf(const pugi::xml_node& root, float width, float height, float& vw, float& vh)
+{
+    float sx = 1, sy = 1, tx = 0, ty = 0;
+    std::vector<float> box;
+    vw = width;
+    vh = height;
+    if (!RootPlacement(root, width, height, sx, sy, tx, ty, box))
+        return {};
+    vw = box[2];
+    vh = box[3];
+    return {sx, 0, 0, sy, tx, ty};
+}
+
+void CollectShapes(Drawer& drawer, const pugi::xml_node& parent, const std::string& prefix, const Xf& m, const Style& inherited, float vw, float vh,
+    float diag, int depth, std::vector<PlacedShape>& out)
+{
+    if (depth > 32)
+        return;
+    int index = 0;
+    for (pugi::xml_node el : parent.children()) {
+        if (el.type() != pugi::node_element)
+            continue;
+        const std::string path = prefix.empty() ? std::to_string(index) : prefix + "/" + std::to_string(index);
+        ++index;
+        const std::string name = LocalName(el.name());
+        if (IsHidden(name))
+            continue;
+        const Style style = StyleFor(el, inherited, diag);
+        if (!style.visible)
+            continue;
+        Xf em = m;
+        if (const char* t = el.attribute("transform").value(); *t)
+            em = em * ParseTransform(t);
+        if (name == "g" || name == "a" || name == "switch") {
+            CollectShapes(drawer, el, path, em, style, vw, vh, diag, depth + 1, out);
+        } else if (name == "svg") {
+            em = em * Xf{1, 0, 0, 1, Length(el.attribute("x").value(), vw), Length(el.attribute("y").value(), vh)};
+            CollectShapes(drawer, el, path, em, style, vw, vh, diag, depth + 1, out);
+        } else {
+            PlacedShape s;
+            if (!drawer.ShapePath(el, s.data))
+                continue;
+            s.path = path;
+            s.toImage = em;
+            s.style = style;
+            s.open = name == "line" || name == "polyline";
+            out.push_back(std::move(s));
+        }
+    }
+}
+
+struct Placed {
+    pugi::xml_document doc;
+    std::vector<PlacedShape> shapes;
+    Xf root;
+    float vw = 0, vh = 0;
+};
+
+bool PlaceShapes(const std::string& svg, float width, float height, Placed& out)
+{
+    if (!out.doc.load_string(svg.c_str(), kKeepParse))
+        return false;
+    pugi::xml_node root = out.doc.document_element();
+    out.root = RootXf(root, width, height, out.vw, out.vh);
+    const float diag = std::sqrt((out.vw * out.vw + out.vh * out.vh) / 2);
+    Drawer drawer(nullptr, out.doc, out.vw, out.vh);
+    CollectShapes(drawer, root, "", out.root, StyleFor(root, Style{}, diag), out.vw, out.vh, diag, 0, out.shapes);
+    return true;
+}
+
+bool Under(const std::string& shapePath, const std::string& objectPath)
+{
+    return shapePath == objectPath || shapePath.starts_with(objectPath + "/");
+}
+
+float SegmentDistance(std::array<float, 2> p, std::array<float, 2> a, std::array<float, 2> b)
+{
+    const float dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+    const float t = len2 > 0 ? std::clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2, 0.f, 1.f) : 0.f;
+    return std::hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+// Whether a shape covers an image point: inside its fill, or within reach of its outline.
+bool Hits(const PlacedShape& s, float x, float y, float tolerance)
+{
+    const auto flat = Flatten(s.data);
+    std::vector<std::vector<std::array<float, 2>>> img;
+    for (const auto& sp : flat) {
+        img.emplace_back();
+        for (const auto& p : sp)
+            img.back().push_back(Apply(s.toImage, p[0], p[1]));
+    }
+    const std::array<float, 2> pt{x, y};
+    const bool filled = !s.open && Lower(Trim(s.style.fill)) != "none";
+    if (filled) {
+        bool in = false;
+        for (const auto& poly : img)
+            for (size_t i = 0, j = poly.empty() ? 0 : poly.size() - 1; i < poly.size(); j = i++)
+                if (((poly[i][1] > y) != (poly[j][1] > y)) && (x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]))
+                    in = !in;
+        if (in)
+            return true;
+    }
+    float reach = tolerance;
+    if (Lower(Trim(s.style.stroke)) != "none") {
+        const float scale = std::sqrt(std::fabs(s.toImage.a * s.toImage.d - s.toImage.b * s.toImage.c));
+        reach = std::max(reach, s.style.strokeWidth * scale / 2);
+    }
+    for (const auto& poly : img) {
+        for (size_t i = 1; i < poly.size(); ++i)
+            if (SegmentDistance(pt, poly[i - 1], poly[i]) <= reach)
+                return true;
+        if (!s.open && poly.size() > 2 && SegmentDistance(pt, poly.back(), poly.front()) <= reach)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+std::string SvgObjectAt(const std::string& svg, float width, float height, float x, float y, float tolerance)
+{
+    Placed placed;
+    if (!PlaceShapes(svg, width, height, placed))
+        return {};
+    // Top first: later shapes are drawn over earlier ones. The object is the root's child holding the shape.
+    for (auto it = placed.shapes.rbegin(); it != placed.shapes.rend(); ++it)
+        if (Hits(*it, x, y, tolerance))
+            return it->path.substr(0, it->path.find('/'));
+    return {};
+}
+
+std::vector<SvgOutline> SvgObjectOutlines(const std::string& svg, float width, float height, const std::string& path)
+{
+    std::vector<SvgOutline> out;
+    Placed placed;
+    if (path.empty() || !PlaceShapes(svg, width, height, placed))
+        return out;
+    for (const PlacedShape& s : placed.shapes) {
+        if (!Under(s.path, path))
+            continue;
+        SvgOutline o;
+        std::array<float, 2> start{0, 0};
+        for (const Path::Cmd& c : s.data.cmds) {
+            SvgOutline::Segment seg{};
+            switch (c.op) {
+            case Path::OpMove: {
+                seg.op = 'M';
+                const auto p = Apply(s.toImage, c.p[0], c.p[1]);
+                seg.p[0] = p[0], seg.p[1] = p[1];
+                start = p;
+                o.nodes.push_back(p);
+                break;
+            }
+            case Path::OpLine: {
+                seg.op = 'L';
+                const auto p = Apply(s.toImage, c.p[0], c.p[1]);
+                seg.p[0] = p[0], seg.p[1] = p[1];
+                o.nodes.push_back(p);
+                break;
+            }
+            case Path::OpCubic: {
+                seg.op = 'C';
+                for (int i = 0; i < 3; ++i) {
+                    const auto p = Apply(s.toImage, c.p[i * 2], c.p[i * 2 + 1]);
+                    seg.p[i * 2] = p[0], seg.p[i * 2 + 1] = p[1];
+                }
+                o.nodes.push_back({seg.p[4], seg.p[5]});
+                break;
+            }
+            case Path::OpClose:
+                seg.op = 'Z';
+                // The node closing the path back onto its start is the start node.
+                if (o.nodes.size() > 1 && std::hypot(o.nodes.back()[0] - start[0], o.nodes.back()[1] - start[1]) < 0.01f)
+                    o.nodes.pop_back();
+                break;
+            }
+            o.segments.push_back(seg);
+        }
+        out.push_back(std::move(o));
+    }
+    return out;
+}
+
+bool SvgObjectBox(const std::string& svg, float width, float height, const std::string& path, std::array<float, 4>& box)
+{
+    Placed placed;
+    if (path.empty() || !PlaceShapes(svg, width, height, placed))
+        return false;
+    box = {1e9f, 1e9f, -1e9f, -1e9f};
+    for (const PlacedShape& s : placed.shapes) {
+        if (!Under(s.path, path))
+            continue;
+        for (const auto& sp : Flatten(s.data))
+            for (const auto& p : sp) {
+                const auto q = Apply(s.toImage, p[0], p[1]);
+                box[0] = std::min(box[0], q[0]);
+                box[1] = std::min(box[1], q[1]);
+                box[2] = std::max(box[2], q[0]);
+                box[3] = std::max(box[3], q[1]);
+            }
+    }
+    return box[2] >= box[0];
+}
+
+bool TransformSvgObject(std::string& svg, float width, float height, const std::string& path, const std::array<float, 6>& onImage)
+{
+    pugi::xml_document doc;
+    if (path.empty() || !doc.load_string(svg.c_str(), kKeepParse))
+        return false;
+    pugi::xml_node node = doc.document_element();
+    float vw = 0, vh = 0;
+    Xf parent = RootXf(node, width, height, vw, vh);
+    // Down the path; 'parent' ends as the transform of the object's parent onto the image.
+    size_t i = 0;
+    while (i < path.size()) {
+        if (node != doc.document_element()) {
+            if (const char* t = node.attribute("transform").value(); *t)
+                parent = parent * ParseTransform(t);
+            if (LocalName(node.name()) == "svg")
+                parent = parent * Xf{1, 0, 0, 1, Length(node.attribute("x").value(), vw), Length(node.attribute("y").value(), vh)};
+        }
+        const size_t slash = std::min(path.find('/', i), path.size());
+        const int want = std::atoi(path.substr(i, slash - i).c_str());
+        i = slash + 1;
+        int index = 0;
+        pugi::xml_node next;
+        for (pugi::xml_node c : node.children())
+            if (c.type() == pugi::node_element && index++ == want) {
+                next = c;
+                break;
+            }
+        if (!next)
+            return false;
+        node = next;
+    }
+    // The object's own transform, then the change on the image expressed in its parent's units.
+    const Xf a{onImage[0], onImage[1], onImage[2], onImage[3], onImage[4], onImage[5]};
+    const Xf m = Invert(parent) * a * parent * ParseTransform(node.attribute("transform").value());
+    const auto num = [](float v) { return std::format("{:.6g}", std::fabs(v) < 1e-6f ? 0.f : v); };
+    const std::string value = m.a == 1 && m.b == 0 && m.c == 0 && m.d == 1
+        ? std::format("translate({} {})", num(m.e), num(m.f))
+        : std::format("matrix({} {} {} {} {} {})", num(m.a), num(m.b), num(m.c), num(m.d), num(m.e), num(m.f));
+    (node.attribute("transform") ? node.attribute("transform") : node.append_attribute("transform")).set_value(value.c_str());
+    std::ostringstream out;
+    doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
+    svg = out.str();
+    return true;
+}
+
+// ---- node editing ---------------------------------------------------------------------------------
+
+namespace {
+
+std::string PathData(const Path& path)
+{
+    const auto n = [](float v) { return std::format("{:.6g}", std::fabs(v) < 1e-6f ? 0.f : v); };
+    std::string d;
+    for (const Path::Cmd& c : path.cmds) {
+        if (!d.empty())
+            d += ' ';
+        switch (c.op) {
+        case Path::OpMove: d += "M " + n(c.p[0]) + " " + n(c.p[1]); break;
+        case Path::OpLine: d += "L " + n(c.p[0]) + " " + n(c.p[1]); break;
+        case Path::OpCubic:
+            d += "C " + n(c.p[0]) + " " + n(c.p[1]) + " " + n(c.p[2]) + " " + n(c.p[3]) + " " + n(c.p[4]) + " " + n(c.p[5]);
+            break;
+        case Path::OpClose: d += "Z"; break;
+        }
+    }
+    return d;
+}
+
+using P2 = std::array<float, 2>;
+
+P2 Sub(P2 a, P2 b) { return {a[0] - b[0], a[1] - b[1]}; }
+P2 Add(P2 a, P2 b) { return {a[0] + b[0], a[1] + b[1]}; }
+P2 Mul(P2 a, float k) { return {a[0] * k, a[1] * k}; }
+float Len(P2 a) { return std::hypot(a[0], a[1]); }
+P2 Unit(P2 a)
+{
+    const float l = Len(a);
+    return l > 1e-9f ? P2{a[0] / l, a[1] / l} : P2{1, 0};
+}
+
+// A node of a contour: its point and the curve handles before and after it, in the shape's own units.
+struct MNode {
+    P2 p{}, in{}, out{};
+    bool hasIn = false, hasOut = false;
+    char type = 'c'; // c cusp, s symmetric, a asymmetric, t smooth/tangent
+};
+struct MContour {
+    std::vector<MNode> nodes;
+    bool closed = false;
+};
+struct MShape {
+    std::string path;
+    Xf toImage;
+    std::vector<MContour> contours;
+    bool changed = false;
+};
+struct Model {
+    Placed placed;
+    std::vector<MShape> shapes;
+    std::string object;
+};
+// A node's place in the model.
+struct Ref {
+    int shape = -1, contour = -1, node = -1;
+};
+
+char InferType(const MContour& c, size_t i)
+{
+    const MNode& n = c.nodes[i];
+    const size_t count = c.nodes.size();
+    const bool hasPrev = c.closed || i > 0, hasNext = c.closed || i + 1 < count;
+    const MNode* prev = hasPrev ? &c.nodes[(i + count - 1) % count] : nullptr;
+    const MNode* next = hasNext ? &c.nodes[(i + 1) % count] : nullptr;
+    if (n.hasIn && n.hasOut) {
+        const P2 a = Sub(n.in, n.p), b = Sub(n.out, n.p);
+        const float la = Len(a), lb = Len(b);
+        if (la < 1e-6f || lb < 1e-6f)
+            return 'c';
+        const float cross = (a[0] * b[1] - a[1] * b[0]) / (la * lb), dot = (a[0] * b[0] + a[1] * b[1]) / (la * lb);
+        if (std::fabs(cross) < 0.02f && dot < 0)
+            return std::fabs(la - lb) / std::max(la, lb) < 0.03f ? 's' : 'a';
+        return 'c';
+    }
+    // A curve meeting a line: tangent when its handle continues the line.
+    if (n.hasOut && prev && !prev->hasOut && !n.hasIn) {
+        const P2 line = Unit(Sub(n.p, prev->p)), h = Unit(Sub(n.out, n.p));
+        if (std::fabs(line[0] * h[1] - line[1] * h[0]) < 0.02f && line[0] * h[0] + line[1] * h[1] > 0)
+            return 't';
+    }
+    if (n.hasIn && next && !n.hasOut && !next->hasIn) {
+        const P2 line = Unit(Sub(next->p, n.p)), h = Unit(Sub(n.p, n.in));
+        if (std::fabs(line[0] * h[1] - line[1] * h[0]) < 0.02f && line[0] * h[0] + line[1] * h[1] > 0)
+            return 't';
+    }
+    return 'c';
+}
+
+std::vector<MContour> ToContours(const Path& path)
+{
+    std::vector<MContour> out;
+    for (const Path::Cmd& c : path.cmds) {
+        switch (c.op) {
+        case Path::OpMove:
+            out.emplace_back();
+            out.back().nodes.push_back({{c.p[0], c.p[1]}});
+            break;
+        case Path::OpLine:
+            if (out.empty())
+                out.emplace_back();
+            out.back().nodes.push_back({{c.p[0], c.p[1]}});
+            break;
+        case Path::OpCubic: {
+            if (out.empty())
+                out.emplace_back();
+            auto& nodes = out.back().nodes;
+            if (!nodes.empty()) {
+                nodes.back().out = {c.p[0], c.p[1]};
+                nodes.back().hasOut = true;
+            }
+            MNode n;
+            n.p = {c.p[4], c.p[5]};
+            n.in = {c.p[2], c.p[3]};
+            n.hasIn = true;
+            nodes.push_back(n);
+            break;
+        }
+        case Path::OpClose:
+            if (out.empty())
+                break;
+            out.back().closed = true;
+            // Back where it began: the last node is the first one.
+            if (auto& nodes = out.back().nodes; nodes.size() > 1 && Len(Sub(nodes.back().p, nodes.front().p)) < 1e-3f) {
+                nodes.front().in = nodes.back().in;
+                nodes.front().hasIn = nodes.back().hasIn;
+                nodes.pop_back();
+            }
+            // The next subpath starts here unless it moves.
+            break;
+        }
+    }
+    std::erase_if(out, [](const MContour& c) { return c.nodes.empty(); });
+    return out;
+}
+
+Path FromContours(const std::vector<MContour>& contours)
+{
+    Path path;
+    auto segment = [&](const MNode& a, const MNode& b) {
+        if (a.hasOut || b.hasIn) {
+            const P2 c1 = a.hasOut ? a.out : a.p, c2 = b.hasIn ? b.in : b.p;
+            path.CubicTo(c1[0], c1[1], c2[0], c2[1], b.p[0], b.p[1]);
+        } else {
+            path.LineTo(b.p[0], b.p[1]);
+        }
+    };
+    for (const MContour& c : contours) {
+        if (c.nodes.empty())
+            continue;
+        path.MoveTo(c.nodes[0].p[0], c.nodes[0].p[1]);
+        for (size_t i = 1; i < c.nodes.size(); ++i)
+            segment(c.nodes[i - 1], c.nodes[i]);
+        if (c.closed) {
+            const MNode &last = c.nodes.back(), &first = c.nodes.front();
+            if (c.nodes.size() > 1 && (last.hasOut || first.hasIn))
+                segment(last, first); // a curve back to the start; Z then closes on the spot
+            path.Close();
+        }
+    }
+    return path;
+}
+
+pugi::xml_node ElementAt(pugi::xml_node root, const std::string& path)
+{
+    pugi::xml_node el = root;
+    for (size_t i = 0; i < path.size();) {
+        const size_t slash = std::min(path.find('/', i), path.size());
+        const int want = std::atoi(path.substr(i, slash - i).c_str());
+        i = slash + 1;
+        int index = 0;
+        pugi::xml_node next;
+        for (pugi::xml_node c : el.children())
+            if (c.type() == pugi::node_element && index++ == want) {
+                next = c;
+                break;
+            }
+        if (!next)
+            return {};
+        el = next;
+    }
+    return el;
+}
+
+bool LoadModel(const std::string& svg, float width, float height, const std::string& object, Model& m)
+{
+    if (object.empty() || !PlaceShapes(svg, width, height, m.placed))
+        return false;
+    m.object = object;
+    for (const PlacedShape& s : m.placed.shapes) {
+        if (!Under(s.path, object))
+            continue;
+        MShape shape;
+        shape.path = s.path;
+        shape.toImage = s.toImage;
+        shape.contours = ToContours(s.data);
+        // Node types as Pictur stored them ("sca t": one letter a node, a space between contours), else from the shapes.
+        const pugi::xml_node el = ElementAt(m.placed.doc.document_element(), s.path);
+        std::vector<std::string> types;
+        std::istringstream in(el.attribute("data-pictur-nodes").value());
+        for (std::string t; in >> t;)
+            types.push_back(t);
+        const bool stored = types.size() == shape.contours.size() &&
+            std::equal(types.begin(), types.end(), shape.contours.begin(), [](const std::string& t, const MContour& c) { return t.size() == c.nodes.size(); });
+        for (size_t ci = 0; ci < shape.contours.size(); ++ci)
+            for (size_t ni = 0; ni < shape.contours[ci].nodes.size(); ++ni)
+                shape.contours[ci].nodes[ni].type = stored ? types[ci][ni] : InferType(shape.contours[ci], ni);
+        m.shapes.push_back(std::move(shape));
+    }
+    return !m.shapes.empty();
+}
+
+std::vector<Ref> Refs(const Model& m)
+{
+    std::vector<Ref> out;
+    for (int s = 0; s < int(m.shapes.size()); ++s)
+        for (int c = 0; c < int(m.shapes[size_t(s)].contours.size()); ++c)
+            for (int n = 0; n < int(m.shapes[size_t(s)].contours[size_t(c)].nodes.size()); ++n)
+                out.push_back({s, c, n});
+    return out;
+}
+
+std::string SaveModel(Model& m)
+{
+    pugi::xml_node root = m.placed.doc.document_element();
+    std::vector<pugi::xml_node> remove;
+    for (MShape& shape : m.shapes) {
+        if (!shape.changed)
+            continue;
+        pugi::xml_node el = ElementAt(root, shape.path);
+        if (!el)
+            continue;
+        std::erase_if(shape.contours, [](const MContour& c) { return c.nodes.empty(); });
+        if (shape.contours.empty()) {
+            remove.push_back(el);
+            continue;
+        }
+        // Shapes become paths once their nodes change, as in PSP.
+        const std::string name = LocalName(el.name());
+        if (name != "path") {
+            for (const char* a : {"x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "points"})
+                el.remove_attribute(a);
+            if (name == "line" && !el.attribute("fill"))
+                el.append_attribute("fill").set_value("none"); // a line is never filled; a path would be
+            el.set_name("path");
+        }
+        (el.attribute("d") ? el.attribute("d") : el.append_attribute("d")).set_value(PathData(FromContours(shape.contours)).c_str());
+        std::string types;
+        for (const MContour& c : shape.contours) {
+            if (!types.empty())
+                types += ' ';
+            for (const MNode& n : c.nodes)
+                types += n.type;
+        }
+        (el.attribute("data-pictur-nodes") ? el.attribute("data-pictur-nodes") : el.append_attribute("data-pictur-nodes")).set_value(types.c_str());
+    }
+    // Shapes left without nodes go (removing in reverse keeps the other paths valid).
+    for (auto it = remove.rbegin(); it != remove.rend(); ++it) {
+        pugi::xml_node parent = it->parent();
+        parent.remove_child(*it);
+    }
+    std::ostringstream out;
+    m.placed.doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
+    return out.str();
+}
+
+// The node's neighbours in its contour (nullptr at the ends of an open contour).
+MNode* Prev(MContour& c, size_t i) { return c.closed || i > 0 ? &c.nodes[(i + c.nodes.size() - 1) % c.nodes.size()] : nullptr; }
+MNode* Next(MContour& c, size_t i) { return c.closed || i + 1 < c.nodes.size() ? &c.nodes[(i + 1) % c.nodes.size()] : nullptr; }
+
+void Reverse(MContour& c)
+{
+    std::reverse(c.nodes.begin(), c.nodes.end());
+    for (MNode& n : c.nodes) {
+        std::swap(n.in, n.out);
+        std::swap(n.hasIn, n.hasOut);
+    }
+}
+
+// Default handle length on a side: a third of the way to the neighbour.
+float Third(const MNode& n, const MNode* other)
+{
+    return other ? Len(Sub(other->p, n.p)) / 3 : 0;
+}
+
+} // namespace
+
+std::vector<SvgNode> SvgObjectNodes(const std::string& svg, float width, float height, const std::string& path)
+{
+    std::vector<SvgNode> out;
+    Model m;
+    if (!LoadModel(svg, width, height, path, m))
+        return out;
+    for (const Ref& r : Refs(m)) {
+        MShape& shape = m.shapes[size_t(r.shape)];
+        MContour& c = shape.contours[size_t(r.contour)];
+        const MNode& n = c.nodes[size_t(r.node)];
+        SvgNode node;
+        node.shape = shape.path;
+        node.contour = r.contour;
+        node.index = r.node;
+        node.p = Apply(shape.toImage, n.p[0], n.p[1]);
+        node.in = Apply(shape.toImage, n.in[0], n.in[1]);
+        node.out = Apply(shape.toImage, n.out[0], n.out[1]);
+        node.hasIn = n.hasIn;
+        node.hasOut = n.hasOut;
+        node.type = n.type;
+        const MNode* prev = Prev(c, size_t(r.node));
+        const MNode* next = Next(c, size_t(r.node));
+        node.before = prev != nullptr;
+        node.after = next != nullptr;
+        node.curveBefore = prev && (prev->hasOut || n.hasIn);
+        node.curveAfter = next && (n.hasOut || next->hasIn);
+        node.closed = c.closed;
+        node.first = r.node == 0;
+        node.last = r.node + 1 == int(c.nodes.size());
+        out.push_back(node);
+    }
+    return out;
+}
+
+bool MoveSvgNodes(std::string& svg, float width, float height, const std::string& path, const std::vector<int>& nodes, int part, float dx,
+    float dy, float x, float y)
+{
+    Model m;
+    if (!LoadModel(svg, width, height, path, m))
+        return false;
+    const std::vector<Ref> refs = Refs(m);
+    for (int index : nodes) {
+        if (index < 0 || index >= int(refs.size()))
+            continue;
+        const Ref r = refs[size_t(index)];
+        MShape& shape = m.shapes[size_t(r.shape)];
+        MNode& n = shape.contours[size_t(r.contour)].nodes[size_t(r.node)];
+        const Xf inv = Invert(shape.toImage);
+        shape.changed = true;
+        if (part == 0) {
+            // The node with its handles, by the image distance moved.
+            const P2 o = Apply(inv, 0, 0), d = Sub(Apply(inv, dx, dy), o);
+            n.p = Add(n.p, d);
+            n.in = Add(n.in, d);
+            n.out = Add(n.out, d);
+            continue;
+        }
+        // A handle to the image point; the other follows as the node's type wants.
+        const P2 q = Apply(inv, x, y);
+        P2& moved = part == 1 ? n.in : n.out;
+        P2& other = part == 1 ? n.out : n.in;
+        const bool hasOther = part == 1 ? n.hasOut : n.hasIn;
+        if (n.type == 't') {
+            // Smooth/Tangent: the handle stays on the line's direction.
+            const P2 dir = Unit(Sub(moved, n.p));
+            const P2 v = Sub(q, n.p);
+            moved = Add(n.p, Mul(dir, std::max(0.f, v[0] * dir[0] + v[1] * dir[1])));
+            continue;
+        }
+        moved = q;
+        if (hasOther && n.type == 's')
+            other = Sub(n.p, Sub(q, n.p));
+        else if (hasOther && n.type == 'a')
+            other = Sub(n.p, Mul(Unit(Sub(q, n.p)), Len(Sub(other, n.p))));
+    }
+    svg = SaveModel(m);
+    return true;
+}
+
+bool EditSvgNodes(std::string& svg, float width, float height, const std::string& path, std::vector<int>& selection, SvgNodeOp op)
+{
+    Model m;
+    if (!LoadModel(svg, width, height, path, m))
+        return false;
+    const std::vector<Ref> refs = Refs(m);
+    std::vector<Ref> sel;
+    for (int i : selection)
+        if (i >= 0 && i < int(refs.size()))
+            sel.push_back(refs[size_t(i)]);
+    auto node = [&](const Ref& r) -> MNode& { return m.shapes[size_t(r.shape)].contours[size_t(r.contour)].nodes[size_t(r.node)]; };
+    auto contour = [&](const Ref& r) -> MContour& { return m.shapes[size_t(r.shape)].contours[size_t(r.contour)]; };
+    auto touch = [&](const Ref& r) { m.shapes[size_t(r.shape)].changed = true; };
+    // Each contour once, last first (so removing or splitting keeps the others' places).
+    auto contoursOf = [&]() {
+        std::vector<std::pair<int, int>> list;
+        for (const Ref& r : sel)
+            list.push_back({r.shape, r.contour});
+        std::sort(list.begin(), list.end());
+        list.erase(std::unique(list.begin(), list.end()), list.end());
+        std::reverse(list.begin(), list.end());
+        return list;
+    };
+    // The selection again, as flat indices.
+    auto select = [&](const std::vector<Ref>& keep) {
+        const std::vector<Ref> now = Refs(m);
+        selection.clear();
+        for (const Ref& k : keep)
+            for (int i = 0; i < int(now.size()); ++i)
+                if (now[size_t(i)].shape == k.shape && now[size_t(i)].contour == k.contour && now[size_t(i)].node == k.node)
+                    selection.push_back(i);
+    };
+
+    switch (op) {
+    case SvgNodeOp::Delete: {
+        std::vector<Ref> order = sel;
+        std::sort(order.begin(), order.end(), [](const Ref& a, const Ref& b) {
+            return std::tie(a.shape, a.contour, a.node) > std::tie(b.shape, b.contour, b.node);
+        });
+        for (const Ref& r : order) {
+            MContour& c = contour(r);
+            c.nodes.erase(c.nodes.begin() + r.node);
+            touch(r);
+        }
+        // A contour needs two nodes.
+        for (MShape& s : m.shapes)
+            std::erase_if(s.contours, [](const MContour& c) { return c.nodes.size() < 2; });
+        selection.clear();
+        break;
+    }
+    case SvgNodeOp::Close:
+        for (auto [s, c] : contoursOf())
+            if (!m.shapes[size_t(s)].contours[size_t(c)].closed && m.shapes[size_t(s)].contours[size_t(c)].nodes.size() > 1) {
+                m.shapes[size_t(s)].contours[size_t(c)].closed = true;
+                m.shapes[size_t(s)].changed = true;
+            }
+        break;
+    case SvgNodeOp::ReverseContour:
+    case SvgNodeOp::ReversePath: {
+        std::vector<std::pair<int, int>> list = contoursOf();
+        if (op == SvgNodeOp::ReversePath) {
+            // Every contour of the shapes the selection is on (all of the object's with none chosen).
+            list.clear();
+            for (int s = 0; s < int(m.shapes.size()); ++s)
+                if (sel.empty() || std::any_of(sel.begin(), sel.end(), [&](const Ref& r) { return r.shape == s; }))
+                    for (int c = 0; c < int(m.shapes[size_t(s)].contours.size()); ++c)
+                        list.push_back({s, c});
+        }
+        std::vector<Ref> keep = sel;
+        for (auto [s, c] : list) {
+            MContour& con = m.shapes[size_t(s)].contours[size_t(c)];
+            const int count = int(con.nodes.size());
+            Reverse(con);
+            m.shapes[size_t(s)].changed = true;
+            for (Ref& k : keep)
+                if (k.shape == s && k.contour == c)
+                    k.node = count - 1 - k.node;
+        }
+        select(keep);
+        break;
+    }
+    case SvgNodeOp::Break: {
+        // At each chosen node: a closed contour opens there; an open one splits in two.
+        std::vector<Ref> order = sel;
+        std::sort(order.begin(), order.end(), [](const Ref& a, const Ref& b) {
+            return std::tie(a.shape, a.contour, a.node) > std::tie(b.shape, b.contour, b.node);
+        });
+        for (const Ref& r : order) {
+            MShape& s = m.shapes[size_t(r.shape)];
+            MContour& c = s.contours[size_t(r.contour)];
+            const size_t i = size_t(r.node);
+            if (c.closed) {
+                std::rotate(c.nodes.begin(), c.nodes.begin() + long(i), c.nodes.end());
+                MNode end = c.nodes.front();
+                end.hasOut = false;
+                c.nodes.front().hasIn = false;
+                c.nodes.push_back(end);
+                c.closed = false;
+            } else if (i > 0 && i + 1 < c.nodes.size()) {
+                MContour tail;
+                tail.nodes.assign(c.nodes.begin() + long(i), c.nodes.end());
+                tail.nodes.front().hasIn = false;
+                c.nodes.resize(i + 1);
+                c.nodes.back().hasOut = false;
+                s.contours.insert(s.contours.begin() + r.contour + 1, tail);
+            } else {
+                continue;
+            }
+            s.changed = true;
+        }
+        selection.clear();
+        break;
+    }
+    case SvgNodeOp::Merge:
+    case SvgNodeOp::Join: {
+        // Two ends of open contours: welded into one node (Merge), or joined by a line (Join).
+        if (sel.size() != 2)
+            return false;
+        Ref a = sel[0], b = sel[1];
+        auto isEnd = [&](const Ref& r) {
+            const MContour& c = contour(r);
+            return !c.closed && (r.node == 0 || r.node + 1 == int(c.nodes.size()));
+        };
+        if (!isEnd(a) || !isEnd(b))
+            return false;
+        MShape& sa = m.shapes[size_t(a.shape)];
+        if (a.shape == b.shape && a.contour == b.contour) {
+            // Both ends of one contour: it closes.
+            MContour& c = contour(a);
+            if (c.nodes.size() < 2)
+                return false;
+            if (op == SvgNodeOp::Merge && c.nodes.size() > 2) {
+                MNode& first = c.nodes.front();
+                const MNode& last = c.nodes.back();
+                first.p = Mul(Add(first.p, last.p), 0.5f);
+                first.in = last.in;
+                first.hasIn = last.hasIn;
+                c.nodes.pop_back();
+            }
+            c.closed = true;
+            sa.changed = true;
+            select({{a.shape, a.contour, 0}});
+            break;
+        }
+        // Different contours: a's chosen end last, b's chosen end first, b's nodes into a's shape.
+        MContour ca = contour(a), cb = contour(b);
+        if (a.node == 0)
+            Reverse(ca);
+        if (b.node != 0)
+            Reverse(cb);
+        const Xf map = Invert(sa.toImage) * m.shapes[size_t(b.shape)].toImage;
+        for (MNode& n : cb.nodes) {
+            n.p = Apply(map, n.p[0], n.p[1]);
+            n.in = Apply(map, n.in[0], n.in[1]);
+            n.out = Apply(map, n.out[0], n.out[1]);
+        }
+        size_t joinAt = ca.nodes.size() - 1;
+        if (op == SvgNodeOp::Merge) {
+            MNode& end = ca.nodes.back();
+            end.p = Mul(Add(end.p, cb.nodes.front().p), 0.5f);
+            end.out = cb.nodes.front().out;
+            end.hasOut = cb.nodes.front().hasOut;
+            ca.nodes.insert(ca.nodes.end(), cb.nodes.begin() + 1, cb.nodes.end());
+        } else {
+            ca.nodes.back().hasOut = false;
+            cb.nodes.front().hasIn = false;
+            ca.nodes.insert(ca.nodes.end(), cb.nodes.begin(), cb.nodes.end());
+        }
+        // Remove b's contour, put the joined one in a's place.
+        m.shapes[size_t(b.shape)].contours.erase(m.shapes[size_t(b.shape)].contours.begin() + b.contour);
+        m.shapes[size_t(b.shape)].changed = true;
+        int ia = a.contour - (a.shape == b.shape && b.contour < a.contour ? 1 : 0);
+        sa.contours[size_t(ia)] = ca;
+        sa.changed = true;
+        select({{a.shape, ia, int(joinAt)}});
+        break;
+    }
+    case SvgNodeOp::Symmetric:
+    case SvgNodeOp::Asymmetric:
+        for (const Ref& r : sel) {
+            MContour& c = contour(r);
+            MNode& n = node(r);
+            MNode* prev = Prev(c, size_t(r.node));
+            MNode* next = Next(c, size_t(r.node));
+            // The direction: across the handles there are, else from the neighbour before to the one after.
+            P2 dir;
+            if (n.hasIn && n.hasOut)
+                dir = Unit(Sub(n.out, n.in));
+            else if (n.hasOut)
+                dir = Unit(Sub(n.out, n.p));
+            else if (n.hasIn)
+                dir = Unit(Sub(n.p, n.in));
+            else
+                dir = Unit(Sub(next ? next->p : n.p, prev ? prev->p : n.p));
+            float lin = n.hasIn ? Len(Sub(n.in, n.p)) : Third(n, prev), lout = n.hasOut ? Len(Sub(n.out, n.p)) : Third(n, next);
+            if (op == SvgNodeOp::Symmetric) {
+                const float l = prev && next ? (lin + lout) / 2 : std::max(lin, lout);
+                lin = lout = l;
+            }
+            if (prev) {
+                n.in = Sub(n.p, Mul(dir, lin));
+                n.hasIn = true;
+            }
+            if (next) {
+                n.out = Add(n.p, Mul(dir, lout));
+                n.hasOut = true;
+            }
+            n.type = op == SvgNodeOp::Symmetric ? 's' : 'a';
+            touch(r);
+        }
+        break;
+    case SvgNodeOp::Cusp:
+        for (const Ref& r : sel) {
+            node(r).type = 'c';
+            touch(r);
+        }
+        break;
+    case SvgNodeOp::Tangent:
+        // The curve's handle continues the line on the node's other side.
+        for (const Ref& r : sel) {
+            MContour& c = contour(r);
+            MNode& n = node(r);
+            MNode* prev = Prev(c, size_t(r.node));
+            MNode* next = Next(c, size_t(r.node));
+            const bool lineBefore = prev && !prev->hasOut && !n.hasIn, lineAfter = next && !n.hasOut && !next->hasIn;
+            if (lineBefore && next && !lineAfter) {
+                const float l = n.hasOut ? Len(Sub(n.out, n.p)) : Third(n, next);
+                n.out = Add(n.p, Mul(Unit(Sub(n.p, prev->p)), l));
+                n.hasOut = true;
+            } else if (lineAfter && prev && !lineBefore) {
+                const float l = n.hasIn ? Len(Sub(n.in, n.p)) : Third(n, prev);
+                n.in = Add(n.p, Mul(Unit(Sub(n.p, next->p)), l));
+                n.hasIn = true;
+            } else {
+                continue;
+            }
+            n.type = 't';
+            touch(r);
+        }
+        break;
+    case SvgNodeOp::ToLine:
+    case SvgNodeOp::LineBefore:
+    case SvgNodeOp::LineAfter:
+        for (const Ref& r : sel) {
+            MContour& c = contour(r);
+            MNode& n = node(r);
+            if (op != SvgNodeOp::LineAfter) {
+                n.hasIn = false;
+                if (MNode* prev = Prev(c, size_t(r.node)))
+                    prev->hasOut = false;
+            }
+            if (op != SvgNodeOp::LineBefore) {
+                n.hasOut = false;
+                if (MNode* next = Next(c, size_t(r.node)))
+                    next->hasIn = false;
+            }
+            n.type = 'c';
+            touch(r);
+        }
+        break;
+    case SvgNodeOp::CurveBefore:
+    case SvgNodeOp::CurveAfter:
+        // A line becomes a curve, its handles a third of the way along it.
+        for (const Ref& r : sel) {
+            MContour& c = contour(r);
+            MNode& n = node(r);
+            if (op == SvgNodeOp::CurveBefore) {
+                MNode* prev = Prev(c, size_t(r.node));
+                if (!prev || prev->hasOut || n.hasIn)
+                    continue;
+                prev->out = Add(prev->p, Mul(Sub(n.p, prev->p), 1.f / 3));
+                prev->hasOut = true;
+                n.in = Add(n.p, Mul(Sub(prev->p, n.p), 1.f / 3));
+                n.hasIn = true;
+            } else {
+                MNode* next = Next(c, size_t(r.node));
+                if (!next || n.hasOut || next->hasIn)
+                    continue;
+                n.out = Add(n.p, Mul(Sub(next->p, n.p), 1.f / 3));
+                n.hasOut = true;
+                next->in = Add(next->p, Mul(Sub(n.p, next->p), 1.f / 3));
+                next->hasIn = true;
+            }
+            touch(r);
+        }
+        break;
+    }
+    svg = SaveModel(m);
+    return true;
+}
+
+std::string SvgNodesCopy(const std::string& svg, float width, float height, const std::string& path, const std::vector<int>& selection)
+{
+    Model m;
+    if (!LoadModel(svg, width, height, path, m))
+        return {};
+    // The contours the chosen nodes are on (every contour with none chosen), on the image.
+    const std::vector<Ref> refs = Refs(m);
+    std::vector<MContour> out;
+    std::set<std::pair<int, int>> done;
+    for (const Ref& r : refs) {
+        const bool chosen = selection.empty() ||
+            std::any_of(selection.begin(), selection.end(), [&](int i) { const Ref& s = refs[size_t(i)]; return s.shape == r.shape && s.contour == r.contour; });
+        if (!chosen || !done.insert({r.shape, r.contour}).second)
+            continue;
+        MContour c = m.shapes[size_t(r.shape)].contours[size_t(r.contour)];
+        const Xf& t = m.shapes[size_t(r.shape)].toImage;
+        for (MNode& n : c.nodes) {
+            n.p = Apply(t, n.p[0], n.p[1]);
+            n.in = Apply(t, n.in[0], n.in[1]);
+            n.out = Apply(t, n.out[0], n.out[1]);
+        }
+        out.push_back(c);
+    }
+    return PathData(FromContours(out));
+}
+
+bool SvgNodesPaste(std::string& svg, float width, float height, const std::string& path, int target, const std::string& data, float dx, float dy,
+    std::vector<int>& selection)
+{
+    Model m;
+    if (!LoadModel(svg, width, height, path, m))
+        return false;
+    const std::vector<Ref> refs = Refs(m);
+    const int shapeIndex = target >= 0 && target < int(refs.size()) ? refs[size_t(target)].shape : 0;
+    MShape& shape = m.shapes[size_t(shapeIndex)];
+    std::vector<MContour> pasted = ToContours(ParsePathData(data.c_str()));
+    const Xf map = Invert(shape.toImage) * Xf{1, 0, 0, 1, dx, dy};
+    const int firstContour = int(shape.contours.size());
+    for (MContour& c : pasted) {
+        for (size_t i = 0; i < c.nodes.size(); ++i) {
+            MNode& n = c.nodes[i];
+            n.p = Apply(map, n.p[0], n.p[1]);
+            n.in = Apply(map, n.in[0], n.in[1]);
+            n.out = Apply(map, n.out[0], n.out[1]);
+        }
+        for (size_t i = 0; i < c.nodes.size(); ++i)
+            c.nodes[i].type = InferType(c, i);
+        shape.contours.push_back(c);
+    }
+    shape.changed = true;
+    svg = SaveModel(m);
+    // The pasted nodes are chosen.
+    Model after;
+    if (!LoadModel(svg, width, height, path, after))
+        return true;
+    const std::vector<Ref> now = Refs(after);
+    selection.clear();
+    for (int i = 0; i < int(now.size()); ++i)
+        if (now[size_t(i)].shape == shapeIndex && now[size_t(i)].contour >= firstContour)
+            selection.push_back(i);
+    return true;
+}
+
+int SvgAddNode(std::string& svg, float width, float height, const std::string& path, int after, float x, float y)
+{
+    Model m;
+    if (!LoadModel(svg, width, height, path, m))
+        return -1;
+    const std::vector<Ref> refs = Refs(m);
+    Ref at{0, -1, -1};
+    if (after >= 0 && after < int(refs.size()))
+        at = refs[size_t(after)];
+    MShape& shape = m.shapes[size_t(std::max(0, at.shape))];
+    const P2 q = Apply(Invert(shape.toImage), x, y);
+    MNode n;
+    n.p = q;
+    Ref added;
+    if (at.contour >= 0 && !shape.contours[size_t(at.contour)].closed &&
+        (at.node == 0 || at.node + 1 == int(shape.contours[size_t(at.contour)].nodes.size()))) {
+        // At an end of an open contour: the contour goes on from there.
+        MContour& c = shape.contours[size_t(at.contour)];
+        if (at.node == 0 && c.nodes.size() > 1) {
+            c.nodes.insert(c.nodes.begin(), n);
+            added = {at.shape, at.contour, 0};
+        } else {
+            c.nodes.push_back(n);
+            added = {at.shape, at.contour, int(c.nodes.size()) - 1};
+        }
+    } else {
+        // Elsewhere: a new contour in the shape.
+        MContour c;
+        c.nodes.push_back(n);
+        shape.contours.push_back(c);
+        added = {std::max(0, at.shape), int(shape.contours.size()) - 1, 0};
+    }
+    shape.changed = true;
+    svg = SaveModel(m);
+    Model after2;
+    if (!LoadModel(svg, width, height, path, after2))
+        return -1;
+    const std::vector<Ref> now = Refs(after2);
+    for (int i = 0; i < int(now.size()); ++i)
+        if (now[size_t(i)].shape == added.shape && now[size_t(i)].contour == added.contour && now[size_t(i)].node == added.node)
+            return i;
+    return -1;
 }
 
 } // namespace pictur

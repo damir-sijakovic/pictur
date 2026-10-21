@@ -3,6 +3,7 @@
 // <use> copies) with their names and visibility. An object is addressed by its path: the element indices from the
 // root <svg>, counting element children only ("2/0" = the first element inside the root's third).
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,5 +28,37 @@ std::string UniqueSvgId(const std::string& svg, const std::string& base);
 
 // Shows or hides an object (display="none"), writing the SVG back. False when the path is not an object.
 bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible);
+
+// An object's look, as the Vector Properties dialog shows it: read from its first shape, inherited values included.
+// Paints are SVG values: "none", a colour, or "url(#id)" for a gradient or pattern.
+struct SvgObjectStyle {
+    std::string name;               // the element's id
+    std::string stroke = "none", fill = "black";
+    float strokeWidth = 1;
+    std::string join = "miter";     // miter, round, bevel
+    float miterLimit = 4;
+    bool visible = true;
+    bool antialias = true;          // false: shape-rendering="crispEdges"
+};
+bool GetSvgObjectStyle(const std::string& svg, const std::string& path, SvgObjectStyle& out);
+
+// The shapes at or under an object (their paths), in drawing order.
+std::vector<std::string> SvgShapePaths(const std::string& svg, const std::string& path);
+// The element with an id, as markup; "" when there is none.
+std::string SvgElementById(const std::string& svg, const std::string& id);
+
+struct SvgStyleChange {
+    SvgObjectStyle style;
+    // What to write; the shapes keep the rest.
+    bool stroke = false, fill = false, strokeWidth = false, join = false, miterLimit = false;
+    // Per shape path, a paint instead of style.stroke / style.fill (patterns placed for each shape's transform),
+    // and a stroke width instead of style.strokeWidth (in each shape's own units).
+    std::map<std::string, std::string> strokeFor, fillFor;
+    std::map<std::string, float> strokeWidthFor;
+    std::vector<std::string> defs; // gradients and patterns (markup) the paints refer to, added to <defs>
+};
+// Names, shows or hides the object and sets its shapes' painting, writing the SVG back. Paint servers Pictur made
+// (data-pictur) that nothing refers to any more are removed. False when the path is not an object.
+bool SetSvgObjectStyle(std::string& svg, const std::string& path, const SvgStyleChange& change);
 
 } // namespace pictur
