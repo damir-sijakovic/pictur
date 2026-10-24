@@ -174,6 +174,11 @@ private:
     float gridHSpacingEdit_ = 10, gridVSpacingEdit_ = 10;
     int gridColumnsEdit_ = 3, gridRowsEdit_ = 3, gridUnitsShown_ = 0;
     void ShowGridUnits(int units); // the fields' labels and values for the units chosen
+    // File > Preferences > Transparency: the checkerboard's size and colours while the dialog is open.
+    void ShowTransparencyPrefs();
+    void AcceptTransparencyPrefs();
+    void ShowPrefsColors();
+    unsigned prefsLight_ = 0xFFFFFF, prefsDark_ = 0xC0C0C0;
     WindowManager::Image* guideImage_ = nullptr;
     int guideIndex_ = -1;
     void ShowTextureDialog(bool background);

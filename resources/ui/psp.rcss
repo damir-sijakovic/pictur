@@ -719,3 +719,8 @@ textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3
 #te-eye.on { bevel: thin-sunken; }
 /* Selected text in text areas (the Editor, Text Entry): white on blue */
 textarea selection { color: #ffffff; background-color: #0000ff; }
+
+/* ---- Transparency Preferences --------------------------------------------------- */
+#pr-body > div, #pr-body > fieldset, #pr-body > select { position: absolute; }
+.pr-preview { bevel: sunken; }
+

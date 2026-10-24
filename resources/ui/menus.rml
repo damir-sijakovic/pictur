@@ -67,15 +67,7 @@
     <mi cmd="jasc.animation" icon="movie"><u>A</u>nimation Shop</mi>
 </div>
 <div class="menu" id="m-file-prefs">
-    <mi cmd="prefs.general" icon="settings"><u>G</u>eneral Program Preferences...</mi>
-    <mi cmd="prefs.cmyk"><u>C</u>MYK Conversion Preferences...</mi>
-    <mi cmd="prefs.color">Color <u>M</u>anagement...</mi>
-    <mi cmd="prefs.gamma">Monitor <u>G</u>amma...</mi>
-    <sep/>
-    <mi cmd="prefs.formats"><u>F</u>ile Format Preferences...</mi>
-    <mi cmd="prefs.assoc">File Format <u>A</u>ssociations...</mi>
-    <mi cmd="prefs.locations">File <u>L</u>ocations...</mi>
-    <mi cmd="prefs.autosave">Auto<u>s</u>ave Settings...</mi>
+    <mi cmd="prefs.transparency" icon="settings" status="The checkerboard shown where images are transparent."><u>T</u>ransparency...</mi>
 </div>
 
 <!-- ============ Edit ============ -->

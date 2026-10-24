@@ -321,6 +321,41 @@
     </div>
 </div>
 
+<!-- File > Preferences > Transparency -->
+<div class="dialog active" id="dlg-prefs" style="width: 540px;">
+    <div class="caption"><div class="ctitle">Transparency Preferences</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="pr-body" style="position: relative; height: 290px; padding: 0;">
+        <div style="left: 22px; top: 28px;">Grid size:</div>
+        <select id="pr-size" style="left: 104px; top: 24px; width: 132px;">
+            <option value="4">Tiny</option>
+            <option value="6">Small</option>
+            <option value="8" selected="">Medium</option>
+            <option value="16">Large</option>
+        </select>
+        <fieldset style="left: 14px; top: 66px; width: 248px; height: 170px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Grid colors</div></fieldset>
+        <div style="left: 26px; top: 92px;">Scheme:</div>
+        <select id="pr-scheme" style="left: 104px; top: 88px; width: 132px;">
+            <option value="none">None (White)</option>
+            <option value="light">Light Grey</option>
+            <option value="medium">Medium Grey</option>
+            <option value="dark">Dark Grey</option>
+            <option value="red">Red</option>
+            <option value="green">Green</option>
+            <option value="blue">Blue</option>
+            <option value="custom">Custom</option>
+        </select>
+        <div style="left: 56px; top: 124px;">Color 1</div>
+        <div class="gg-swatch" id="pr-color1" style="left: 50px; top: 142px; width: 68px; height: 68px;" tip="Click to choose the first color"/>
+        <div style="left: 156px; top: 124px;">Color 2</div>
+        <div class="gg-swatch" id="pr-color2" style="left: 150px; top: 142px; width: 68px; height: 68px;" tip="Click to choose the second color"/>
+        <div style="left: 392px; top: 30px;">Preview:</div>
+        <div class="pr-preview" paint="checker-preview" style="left: 340px; top: 50px; width: 160px; height: 120px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 218px; top: 254px; width: 92px; height: 26px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 322px; top: 254px; width: 92px; height: 26px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 426px; top: 254px; width: 92px; height: 26px;">Help</div>
+    </div>
+</div>
+
 <!-- View > Change Grid and Guide Properties -->
 <div class="dialog active" id="dlg-grid" style="width: 662px;">
     <div class="caption"><div class="ctitle">Grid and Guide Properties</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>

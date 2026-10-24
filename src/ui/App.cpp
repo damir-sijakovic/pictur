@@ -220,6 +220,13 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
             DrawRuler(vg, r, horizontal, num("offset", 0), num("length", 1e9f), num("zoom", 1));
             canvas_->DrawRulerGuides(vg, el, r, horizontal);
         });
+    // Transparency Preferences: the checkerboard as the dialog has it.
+    renderer.SetPainter("checker-preview", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        int size = 8;
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-size")))
+            size = std::max(1, std::atoi(sel->GetValue().c_str()));
+        FillCheckerColors(vg, r.x + 2, r.y + 2, r.w - 4, r.h - 4, float(size), r.x + 2, r.y + 2, prefsLight_, prefsDark_);
+    });
     renderer.SetPainter("full-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { DrawPreview(vg, r); });
     // Splash photo, scaled to cover its box and centred (CSS "center / cover").
     splashImageFile_ = resourceDir + "/splash/image.jpg";
@@ -633,6 +640,11 @@ void App::LoadSettings()
         return v.size() == 6 ? unsigned(std::strtoul(v.c_str(), nullptr, 16)) : fallback;
     };
     fg_ = color("colors.fg", fg_);
+    // The transparency checkerboard as File > Preferences > Transparency left it (else pictur.conf's).
+    if (auto size = db.Get("transparency.size"))
+        Checker().size = std::clamp(std::atoi(size->c_str()), 1, 64);
+    Checker().light = color("transparency.light", Checker().light);
+    Checker().dark = color("transparency.dark", Checker().dark);
     bg_ = color("colors.bg", bg_);
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
@@ -681,6 +693,9 @@ void App::SaveSettings() const
     db.Set("files.last_dir", lastDir_);
     styles_->SaveState();
     db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
+    db.Set("transparency.size", std::to_string(Checker().size));
+    db.Set("transparency.light", std::format("{:06x}", Checker().light & 0xFFFFFF));
+    db.Set("transparency.dark", std::format("{:06x}", Checker().dark & 0xFFFFFF));
     {
         const CanvasController::GridGuides& g = canvas_->Grid();
         db.Set("grid.show", g.showGrid ? "1" : "0");
@@ -952,6 +967,9 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             AcceptTextDialog();
             CloseDialog();
             RefreshImageState();
+        } else if (cmd == "dialog.ok" && top == "dlg-prefs") {
+            AcceptTransparencyPrefs();
+            CloseDialog();
         } else if (cmd == "dialog.ok" && top == "dlg-grid") {
             AcceptGridDialog();
             CloseDialog();
@@ -1153,6 +1171,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         bool& flag = cmd == "view.grid" ? g.showGrid : cmd == "view.guides" ? g.showGuides : cmd == "view.snapgrid" ? g.snapGrid : g.snapGuides;
         flag = !flag;
         SyncGridMenu();
+    } else if (cmd == "prefs.transparency") {
+        ShowTransparencyPrefs();
     } else if (cmd == "view.gridprops") {
         ShowGridDialog();
     } else if (cmd == "view.rulers") {
@@ -1739,6 +1759,50 @@ void SetInputValue(Rml::ElementDocument* doc, const char* id, const std::string&
 }
 
 } // namespace
+
+void App::ShowPrefsColors()
+{
+    SetSwatch(doc_, "pr-color1", prefsLight_);
+    SetSwatch(doc_, "pr-color2", prefsDark_);
+    // The scheme these colours are, else Custom.
+    static const std::pair<const char*, std::pair<unsigned, unsigned>> schemes[] = {{"none", {0xFFFFFF, 0xFFFFFF}},
+        {"light", {0xFFFFFF, 0xE0E0E0}}, {"medium", {0xFFFFFF, 0xC0C0C0}}, {"dark", {0xFFFFFF, 0x666666}}, {"red", {0xFFFFFF, 0xFF9090}},
+        {"green", {0xFFFFFF, 0x90E090}}, {"blue", {0xFFFFFF, 0x9090FF}}};
+    std::string scheme = "custom";
+    for (const auto& [name, colors] : schemes)
+        if (colors.first == prefsLight_ && colors.second == prefsDark_)
+            scheme = name;
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-scheme")); sel && sel->GetValue() != scheme)
+        sel->SetValue(scheme);
+}
+
+void App::ShowTransparencyPrefs()
+{
+    const CheckerSettings& c = Checker();
+    prefsLight_ = c.light & 0xFFFFFF;
+    prefsDark_ = c.dark & 0xFFFFFF;
+    // The size nearest the one there is.
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-size"))) {
+        int best = 8;
+        for (int s : {4, 6, 8, 16})
+            if (std::abs(s - c.size) < std::abs(best - c.size))
+                best = s;
+        sel->SetValue(std::to_string(best));
+    }
+    ShowPrefsColors();
+    ShowDialog("dlg-prefs");
+}
+
+void App::AcceptTransparencyPrefs()
+{
+    CheckerSettings& c = Checker();
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-size")))
+        c.size = std::clamp(std::atoi(sel->GetValue().c_str()), 1, 64);
+    c.light = prefsLight_;
+    c.dark = prefsDark_;
+    CheckerChanged();
+    SaveSettings();
+}
 
 void App::ShowGridUnits(int units)
 {
@@ -2540,6 +2604,17 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // Transparency Preferences: its colour boxes (a colour chosen there makes the scheme Custom).
+    if (TopDialog() == "dlg-prefs" && (target->GetId() == "pr-color1" || target->GetId() == "pr-color2")) {
+        unsigned* edit = target->GetId() == "pr-color1" ? &prefsLight_ : &prefsDark_;
+        colors_->Prepare("Color", *edit, [this, edit](unsigned rgb) {
+            *edit = rgb & 0xFFFFFF;
+            ShowPrefsColors();
+        });
+        ShowDialog("dlg-color");
+        event.StopPropagation();
+        return;
+    }
     // Grid and Guide Properties, Guide Properties: the colour boxes open the Color dialog.
     if (TopDialog() == "dlg-grid" || TopDialog() == "dlg-guide") {
         const std::string id = target->GetId();
@@ -2692,6 +2767,19 @@ void App::OnChange(Rml::Event& event)
     if ((TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnChange(event))
         return;
     Rml::Element* target = event.GetTargetElement();
+    if (target->GetId() == "pr-scheme") {
+        // A scheme: its colours (Custom keeps the colours there are).
+        static const std::map<std::string, std::pair<unsigned, unsigned>> schemes{{"none", {0xFFFFFF, 0xFFFFFF}},
+            {"light", {0xFFFFFF, 0xE0E0E0}}, {"medium", {0xFFFFFF, 0xC0C0C0}}, {"dark", {0xFFFFFF, 0x666666}},
+            {"red", {0xFFFFFF, 0xFF9090}}, {"green", {0xFFFFFF, 0x90E090}}, {"blue", {0xFFFFFF, 0x9090FF}}};
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target))
+            if (const auto it = schemes.find(sel->GetValue()); it != schemes.end()) {
+                prefsLight_ = it->second.first;
+                prefsDark_ = it->second.second;
+                ShowPrefsColors();
+            }
+        return;
+    }
     if (target->GetId() == "gg-units") {
         if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target))
             ShowGridUnits(std::clamp(std::atoi(sel->GetValue().c_str()), 0, 3));

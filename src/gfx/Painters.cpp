@@ -8,6 +8,7 @@
 #include <RmlUi/Core.h>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -96,18 +97,44 @@ void RulerImpl(NVGcontext* vg, const Rect& r, bool horizontal, float offset, flo
 
 } // namespace
 
+CheckerSettings& Checker()
+{
+    static CheckerSettings settings = [] {
+        CheckerSettings s;
+        s.size = std::max(1, Conf().Int("canvas.checker_size", 8));
+        s.light = Conf().Color("canvas.checker_light", 0xFFFFFF);
+        s.dark = Conf().Color("canvas.checker_dark", 0xC0C0C0);
+        return s;
+    }();
+    return settings;
+}
+
+void CheckerChanged()
+{
+    // FillChecker reads Checker() each time; textures are kept a colour pair, so nothing to drop.
+}
+
 void FillChecker(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY)
 {
-    // A 2x2 texel checker, repeated and scaled with nearest filtering: any size costs one quad.
+    FillCheckerColors(vg, x, y, w, h, cell, originX, originY, Checker().light, Checker().dark);
+}
+
+void FillCheckerColors(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY, unsigned l, unsigned d)
+{
+    // A 2x2 texel checker, repeated and scaled with nearest filtering: any size costs one quad. One texture a colour
+    // pair (the image windows' and a preview's).
     static NVGcontext* owner = nullptr;
-    static int texture = -1;
-    if (owner != vg || texture < 0) {
-        const unsigned l = Conf().Color("canvas.checker_light", 0xFFFFFF), d = Conf().Color("canvas.checker_dark", 0xC0C0C0);
+    static std::map<std::pair<unsigned, unsigned>, int> textures;
+    if (owner != vg) {
+        textures.clear();
+        owner = vg;
+    }
+    int& texture = textures.try_emplace({l & 0xFFFFFF, d & 0xFFFFFF}, -1).first->second;
+    if (texture < 0) {
         auto rgb = [](unsigned c, int i) { return (unsigned char)((c >> (16 - 8 * i)) & 255); };
         const unsigned char px[16] = {rgb(l, 0), rgb(l, 1), rgb(l, 2), 255, rgb(d, 0), rgb(d, 1), rgb(d, 2), 255,
             rgb(d, 0), rgb(d, 1), rgb(d, 2), 255, rgb(l, 0), rgb(l, 1), rgb(l, 2), 255};
         texture = nvgCreateImageRGBA(vg, 2, 2, NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_NEAREST, px);
-        owner = vg;
     }
     nvgBeginPath(vg);
     nvgRect(vg, x, y, w, h);

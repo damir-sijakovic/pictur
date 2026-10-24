@@ -16,6 +16,17 @@ void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, flo
 
 // Fills a rectangle with the grey/white transparency checkerboard (cell = square size in pixels),
 // as one textured quad. The pattern is anchored at (originX, originY).
+// The transparency checkerboard: square size (screen pixels) and its two colours. Starts from pictur.conf's
+// [canvas] checker_*; File > Preferences > Transparency changes it (call CheckerChanged after).
+struct CheckerSettings {
+    int size = 8;
+    unsigned light = 0xFFFFFF, dark = 0xC0C0C0;
+};
+CheckerSettings& Checker();
+void CheckerChanged();
+// The checker in given colours (previews of other settings).
+void FillCheckerColors(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY, unsigned light,
+    unsigned dark);
 void FillChecker(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY);
 
 // Colour of the PSP colour field at (u, v) in [0,1]: hue runs top to bottom, lightness left to right.

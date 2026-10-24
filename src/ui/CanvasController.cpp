@@ -143,7 +143,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
 
     const float w = float(d.Width()) * image->zoom, h = float(d.Height()) * image->zoom;
     // Transparency checkerboard (fixed 8 px squares on screen, as in PSP), one textured quad.
-    FillChecker(vg, r.x, r.y, w, h, float(std::max(1, Conf().Int("canvas.checker_size", 8))), r.x, r.y);
+    FillChecker(vg, r.x, r.y, w, h, float(std::max(1, Checker().size)), r.x, r.y);
 
     nvgBeginPath(vg);
     nvgRect(vg, r.x, r.y, w, h);
