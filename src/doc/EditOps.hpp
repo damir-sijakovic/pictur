@@ -3,6 +3,7 @@
 // Callers push undo steps; these only change the document.
 
 #include "doc/Document.hpp"
+#include "doc/Selection.hpp"
 
 #include <memory>
 #include <vector>
@@ -12,6 +13,9 @@ namespace pictur::doc {
 struct ClipImage {
     int width = 0, height = 0;
     std::vector<Rgba> px;
+    // Where it was copied from (image pixels), for pasting back in the same place.
+    int x = 0, y = 0;
+    bool hasOrigin = false;
     bool Empty() const { return px.empty(); }
 };
 
@@ -22,11 +26,13 @@ ClipImage CopySelection(Document& doc, bool merged);
 std::unique_ptr<Document> DocumentFromClip(const ClipImage& clip);
 
 // A new layer with the clip centred on the canvas.
+// The clip in a new layer, where it was copied from (else centred).
 void PasteAsLayer(Document& doc, const ClipImage& clip, const std::string& name);
 
 // A floating selection with the clip centred on the canvas (or scaled into the current selection).
 // transparent: pixels of the background colour become transparent.
-void PasteAsSelection(Document& doc, const ClipImage& clip, bool transparent, Rgba background);
+// The clip as a floating selection centred on 'at' (image pixels), or on the image's centre when 'at' is null.
+void PasteAsSelection(Document& doc, const ClipImage& clip, bool transparent, Rgba background, const PointF* at = nullptr);
 void PasteIntoSelection(Document& doc, const ClipImage& clip);
 
 void InvertSelection(Document& doc);

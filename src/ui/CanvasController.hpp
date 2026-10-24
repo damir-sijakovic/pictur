@@ -111,6 +111,10 @@ public:
     void ApplyDeform();
     void CancelDeform();
     // Object Selector: show the selected object's path and nodes (Node Edit), or its box and handles.
+    // Paste As New Selection: the floating selection just pasted follows the mouse (centred on it) until a left click
+    // on the image places it; Esc takes the paste back.
+    void StartPasteFollow(WindowManager::Image* image, Rml::Vector2f mouse);
+    bool PasteFollowing() const { return pasteImage_ != nullptr; }
     void ToggleNodeEdit();
     // The vector layer new objects go in: the current one, or a new one above it (pushes an undo step).
     doc::Layer& ObjectLayer(doc::Document& d, const char* undoName) { return VectorLayerForObject(d, undoName); }
@@ -271,6 +275,12 @@ private:
     std::vector<doc::Rgba> moveFrom_;
     std::vector<uint8_t> moveMaskFrom_;
     doc::IRect moveContent_, moveMaskContent_; // where moveFrom_ has pixels, moveMaskFrom_ its selection
+    // Paste following the mouse: the image, the offset it is at, and the pasted selection's centre at offset 0.
+    WindowManager::Image* pasteImage_ = nullptr;
+    int pasteDx_ = 0, pasteDy_ = 0;
+    float pasteCx_ = 0, pasteCy_ = 0;
+    void FollowPaste(Rml::Vector2f mouse);
+    void EndPasteFollow();
 
     // Crop tool rectangle (image coordinates) for one image.
     doc::IRect crop_;

@@ -53,6 +53,9 @@ ClipImage CopySelection(Document& doc, bool merged)
     const IRect r = doc.EditArea();
     const std::vector<Rgba>& src = merged ? doc.Composite() : doc.Current().px;
     ClipImage clip{r.W(), r.H(), std::vector<Rgba>(size_t(r.W()) * r.H())};
+    clip.x = r.x0;
+    clip.y = r.y0;
+    clip.hasOrigin = true;
     for (int y = r.y0; y < r.y1; ++y)
         for (int x = r.x0; x < r.x1; ++x) {
             Rgba p = src[size_t(y) * doc.Width() + x];
@@ -74,18 +77,21 @@ std::unique_ptr<Document> DocumentFromClip(const ClipImage& clip)
 void PasteAsLayer(Document& doc, const ClipImage& clip, const std::string& name)
 {
     const int index = doc.AddLayer(name);
-    doc.Layers()[size_t(index)].px = Place(doc, clip, (doc.Width() - clip.width) / 2, (doc.Height() - clip.height) / 2);
+    const int x = clip.hasOrigin ? clip.x : (doc.Width() - clip.width) / 2, y = clip.hasOrigin ? clip.y : (doc.Height() - clip.height) / 2;
+    doc.Layers()[size_t(index)].px = Place(doc, clip, x, y);
     doc.Invalidate(doc.Bounds());
 }
 
-void PasteAsSelection(Document& doc, const ClipImage& clip, bool transparent, Rgba background)
+void PasteAsSelection(Document& doc, const ClipImage& clip, bool transparent, Rgba background, const PointF* at)
 {
     ClipImage c = clip;
     if (transparent)
         for (Rgba& p : c.px)
             if (p.r == background.r && p.g == background.g && p.b == background.b)
                 p.a = 0;
-    AddFloating(doc, Place(doc, c, (doc.Width() - c.width) / 2, (doc.Height() - c.height) / 2));
+    const int x = at ? int(std::lround(at->x - float(c.width) / 2)) : (doc.Width() - c.width) / 2;
+    const int y = at ? int(std::lround(at->y - float(c.height) / 2)) : (doc.Height() - c.height) / 2;
+    AddFloating(doc, Place(doc, c, x, y));
 }
 
 void PasteIntoSelection(Document& doc, const ClipImage& clip)

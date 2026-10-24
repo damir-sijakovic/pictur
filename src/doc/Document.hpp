@@ -16,6 +16,7 @@ struct IRect {
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0; // half-open: [x0, x1) x [y0, y1)
 
     bool Empty() const { return x1 <= x0 || y1 <= y0; }
+    bool operator==(const IRect&) const = default;
     int W() const { return x1 - x0; }
     int H() const { return y1 - y0; }
     IRect Union(const IRect& o) const;

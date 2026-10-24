@@ -621,7 +621,10 @@ void Document::MoveSelectionContent(const std::vector<uint8_t>& from, const IRec
     for (int y = after.y0; y < after.y1; ++y)
         std::copy_n(&from[size_t(y - dy) * width_ + (after.x0 - dx)], after.W(), &mask_[size_t(y) * width_ + after.x0]);
     selBounds_ = after;
-    // The marching ants move along (traced again when the move ends).
+    // The marching ants move along (traced again when the move ends); cut by an image edge, before or now, they are
+    // traced again.
+    if (before != Shifted(content, prevDx, prevDy) || after != Shifted(content, dx, dy))
+        outlineDirty_ = true;
     if (!outlineDirty_)
         for (OutlineRun& r : outline_) {
             r.x0 += dx - prevDx, r.x1 += dx - prevDx;

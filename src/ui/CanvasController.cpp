@@ -439,6 +439,55 @@ bool CanvasController::OverSelection(WindowManager::Image* image, Rml::Vector2f 
     return image->doc->Bounds().Contains(x, y) && image->doc->SelectionAt(x, y) >= 128;
 }
 
+void CanvasController::StartPasteFollow(WindowManager::Image* image, Rml::Vector2f mouse)
+{
+    EndPasteFollow();
+    doc::Document& d = *image->doc;
+    const int index = d.FloatingIndex();
+    if (index < 0)
+        return;
+    moveLayer_ = index;
+    moveFrom_ = d.Layers()[size_t(index)].px;
+    moveMaskFrom_ = d.SelectionMask();
+    moveMaskContent_ = d.SelectionBounds();
+    moveContent_ = doc::ContentBounds(moveFrom_, d.Width(), d.Height());
+    pasteImage_ = image;
+    pasteDx_ = pasteDy_ = 0;
+    pasteCx_ = float(moveMaskContent_.x0 + moveMaskContent_.x1) / 2;
+    pasteCy_ = float(moveMaskContent_.y0 + moveMaskContent_.y1) / 2;
+    host_.status("Move the pasted selection where it should go and click to place it. Esc takes it back.");
+    // Already under the mouse when that is over the image.
+    if (Rml::Element* hover = doc_->GetContext()->GetHoverElement(); hover && hover->IsClassSet("canvas") && windows_.FindByElement(hover) == image)
+        FollowPaste(mouse);
+}
+
+void CanvasController::FollowPaste(Rml::Vector2f mouse)
+{
+    if (!pasteImage_ || moveLayer_ < 0 || moveLayer_ >= pasteImage_->doc->LayerCount())
+        return;
+    doc::Document& d = *pasteImage_->doc;
+    const Rml::Vector2f ip = windows_.ToImage(pasteImage_, mouse);
+    const int dx = int(std::lround(ip.x - pasteCx_)), dy = int(std::lround(ip.y - pasteCy_));
+    if (dx == pasteDx_ && dy == pasteDy_)
+        return;
+    d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, pasteDx_, pasteDy_);
+    d.MoveSelectionContent(moveMaskFrom_, moveMaskContent_, dx, dy, pasteDx_, pasteDy_);
+    pasteDx_ = dx;
+    pasteDy_ = dy;
+}
+
+void CanvasController::EndPasteFollow()
+{
+    if (!pasteImage_)
+        return;
+    pasteImage_->doc->FinishMove();
+    pasteImage_ = nullptr;
+    moveFrom_.clear();
+    moveMaskFrom_.clear();
+    moveLayer_ = -1;
+    host_.documentChanged();
+}
+
 bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const char* undoName)
 {
     const bool willFloat = floatSelection && d.HasSelection() && d.FloatingIndex() < 0;
@@ -456,24 +505,7 @@ bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const ch
     moveMaskFrom_ = d.Layers()[size_t(layer)].floating ? d.SelectionMask() : std::vector<uint8_t>{};
     moveMaskContent_ = moveMaskFrom_.empty() ? doc::IRect{} : d.SelectionBounds();
     // Only the part of the layer with pixels moves (a floating selection's box), so dragging stays quick.
-    const doc::Layer& moved = d.Layers()[size_t(layer)];
-    if (moved.background) {
-        moveContent_ = d.Bounds();
-    } else {
-        moveContent_ = {};
-        const int w = d.Width();
-        for (int y = 0; y < d.Height(); ++y) {
-            const doc::Rgba* row = &moveFrom_[size_t(y) * w];
-            int x0 = 0, x1 = w;
-            while (x0 < w && row[x0].a == 0)
-                ++x0;
-            if (x0 == w)
-                continue;
-            while (x1 > x0 && row[x1 - 1].a == 0)
-                --x1;
-            moveContent_ = moveContent_.Union({x0, y, x1, y + 1});
-        }
-    }
+    moveContent_ = d.Layers()[size_t(layer)].background ? d.Bounds() : doc::ContentBounds(moveFrom_, d.Width(), d.Height());
     action_ = Action::Move;
     host_.documentChanged();
     return true;
@@ -527,6 +559,12 @@ void CanvasController::UpdateHoverCursor(Rml::Vector2f mouse)
 
 bool CanvasController::Cancel()
 {
+    if (pasteImage_) {
+        // Esc: the paste is taken back.
+        EndPasteFollow();
+        Undo();
+        return true;
+    }
     if (draw_.image) {
         draw_ = {};
         return true;
@@ -555,6 +593,7 @@ bool CanvasController::Cancel()
 
 void CanvasController::ToolChanged()
 {
+    EndPasteFollow();
     // A line still being drawn (point to point, Bezier) is kept when another tool is chosen.
     if (draw_.image && tools_.Current().kind != ToolKind::Draw)
         FinishDraw();
@@ -631,6 +670,14 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return true;
     }
 
+    // A paste following the mouse: a click on its image puts it there.
+    if (pasteImage_ && (target->IsClassSet("canvas") || target->IsClassSet("viewport")) && windows_.FindByElement(target) == pasteImage_) {
+        if (button == 0) {
+            FollowPaste(mouse);
+            EndPasteFollow();
+        }
+        return true;
+    }
     if (target->IsClassSet("ruler-h") || target->IsClassSet("ruler-v"))
         return StartGuide(target, mouse, button == 1);
     if (!target->IsClassSet("canvas") && !target->IsClassSet("viewport"))
@@ -952,6 +999,10 @@ bool CanvasController::OnDoubleClick(Rml::Event& event, Rml::Vector2f mouse)
 void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 {
     mouse_ = mouse;
+    if (pasteImage_ && action_ == Action::None) {
+        FollowPaste(mouse);
+        return;
+    }
     if (action_ == Action::None)
         UpdateHoverCursor(mouse);
     // Point-to-point selections: the last point follows the mouse between clicks.
@@ -2650,6 +2701,7 @@ void CanvasController::ApplyCrop()
 
 void CanvasController::Undo()
 {
+    EndPasteFollow();
     if (deform_.image) { // undo while deforming drops the deformation
         CancelDeform();
         return;
@@ -2662,6 +2714,7 @@ void CanvasController::Undo()
 
 void CanvasController::Redo()
 {
+    EndPasteFollow();
     ApplyDeform();
     if (WindowManager::Image* im = windows_.Active(); im && im->doc->CanRedo() && !Busy()) {
         im->doc->Redo();

@@ -126,6 +126,7 @@ add_executable(pictur
     src/ui/ImageDialogs.cpp
     src/ui/AdjustDialogs.cpp
     src/ui/PaletteDialogs.cpp
+    src/ui/SwatchPalette.cpp
     src/gfx/HtmlLayer.cpp
     src/gfx/SvgDraw.cpp
     src/gfx/SvgTree.cpp

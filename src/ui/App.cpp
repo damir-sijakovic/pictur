@@ -84,7 +84,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     windows_->onPaletteVisibility = [this](const std::string& id, bool visible) {
         static const std::pair<const char*, const char*> map[] = {
             {"pal-tooloptions", "tb-tooloptions"}, {"pal-layers", "tb-layers"}, {"pal-overview", "tb-overview"}, {"pal-histogram", "tb-histogram"},
-            {"pal-html", "tb-html"}};
+            {"pal-html", "tb-html"}, {"pal-swatches", "tb-swatches"}};
         for (auto [pal, btn] : map)
             if (id == pal)
                 if (Rml::Element* b = doc_->GetElementById(btn))
@@ -179,6 +179,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_->RegisterPainters(renderer);
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
+    swatches_ = std::make_unique<SwatchPalette>(doc_, resourceDir + "/palettes");
+    swatches_->RegisterPainters(renderer);
     // The Editor box's font size (pictur.conf [ui] svg_html_edit_font_size).
     if (Rml::Element* box = doc_->GetElementById("html-text")) {
         const int size = std::clamp(Conf().Int("ui.svg_html_edit_font_size", 16), 6, 72);
@@ -648,6 +650,7 @@ void App::LoadSettings()
     bg_ = color("colors.bg", bg_);
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
+    swatches_->Load();
     menus_->SetChecked("view.rulers", windows_->Rulers());
     {
         CanvasController::GridGuides& g = canvas_->Grid();
@@ -692,6 +695,7 @@ void App::SaveSettings() const
     db.Begin();
     db.Set("files.last_dir", lastDir_);
     styles_->SaveState();
+    swatches_->SaveState();
     db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
     db.Set("transparency.size", std::to_string(Checker().size));
     db.Set("transparency.light", std::format("{:06x}", Checker().light & 0xFFFFFF));
@@ -1157,6 +1161,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         TogglePalette("pal-overview");
     } else if (cmd == "toggle.histogram") {
         TogglePalette("pal-histogram");
+    } else if (cmd == "toggle.swatches") {
+        TogglePalette("pal-swatches");
     } else if (cmd == "toggle.htmledit") {
         TogglePalette("pal-html");
     } else if (cmd == "toggle.colorpanel" || cmd == "toggle.toolstrip") {
@@ -1601,6 +1607,9 @@ void App::SelectionCommand(const std::string& cmd)
             // Pasted selections are moved with the Mover, as in PSP.
             tools_->Select("mover");
             canvas_->ToolChanged();
+            // As a new selection: it follows the mouse until a click places it.
+            if (cmd != "paste.into")
+                canvas_->StartPasteFollow(windows_->Active(), mouse_);
         }
     } else {
         SetStatus(std::format("\"{}\" is not available yet.", cmd));
@@ -2506,6 +2515,13 @@ void App::OnMouseDown(Rml::Event& event)
         doc_->GetElementById("tooltip")->SetClass("shown", false);
         tipShown_ = false;
     }
+    // Color Palette: left click picks the foreground, right click the background.
+    if (const int c = swatches_->ColorAt(target, mouse_); c >= 0) {
+        (event.GetParameter<int>("button", 0) == 1 ? bg_ : fg_) = unsigned(c);
+        UpdateColors();
+        event.StopPropagation();
+        return;
+    }
     if (TopDialog() == "dlg-color" && colors_->OnMouseDown(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
@@ -2726,6 +2742,11 @@ void App::OnMouseMove(Rml::Event& event)
         UpdateColorReadout(target, mouse_);
         return;
     }
+    if (const std::string swatch = swatches_->Hover(target, mouse_); !swatch.empty()) {
+        if (!menus_->IsOpen())
+            SetStatus(swatch);
+        return;
+    }
     int x = 0, y = 0;
     if (auto px = canvas_->PixelAt(mouse_, &x, &y)) {
         ShowPixelReadout(&*px);
@@ -2767,6 +2788,8 @@ void App::OnChange(Rml::Event& event)
     if ((TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnChange(event))
         return;
     Rml::Element* target = event.GetTargetElement();
+    if (swatches_->OnChange(target))
+        return;
     if (target->GetId() == "pr-scheme") {
         // A scheme: its colours (Custom keeps the colours there are).
         static const std::map<std::string, std::pair<unsigned, unsigned>> schemes{{"none", {0xFFFFFF, 0xFFFFFF}},
@@ -2932,6 +2955,7 @@ void App::Update(double now)
         RefreshImageState();
     }
     layers_->Update();
+    swatches_->Update();
     // Edit Text is there for a selected text object.
     if (Rml::Element* b = doc_->GetElementById("opt-edittext")) {
         const bool text = !SelectedTextObject().empty();

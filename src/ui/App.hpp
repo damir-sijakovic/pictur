@@ -12,6 +12,7 @@
 #include "ui/AdjustDialogs.hpp"
 #include "ui/ImageDialogs.hpp"
 #include "ui/PaletteDialogs.hpp"
+#include "ui/SwatchPalette.hpp"
 #include "ui/StylePalette.hpp"
 #include "ui/VectorDialog.hpp"
 #include "ui/TextDialog.hpp"
@@ -204,6 +205,7 @@ private:
     std::unique_ptr<ImageDialogs> imageDialogs_;
     std::unique_ptr<AdjustDialogs> adjust_;
     std::unique_ptr<PaletteDialogs> palettes_;
+    std::unique_ptr<SwatchPalette> swatches_;
     bool pickBackground_ = false;
     bool fullScreen_ = false;
     bool captureRequested_ = false;

@@ -507,7 +507,8 @@ tab[disabled] { text-emboss: disabled; }
 .cd-abs.button { padding-top: 4px; }
 .cd-grid { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
 .cd-swatch { width: 13px; height: 13px; margin: 1px 1px 2px 1px; bevel: sunken; }
-.cd-swatch:hover { border: 1px #000000; }
+/* Hover: a black frame in place of the bevel; the margins give back the border's pixel, so nothing moves. */
+.cd-swatch:hover { border: 1px #000000; margin: 0 0 1px 0; bevel: none; }
 .cd-swatch.slot { bevel: frame; }
 .cd-color { bevel: sunken; }
 .cd-num { width: 75px; }
