@@ -1,4 +1,6 @@
 #include "doc/Document.hpp"
+#include "doc/ImageFile.hpp"
+#include "doc/JxlFile.hpp"
 #include "doc/Palette.hpp"
 #include "doc/PicturFile.hpp"
 #include "doc/Selection.hpp"
@@ -60,13 +62,62 @@ Document::Document(int width, int height, bool transparent, unsigned background)
 
 std::unique_ptr<Document> Document::Load(const std::string& path, std::string& error)
 {
+    // Amiga IFF images and .info icons (an icon's selected image as a second, hidden layer).
+    if (IsAmigaFile(path)) {
+        PatternImage normal, selected;
+        std::string kind;
+        if (!LoadAmigaFile(path, normal, &selected, &kind, &error))
+            return nullptr;
+        const int w = std::max(normal.width, selected.width), h = std::max(normal.height, selected.height);
+        const bool alpha = std::any_of(normal.px.begin(), normal.px.end(), [](const Rgba& p) { return p.a < 255; }) || !selected.Empty() ||
+            normal.width != w || normal.height != h;
+        auto doc = std::make_unique<Document>(w, h, alpha, 0xFFFFFF);
+        auto place = [&](const PatternImage& from, Layer& layer) {
+            layer.px.assign(size_t(w) * h, Rgba{255, 255, 255, 0});
+            for (int y = 0; y < from.height; ++y)
+                std::copy_n(&from.px[size_t(y) * from.width], from.width, &layer.px[size_t(y) * w]);
+        };
+        place(normal, doc->layers_[0]);
+        if (!selected.Empty()) {
+            doc->layers_[0].name = "Normal";
+            Layer sel;
+            sel.name = "Selected";
+            sel.visible = false;
+            place(selected, sel);
+            doc->layers_.push_back(std::move(sel));
+        }
+        doc->path = path;
+        doc->Invalidate(doc->Bounds());
+        return doc;
+    }
     if (LowerExtension(path) == "pictur")
         return LoadPicturFile(path, error);
+    if (LowerExtension(path) == "jxl") {
+        PatternImage image;
+        if (!LoadJxlFile(path, image, error))
+            return nullptr;
+        const bool alpha = std::any_of(image.px.begin(), image.px.end(), [](const Rgba& p) { return p.a < 255; });
+        auto doc = std::make_unique<Document>(image.width, image.height, alpha, 0xFFFFFF);
+        doc->layers_[0].px = std::move(image.px);
+        doc->path = path;
+        doc->Invalidate(doc->Bounds());
+        return doc;
+    }
     int w = 0, h = 0, n = 0;
     unsigned char* data = stbi_load(path.c_str(), &w, &h, &n, 4);
     if (!data) {
-        error = stbi_failure_reason() ? stbi_failure_reason() : "unknown error";
-        return nullptr;
+        // What stb_image does not read: WebP, run-length BMP.
+        PatternImage image;
+        if (!LoadImageFile(path, image) || image.Empty()) {
+            error = stbi_failure_reason() ? stbi_failure_reason() : "unknown error";
+            return nullptr;
+        }
+        const bool alpha = std::any_of(image.px.begin(), image.px.end(), [](const Rgba& p) { return p.a < 255; });
+        auto doc = std::make_unique<Document>(image.width, image.height, alpha, 0xFFFFFF);
+        doc->layers_[0].px = std::move(image.px);
+        doc->path = path;
+        doc->Invalidate(doc->Bounds());
+        return doc;
     }
     // Images without alpha open as a Background layer, like PSP.
     const bool hasAlpha = n == 2 || n == 4;
@@ -85,7 +136,7 @@ std::unique_ptr<Document> Document::Load(const std::string& path, std::string& e
 bool Document::CanSave(const std::string& path)
 {
     const std::string ext = LowerExtension(path);
-    return ext == "pictur" || ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga";
+    return ext == "pictur" || ext == "jxl" || ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga";
 }
 
 bool Document::Save(const std::string& file, std::string& error, int jpegQuality)
@@ -99,6 +150,14 @@ bool Document::Save(const std::string& file, std::string& error, int jpegQuality
         return true;
     }
     const std::vector<Rgba>& img = Composite();
+    if (ext == "jxl") {
+        if (!SaveJxlFile(file, img, width_, height_, std::clamp(Conf().Int("files.jxl_quality", 100), 1, 100),
+                std::clamp(Conf().Int("files.jxl_effort", 3), 1, 9), error))
+            return false;
+        path = file;
+        modified = false;
+        return true;
+    }
     const void* data = img.data();
     int ok = 0;
     if (ext == "png")

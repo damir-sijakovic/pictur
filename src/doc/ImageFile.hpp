@@ -1,5 +1,6 @@
 #pragma once
-// Loads pattern and texture images: PNG, JPEG, BMP, TGA, GIF (stb_image) and WebP (libwebp).
+// Loads pattern and texture images: PNG, JPEG, BMP, TGA, GIF (stb_image), WebP (libwebp), and the Amiga's IFF
+// images and .info icons (iffliction).
 
 #include "doc/Pattern.hpp"
 
@@ -9,6 +10,11 @@
 namespace pictur::doc {
 
 bool LoadImageFile(const std::string& path, PatternImage& out);
+
+// Amiga files (by their contents): IFF ILBM images (bitplanes, 24-bit, HAM, EHB) and .info icons (classic, MagicWB,
+// NewIcons, GlowIcons). An icon may have a second, "selected" image. kind names the format ("GlowIcon"...).
+bool IsAmigaFile(const std::string& path);
+bool LoadAmigaFile(const std::string& path, PatternImage& normal, PatternImage* selected, std::string* kind, std::string* error = nullptr);
 
 // File extensions LoadImageFile reads, lower case with the dot.
 bool IsImageFileExtension(const std::string& extension);

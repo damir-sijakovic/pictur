@@ -270,7 +270,7 @@
         </div>
         <div class="fd-main">
             <div class="fd-listbox">
-                <div class="fd-header"><div class="fd-name">Name</div><div class="fd-size">Size</div><div class="fd-type">Type</div><div class="fd-date">Modified</div></div>
+                <div class="fd-header"><div class="fd-name" sort="0" tip="Sort by name">Name<span class="fd-sort"/></div><div class="fd-size" sort="1" tip="Sort by size">Size<span class="fd-sort"/></div><div class="fd-type" sort="2" tip="Sort by type">Type<span class="fd-sort"/></div><div class="fd-date" sort="3" tip="Sort by date">Modified<span class="fd-sort"/></div></div>
                 <div id="fd-list"></div>
             </div>
             <div class="fd-side">

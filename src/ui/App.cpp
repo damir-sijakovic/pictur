@@ -1184,6 +1184,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         canvas_->NodeCommand(cmd);
     } else if (cmd == "obj.nodeedit") {
         canvas_->ToggleNodeEdit();
+    } else if (cmd == "obj.edittext") {
+        // The selected text object in Text Entry.
+        if (const std::string path = SelectedTextObject(); !path.empty())
+            ShowTextDialog(windows_->Active(), {0, 0}, path);
+        else
+            SetStatus("Select a text object first (click it with the Object Selector, or in the Layer palette).");
     } else if (cmd == "obj.properties") {
         doc::Document* d = ActiveDocument();
         if (d && d->Current().kind == doc::LayerKind::Vector && !d->Current().selectedObject.empty())
@@ -1826,7 +1832,7 @@ void App::AcceptGuideDialog()
 
 // ---- Text tool ------------------------------------------------------------------------
 
-void App::ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at)
+void App::ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at, const std::string& editPath)
 {
     doc::Document& d = *image->doc;
     textImage_ = image;
@@ -1836,12 +1842,12 @@ void App::ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at)
     std::string element;
     float scale = 1;
     Rml::Vector2f offset{0, 0};
-    // A click on vector text changes that text.
+    // Object Selector > Edit Text: the selected text object.
     doc::Layer& layer = d.Current();
-    if (layer.kind == doc::LayerKind::Vector) {
+    if (layer.kind == doc::LayerKind::Vector && !editPath.empty()) {
         const float w = float(d.Width()), h = float(d.Height());
-        const std::string path = SvgObjectAt(layer.markup, w, h, at.x, at.y, 3 / image->zoom);
-        if (!path.empty() && SvgElementName(layer.markup, path) == "text") {
+        const std::string path = editPath;
+        if (SvgElementName(layer.markup, path) == "text") {
             float sx = 1, sy = 1, ox = 0, oy = 0;
             SvgUnitsOnImage(layer.markup, w, h, sx, sy, ox, oy);
             element = SvgElementMarkup(layer.markup, path);
@@ -1858,6 +1864,20 @@ void App::ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at)
     ShowDialog("dlg-text");
     if (Rml::Element* box = doc_->GetElementById("te-text"))
         box->Focus();
+}
+
+std::string App::SelectedTextObject()
+{
+    doc::Document* d = ActiveDocument();
+    if (!d || d->Current().kind != doc::LayerKind::Vector || d->Current().selectedObject.empty())
+        return {};
+    const doc::Layer& l = d->Current();
+    if (l.markup != editTextMarkup_ || l.selectedObject != editTextPath_) {
+        editTextMarkup_ = l.markup;
+        editTextPath_ = l.selectedObject;
+        editTextIsText_ = SvgElementName(l.markup, l.selectedObject) == "text";
+    }
+    return editTextIsText_ ? editTextPath_ : std::string();
 }
 
 void App::UpdateTextPreview()
@@ -2781,6 +2801,16 @@ void App::Update(double now)
         RefreshImageState();
     }
     layers_->Update();
+    // Edit Text is there for a selected text object.
+    if (Rml::Element* b = doc_->GetElementById("opt-edittext")) {
+        const bool text = !SelectedTextObject().empty();
+        if (b->HasAttribute("disabled") == text) {
+            if (text)
+                b->RemoveAttribute("disabled");
+            else
+                b->SetAttribute("disabled", "");
+        }
+    }
     // Node Edit ends with Esc, another object or tool: the button follows.
     if (Rml::Element* b = doc_->GetElementById("opt-nodeedit"); b && b->IsClassSet("on") != canvas_->NodeEditing())
         b->SetClass("on", canvas_->NodeEditing());

@@ -55,7 +55,8 @@ private:
     };
 
     void Navigate(const std::filesystem::path& dir);
-    void Refresh();
+    void Refresh(); // reads the folder
+    void Show();    // sorts the entries and builds the list
     void Select(int index, bool fillName);
     void LoadPreview(const std::string& path);
     bool MatchesFilter(const std::string& name) const;
@@ -68,6 +69,8 @@ private:
     AcceptFn onAccept_;
     std::filesystem::path dir_;
     std::vector<Entry> entries_;
+    int sortColumn_ = 0;        // 0 name, 1 size, 2 type, 3 modified (clicking a column header)
+    bool sortDescending_ = false;
     int selected_ = -1;
     bool folderPicked_ = false; // a folder was picked in the list last: Enter opens it
 

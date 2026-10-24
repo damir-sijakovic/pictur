@@ -31,7 +31,8 @@ undo_levels = 64           ; undo steps kept per image
 
 [files]
 jpeg_quality = 90          ; 1..100
-jxl_effort = 3             ; .pictur raster layers (lossless JPEG XL): 1 fastest .. 9 smallest
+jxl_effort = 3             ; JPEG XL (.jxl files, .pictur raster layers): 1 fastest .. 9 smallest
+jxl_quality = 100          ; .jxl files: 100 lossless, 90 about visually lossless, lower smaller
 start_dir =                ; folder the Open dialog starts in when there is no recent folder
 font_dir = /usr/share/fonts ; folders (and their subfolders) with the Text tool's fonts, separated by ":"
 

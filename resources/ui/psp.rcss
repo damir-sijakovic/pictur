@@ -471,6 +471,10 @@ scrollbarcorner { background-color: #d4d0c8; }
 .fd-listbox { flex: 1; display: flex; flex-direction: column; bevel: sunken; padding: 2px; background-color: #ffffff; }
 .fd-header { display: flex; flex-direction: row; height: 18px; flex-shrink: 0; }
 .fd-header div { background-color: #d4d0c8; bevel: raised; padding: 2px 4px 0 6px; white-space: nowrap; }
+.fd-header div:active { bevel: pressed; }
+.fd-header .fd-sort { display: inline-block; width: 10px; height: 10px; icon-size: 9; margin-left: 4px; }
+.fd-header .asc .fd-sort { icon: filled/caret-up; }
+.fd-header .desc .fd-sort { icon: filled/caret-down; }
 #fd-list { flex: 1; overflow: auto; }
 .fd-row { display: flex; flex-direction: row; align-items: center; height: 18px; white-space: nowrap; }
 .fd-row .fd-ic { width: 16px; height: 16px; icon-size: 15; margin: 0 4px 0 2px; flex-shrink: 0; color: #303030; }
@@ -713,4 +717,5 @@ textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3
 .te-box { bevel: sunken; }
 .te-box textarea { width: 100%; height: 100%; box-sizing: border-box; font-size: 18px; }
 #te-eye.on { bevel: thin-sunken; }
-
+/* Selected text in text areas (the Editor, Text Entry): white on blue */
+textarea selection { color: #ffffff; background-color: #0000ff; }

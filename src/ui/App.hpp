@@ -148,8 +148,13 @@ private:
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
     void ShowVectorDialog(int layer, const std::string& path);
-    // Text tool: Text Entry for new text at an image point, or for the vector text there.
-    void ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at);
+    // Text Entry: new text at an image point (the Text tool), or the vector text at an object path of the current
+    // layer (Object Selector > Edit Text).
+    void ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at, const std::string& editPath = {});
+    // The active image's selected object, when it is vector text ("" otherwise); cached by the layer's SVG.
+    std::string SelectedTextObject();
+    std::string editTextMarkup_, editTextPath_;
+    bool editTextIsText_ = false;
     void AcceptTextDialog();
     void CancelTextDialog();
     void UpdateTextPreview();

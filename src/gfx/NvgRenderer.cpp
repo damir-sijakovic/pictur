@@ -430,6 +430,36 @@ void NvgRenderer::DrawText(Rml::Element* el, float alpha)
     nvgTextLetterSpacing(vg_, cv.letter_spacing());
     nvgTextAlign(vg_, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 
+    // A text area's selected text (RmlUi keeps it in its second text element, and draws the highlight as geometry
+    // Pictur does not use): the highlight behind it, in the colour of the area's "selection" (background-color).
+    if (Rml::Element* area = el->GetParentNode(); area && area->GetTagName() == "textarea") {
+        Rml::ElementText* selected = nullptr;
+        Rml::Element* selection = nullptr;
+        int texts = 0;
+        for (int i = 0; i < area->GetNumChildren(true); ++i) {
+            Rml::Element* c = area->GetChild(i);
+            if (auto* t = rmlui_dynamic_cast<Rml::ElementText*>(c); t && ++texts == 2)
+                selected = t;
+            if (c->GetTagName() == "selection")
+                selection = c;
+        }
+        if (selected == text && selection) {
+            const Rml::Colourb bg = selection->GetComputedValues().background_color();
+            nvgBeginPath(vg_);
+            for (const auto& line : text->GetLines()) {
+                std::string_view t = line.text;
+                while (!t.empty() && (t.back() == '\n' || t.back() == '\r'))
+                    t.remove_suffix(1);
+                float bounds[4];
+                const float w = nvgTextBounds(vg_, 0, 0, t.data(), t.data() + t.size(), bounds);
+                const float x = std::round(origin.x + line.position.x), y = std::round(origin.y + line.position.y);
+                nvgRect(vg_, x, y - face->metrics.ascent, std::max(w, t.empty() ? 4.f : 0.f), face->metrics.ascent + face->metrics.descent);
+            }
+            nvgFillColor(vg_, ToNvg(bg, alpha));
+            nvgFill(vg_);
+        }
+    }
+
     for (const auto& line : text->GetLines()) {
         const float x = std::round(origin.x + line.position.x);
         const float y = std::round(origin.y + line.position.y);

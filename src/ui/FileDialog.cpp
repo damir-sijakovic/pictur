@@ -1,6 +1,8 @@
 #include "ui/FileDialog.hpp"
 
 #include "gfx/NvgRenderer.hpp"
+#include "doc/ImageFile.hpp"
+#include "doc/JxlFile.hpp"
 #include "doc/PicturFile.hpp"
 #include "gfx/Painters.hpp"
 #include "ui/UiUtil.hpp"
@@ -37,7 +39,7 @@ struct FileType {
 const std::vector<FileType>& OpenTypes()
 {
     static const std::vector<FileType> types = {
-        {"All Supported Images", {"pictur", "png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "pnm", "ppm", "pgm"}},
+        {"All Supported Images", {"pictur", "jxl", "png", "jpg", "jpeg", "bmp", "tga", "gif", "psd", "webp", "pnm", "ppm", "pgm", "hdr", "iff", "ilbm", "lbm", "info"}},
         {"Pictur Image (*.pictur)", {"pictur"}},
         {"PNG - Portable Network Graphics (*.png)", {"png"}},
         {"JPEG - JFIF Compliant (*.jpg, *.jpeg)", {"jpg", "jpeg"}},
@@ -45,6 +47,12 @@ const std::vector<FileType>& OpenTypes()
         {"TGA - Truevision Targa (*.tga)", {"tga"}},
         {"GIF - CompuServe Graphics Interchange (*.gif)", {"gif"}},
         {"PSD - Photoshop (*.psd)", {"psd"}},
+        {"WebP (*.webp)", {"webp"}},
+        {"JPEG XL (*.jxl)", {"jxl"}},
+        {"PNM - Portable Anymap (*.pnm, *.ppm, *.pgm)", {"pnm", "ppm", "pgm"}},
+        {"HDR - Radiance (*.hdr)", {"hdr"}},
+        {"IFF - Amiga Interleaved Bitmap (*.iff, *.ilbm, *.lbm)", {"iff", "ilbm", "lbm"}},
+        {"Amiga Icons (*.info)", {"info"}},
         {"All Files (*.*)", {}},
     };
     return types;
@@ -55,6 +63,7 @@ const std::vector<FileType>& SaveTypes()
     static const std::vector<FileType> types = {
         {"Pictur Image (*.pictur)", {"pictur"}},
         {"PNG - Portable Network Graphics (*.png)", {"png"}},
+        {"JPEG XL (*.jxl)", {"jxl"}},
         {"JPEG - JFIF Compliant (*.jpg)", {"jpg", "jpeg"}},
         {"BMP - Windows Bitmap (*.bmp)", {"bmp"}},
         {"TGA - Truevision Targa (*.tga)", {"tga"}},
@@ -108,7 +117,15 @@ std::string SizeText(std::uintmax_t bytes)
 std::string TypeText(const std::string& name)
 {
     const std::string ext = Extension(name);
-    if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga" || ext == "gif" || ext == "psd")
+    if (ext == "pictur")
+        return "Pictur Image";
+    if (ext == "iff" || ext == "ilbm" || ext == "lbm")
+        return "Amiga IFF Image";
+    if (ext == "jxl")
+        return "JPEG XL Image";
+    if (ext == "info")
+        return "Amiga Icon";
+    if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "tga" || ext == "gif" || ext == "psd" || ext == "webp" || ext == "hdr")
         return Lower(ext) == "jpeg" ? "JPG Image" : std::string(1, char(std::toupper(ext[0]))) + ext.substr(1) + " Image";
     return ext.empty() ? "File" : ext + " File";
 }
@@ -252,12 +269,52 @@ void FileDialog::Refresh()
         Entry entry{name, isDir, isDir ? 0 : it->file_size(e2), it->last_write_time(e2)};
         entries_.push_back(std::move(entry));
     }
-    // Folders first, then files, by name ignoring case.
-    std::sort(entries_.begin(), entries_.end(), [](const Entry& a, const Entry& b) {
+    Show();
+    previewPx_.clear();
+    previewDirty_ = true;
+    if (Rml::Element* info = doc_->GetElementById("fd-info"))
+        info->SetInnerRML("");
+}
+
+void FileDialog::Show()
+{
+    // Folders first (as Explorer), then by the chosen column; the name settles ties.
+    const std::string chosen = selected_ >= 0 && selected_ < int(entries_.size()) ? entries_[size_t(selected_)].name : std::string();
+    std::sort(entries_.begin(), entries_.end(), [this](const Entry& a, const Entry& b) {
         if (a.dir != b.dir)
             return a.dir;
-        return Lower(a.name) < Lower(b.name);
+        auto byName = [](const Entry& x, const Entry& y) { return Lower(x.name) < Lower(y.name); };
+        auto compare = [&](const Entry& x, const Entry& y) {
+            switch (sortColumn_) {
+            case 1:
+                if (x.size != y.size)
+                    return x.size < y.size;
+                break;
+            case 2:
+                if (const std::string tx = x.dir ? "" : Lower(TypeText(x.name)), ty = y.dir ? "" : Lower(TypeText(y.name)); tx != ty)
+                    return tx < ty;
+                break;
+            case 3:
+                if (x.modified != y.modified)
+                    return x.modified < y.modified;
+                break;
+            default: break;
+            }
+            return byName(x, y);
+        };
+        return sortDescending_ ? compare(b, a) : compare(a, b);
     });
+    // The header shows the column and direction.
+    if (Rml::Element* dlg = doc_->GetElementById("dlg-file")) {
+        Rml::ElementList heads;
+        dlg->QuerySelectorAll(heads, ".fd-header div");
+        for (Rml::Element* h : heads) {
+            const bool on = h->GetAttribute<int>("sort", -1) == sortColumn_;
+            h->SetClass("asc", on && !sortDescending_);
+            h->SetClass("desc", on && sortDescending_);
+        }
+    }
+    selected_ = -1;
 
     std::string rml;
     rml.reserve(entries_.size() * 200);
@@ -273,10 +330,13 @@ void FileDialog::Refresh()
         list->SetInnerRML(rml);
         list->SetScrollTop(0);
     }
-    previewPx_.clear();
-    previewDirty_ = true;
-    if (Rml::Element* info = doc_->GetElementById("fd-info"))
-        info->SetInnerRML("");
+    // What was chosen stays chosen.
+    if (!chosen.empty())
+        for (size_t i = 0; i < entries_.size(); ++i)
+            if (entries_[i].name == chosen) {
+                Select(int(i), false);
+                break;
+            }
 }
 
 void FileDialog::Select(int index, bool fillName)
@@ -314,6 +374,34 @@ void FileDialog::LoadPreview(const std::string& path)
     Rml::Element* info = doc_->GetElementById("fd-info");
     std::error_code ec;
     int w = 0, h = 0, n = 0;
+    if (Extension(path) == "jxl") {
+        doc::PatternImage image;
+        std::string error;
+        if (fs::file_size(path, ec) > kMaxPreviewBytes || !doc::LoadJxlFile(path, image, error)) {
+            if (info)
+                info->SetInnerRML("No preview available");
+            return;
+        }
+        if (info)
+            info->SetInnerRML(std::format("{} x {}<br/>JPEG XL", image.width, image.height));
+        BoxThumbnail(reinterpret_cast<const unsigned char*>(image.px.data()), image.width, image.height, previewPx_, previewW_, previewH_);
+        return;
+    }
+    if (const std::string ext = Extension(path); ext == "iff" || ext == "ilbm" || ext == "lbm" || ext == "info") {
+        // Amiga images and icons: the picture, with the format's name.
+        doc::PatternImage image, selected;
+        std::string kind;
+        if (fs::file_size(path, ec) > kMaxPreviewBytes || !doc::LoadAmigaFile(path, image, &selected, &kind)) {
+            if (info)
+                info->SetInnerRML("No preview available");
+            return;
+        }
+        if (info)
+            info->SetInnerRML(std::format("{} x {}<br/>{}{}", image.width, image.height, Escape(kind),
+                selected.Empty() ? "" : "<br/>+ selected image"));
+        BoxThumbnail(reinterpret_cast<const unsigned char*>(image.px.data()), image.width, image.height, previewPx_, previewW_, previewH_);
+        return;
+    }
     if (Extension(path) == "pictur") {
         // The thumbnail stored in the file.
         std::vector<uint8_t> thumb;
@@ -432,6 +520,14 @@ bool FileDialog::OnClick(Rml::Event& event)
         return false;
     if (Rml::Element* row = ClosestClass(target, "fd-row")) {
         Select(row->GetAttribute<int>("idx", 0), true);
+        return true;
+    }
+    // A column header sorts by it; again, the other way.
+    if (Rml::Element* head = Closest(target, "sort"); head && ClosestClass(head, "fd-header")) {
+        const int column = head->GetAttribute<int>("sort", 0);
+        sortDescending_ = column == sortColumn_ ? !sortDescending_ : false;
+        sortColumn_ = column;
+        Show();
         return true;
     }
     if (Rml::Element* cmd = Closest(target, "cmd")) {

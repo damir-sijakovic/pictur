@@ -1,8 +1,14 @@
 #include "doc/ImageFile.hpp"
 
+#include "doc/JxlFile.hpp"
+
 #include <stb_image.h>
 #include <stb_image_write.h>
 #include <webp/decode.h>
+
+extern "C" {
+#include <iffliction.h>
+}
 
 #include <algorithm>
 #include <cstring>
@@ -78,13 +84,64 @@ bool LoadBmpRle8(const std::vector<uint8_t>& b, PatternImage& out)
 
 bool IsImageFileExtension(const std::string& e)
 {
-    return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".bmp" || e == ".tga" || e == ".gif" || e == ".webp";
+    return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".bmp" || e == ".tga" || e == ".gif" || e == ".webp" || e == ".jxl" || e == ".iff" ||
+           e == ".ilbm" || e == ".lbm" || e == ".info";
+}
+
+bool IsAmigaFile(const std::string& path)
+{
+    return iffliction_detect_type(path.c_str()) != IFFLICTION_TYPE_UNKNOWN;
+}
+
+bool LoadAmigaFile(const std::string& path, PatternImage& normal, PatternImage* selected, std::string* kind, std::string* error)
+{
+    const iffliction_type_t type = iffliction_detect_type(path.c_str());
+    iffliction_image_t a{}, b{};
+    int images = -1;
+    switch (type) {
+    case IFFLICTION_TYPE_IFF_IMAGE: images = iffliction_iff_decode(path.c_str(), &a) == 0 ? 1 : -1; break;
+    case IFFLICTION_TYPE_CLASSIC_ICON:
+    case IFFLICTION_TYPE_MAGICWB_ICON: images = iffliction_magicwb_icon_decode(path.c_str(), &a, &b); break;
+    case IFFLICTION_TYPE_NEW_ICON: images = iffliction_new_icon_decode(path.c_str(), &a, &b); break;
+    case IFFLICTION_TYPE_GLOW_ICON: images = iffliction_glow_icon_decode(path.c_str(), &a, &b); break;
+    default: break;
+    }
+    if (images < 1 || !a.pixels) {
+        if (error)
+            *error = iffliction_last_error() ? iffliction_last_error() : "not an Amiga image or icon";
+        iffliction_free_image(&a);
+        iffliction_free_image(&b);
+        return false;
+    }
+    auto take = [](iffliction_image_t& from, PatternImage& to) {
+        to.width = from.width;
+        to.height = from.height;
+        to.px.resize(size_t(from.width) * from.height);
+        std::memcpy(to.px.data(), from.pixels, to.px.size() * 4);
+    };
+    take(a, normal);
+    if (selected) {
+        *selected = {};
+        if (images >= 2 && b.pixels)
+            take(b, *selected);
+    }
+    if (kind)
+        *kind = iffliction_type_name(type);
+    iffliction_free_image(&a);
+    iffliction_free_image(&b);
+    return true;
 }
 
 bool LoadImageFile(const std::string& path, PatternImage& out)
 {
     std::string ext = path.substr(std::min(path.size(), path.find_last_of('.')));
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    if (ext == ".iff" || ext == ".ilbm" || ext == ".lbm" || ext == ".info")
+        return LoadAmigaFile(path, out, nullptr, nullptr);
+    if (ext == ".jxl") {
+        std::string error;
+        return LoadJxlFile(path, out, error);
+    }
     int w = 0, h = 0;
     unsigned char* data = nullptr;
     bool webp = ext == ".webp";

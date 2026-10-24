@@ -291,8 +291,8 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
                R"(status="Show the selected object's path and nodes.">Node Edit</div></div>)"
                R"(<div class="optrow" style="justify-content: center; margin-top: 10px;"><div class="button" cmd="obj.properties" style="width: 92px;" )"
                R"(status="Change the selected object's name, styles and line.">Properties</div></div>)"
-               R"(<div class="optrow" style="justify-content: center; margin-top: 10px;"><div class="button" disabled="" style="width: 92px;" )"
-               R"(tip="Text objects are not available yet">Edit Text</div></div>)"
+               R"(<div class="optrow" style="justify-content: center; margin-top: 10px;"><div class="button" id="opt-edittext" cmd="obj.edittext" disabled="" style="width: 92px;" )"
+               R"(status="Change the selected text object's text and font.">Edit Text</div></div>)"
                R"(<div style="height: 30px;"/>)";
         break;
     case ToolKind::Mover:
