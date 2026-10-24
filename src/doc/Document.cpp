@@ -586,6 +586,49 @@ void Document::ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy)
     SetSelection(std::move(m));
 }
 
+namespace {
+
+IRect Shifted(const IRect& r, int dx, int dy)
+{
+    return {r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy};
+}
+
+} // namespace
+
+void Document::MoveLayerContent(int index, const std::vector<Rgba>& from, const IRect& content, int dx, int dy, int prevDx, int prevDy)
+{
+    Layer& l = layers_[size_t(index)];
+    const Rgba empty = l.background ? Rgba{255, 255, 255, 255} : Rgba{255, 255, 255, 0};
+    const IRect before = Shifted(content, prevDx, prevDy).Intersect(Bounds()), after = Shifted(content, dx, dy).Intersect(Bounds());
+    // Where it was: empty again; where it goes: the content.
+    for (int y = before.y0; y < before.y1; ++y)
+        std::fill_n(&l.px[size_t(y) * width_ + before.x0], before.W(), empty);
+    for (int y = after.y0; y < after.y1; ++y)
+        std::copy_n(&from[size_t(y - dy) * width_ + (after.x0 - dx)], after.W(), &l.px[size_t(y) * width_ + after.x0]);
+    Invalidate(before.Union(after));
+    modified = true;
+}
+
+void Document::MoveSelectionContent(const std::vector<uint8_t>& from, const IRect& content, int dx, int dy, int prevDx, int prevDy)
+{
+    if (from.empty() || content.Empty())
+        return;
+    if (mask_.size() != size_t(width_) * height_)
+        mask_.assign(size_t(width_) * height_, 0);
+    const IRect before = Shifted(content, prevDx, prevDy).Intersect(Bounds()), after = Shifted(content, dx, dy).Intersect(Bounds());
+    for (int y = before.y0; y < before.y1; ++y)
+        std::fill_n(&mask_[size_t(y) * width_ + before.x0], before.W(), uint8_t(0));
+    for (int y = after.y0; y < after.y1; ++y)
+        std::copy_n(&from[size_t(y - dy) * width_ + (after.x0 - dx)], after.W(), &mask_[size_t(y) * width_ + after.x0]);
+    selBounds_ = after;
+    // The marching ants move along (traced again when the move ends).
+    if (!outlineDirty_)
+        for (OutlineRun& r : outline_) {
+            r.x0 += dx - prevDx, r.x1 += dx - prevDx;
+            r.y0 += dy - prevDy, r.y1 += dy - prevDy;
+        }
+}
+
 void Document::Crop(const IRect& rect)
 {
     const IRect r = rect.Intersect(Bounds());

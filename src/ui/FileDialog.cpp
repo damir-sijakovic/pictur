@@ -350,7 +350,13 @@ void FileDialog::Select(int index, bool fillName)
     selected_ = index;
     Rml::Element* row = list->GetChild(index);
     row->SetClass("sel", true);
-    row->ScrollIntoView(false);
+    // Scrolled only as far as needed to show the row (a click on a visible row leaves the list where it is).
+    const float top = row->GetAbsoluteTop() - (list->GetAbsoluteTop() + list->GetClientTop());
+    const float bottom = top + row->GetOffsetHeight(), view = list->GetClientHeight();
+    if (top < 0)
+        list->SetScrollTop(list->GetScrollTop() + top);
+    else if (bottom > view)
+        list->SetScrollTop(list->GetScrollTop() + bottom - view);
 
     const Entry& e = entries_[size_t(index)];
     folderPicked_ = e.dir;

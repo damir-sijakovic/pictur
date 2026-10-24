@@ -170,6 +170,10 @@ private:
     void AcceptGuideDialog();
     void SyncGridMenu(); // the View menu's Grid, Guides and snap checks
     unsigned gridColorEdit_ = 0, guideColorEdit_ = 0, guidePropColor_ = 0;
+    // Grid and Guide Properties: spacing and columns/rows kept apart while the units change.
+    float gridHSpacingEdit_ = 10, gridVSpacingEdit_ = 10;
+    int gridColumnsEdit_ = 3, gridRowsEdit_ = 3, gridUnitsShown_ = 0;
+    void ShowGridUnits(int units); // the fields' labels and values for the units chosen
     WindowManager::Image* guideImage_ = nullptr;
     int guideIndex_ = -1;
     void ShowTextureDialog(bool background);

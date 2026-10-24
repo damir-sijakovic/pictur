@@ -68,8 +68,9 @@ public:
     // View > Grid and Guides, and snapping to them (Grid and Guide Properties).
     struct GridGuides {
         bool showGrid = false, showGuides = true, snapGrid = false, snapGuides = false;
-        int units = 0;                  // spacing in 0 pixels, 1 inches, 2 centimetres (72 pixels an inch)
+        int units = 0;                  // spacing in 0 pixels, 1 inches, 2 centimetres (72 pixels an inch); 3 columns and rows
         float hSpacing = 10, vSpacing = 10;
+        int columns = 3, rows = 3;      // units 3: the image split evenly into this many columns and rows
         unsigned gridColor = 0xC0C0C0;
         unsigned guideColor = 0x00C0FF; // for new guides
         int snapPoint = 0;              // the point of a moved object that snaps: 0-8, upper left to lower right by rows
@@ -153,6 +154,9 @@ private:
     GridGuides grid_;
     int guideDrag_ = -1; // the guide being dragged out of or along a ruler
     float GridStep(bool horizontal) const; // grid spacing in image pixels (x for horizontal false)
+    // The grid's lines across one axis of an image 'size' pixels long (vertical: rows, along y), inner lines only or
+    // with the image's edges; empty when there is no grid there.
+    std::vector<float> GridLines(bool vertical, int size, bool edges) const;
     // A point snapped to the grid and guides (as set on): each axis to the nearest line within the influence.
     Rml::Vector2f Snap(doc::Document& d, Rml::Vector2f p) const;
     bool StartGuide(Rml::Element* ruler, Rml::Vector2f mouse, bool right);
@@ -266,6 +270,7 @@ private:
     int moveLayer_ = -1;
     std::vector<doc::Rgba> moveFrom_;
     std::vector<uint8_t> moveMaskFrom_;
+    doc::IRect moveContent_, moveMaskContent_; // where moveFrom_ has pixels, moveMaskFrom_ its selection
 
     // Crop tool rectangle (image coordinates) for one image.
     doc::IRect crop_;

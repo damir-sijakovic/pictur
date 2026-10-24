@@ -644,7 +644,9 @@ void App::LoadSettings()
         g.showGuides = flag("grid.guides", true);
         g.snapGrid = flag("grid.snapgrid", false);
         g.snapGuides = flag("grid.snapguides", false);
-        g.units = std::clamp(std::atoi(db.Get("grid.units", "0").c_str()), 0, 2);
+        g.units = std::clamp(std::atoi(db.Get("grid.units", "0").c_str()), 0, 3);
+        g.columns = std::clamp(std::atoi(db.Get("grid.columns", "3").c_str()), 1, 1000);
+        g.rows = std::clamp(std::atoi(db.Get("grid.rows", "3").c_str()), 1, 1000);
         g.hSpacing = std::max(0.01f, std::strtof(db.Get("grid.hspacing", "10").c_str(), nullptr));
         g.vSpacing = std::max(0.01f, std::strtof(db.Get("grid.vspacing", "10").c_str(), nullptr));
         g.gridColor = color("grid.color", g.gridColor);
@@ -686,6 +688,8 @@ void App::SaveSettings() const
         db.Set("grid.snapgrid", g.snapGrid ? "1" : "0");
         db.Set("grid.snapguides", g.snapGuides ? "1" : "0");
         db.Set("grid.units", std::to_string(g.units));
+        db.Set("grid.columns", std::to_string(g.columns));
+        db.Set("grid.rows", std::to_string(g.rows));
         db.Set("grid.hspacing", std::format("{:g}", g.hSpacing));
         db.Set("grid.vspacing", std::format("{:g}", g.vSpacing));
         db.Set("grid.color", std::format("{:06x}", g.gridColor & 0xFFFFFF));
@@ -1736,13 +1740,48 @@ void SetInputValue(Rml::ElementDocument* doc, const char* id, const std::string&
 
 } // namespace
 
+void App::ShowGridUnits(int units)
+{
+    // What the fields show now is kept: spacing for the measured units, counts for columns and rows.
+    if (gridUnitsShown_ >= 0) {
+        const float h = std::strtof(InputValue(doc_, "gg-hspacing").c_str(), nullptr), v = std::strtof(InputValue(doc_, "gg-vspacing").c_str(), nullptr);
+        if (gridUnitsShown_ == 3) {
+            if (h >= 1)
+                gridColumnsEdit_ = std::clamp(int(std::lround(h)), 1, 1000);
+            if (v >= 1)
+                gridRowsEdit_ = std::clamp(int(std::lround(v)), 1, 1000);
+        } else {
+            if (h > 0)
+                gridHSpacingEdit_ = h;
+            if (v > 0)
+                gridVSpacingEdit_ = v;
+        }
+    }
+    if (units == gridUnitsShown_)
+        return;
+    gridUnitsShown_ = units;
+    const bool counts = units == 3;
+    if (Rml::Element* l = doc_->GetElementById("gg-hlabel"))
+        l->SetInnerRML(counts ? "Columns:" : "Horizontal spacing:");
+    if (Rml::Element* l = doc_->GetElementById("gg-vlabel"))
+        l->SetInnerRML(counts ? "Rows:" : "Vertical spacing:");
+    SetInputValue(doc_, "gg-hspacing", counts ? std::to_string(gridColumnsEdit_) : std::format("{:g}", gridHSpacingEdit_));
+    SetInputValue(doc_, "gg-vspacing", counts ? std::to_string(gridRowsEdit_) : std::format("{:g}", gridVSpacingEdit_));
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gg-units")); sel && sel->GetValue() != std::to_string(units))
+        sel->SetValue(std::to_string(units));
+}
+
 void App::ShowGridDialog()
 {
     const CanvasController::GridGuides& g = canvas_->Grid();
     if (auto* units = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gg-units")))
         units->SetValue(std::to_string(g.units));
-    SetInputValue(doc_, "gg-hspacing", std::format("{:g}", g.hSpacing));
-    SetInputValue(doc_, "gg-vspacing", std::format("{:g}", g.vSpacing));
+    gridHSpacingEdit_ = g.hSpacing;
+    gridVSpacingEdit_ = g.vSpacing;
+    gridColumnsEdit_ = g.columns;
+    gridRowsEdit_ = g.rows;
+    gridUnitsShown_ = -1;
+    ShowGridUnits(g.units);
     gridColorEdit_ = g.gridColor;
     guideColorEdit_ = g.guideColor;
     SetSwatch(doc_, "gg-gridcolor", gridColorEdit_);
@@ -1762,13 +1801,12 @@ void App::AcceptGridDialog()
 {
     CanvasController::GridGuides& g = canvas_->Grid();
     if (auto* units = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gg-units")))
-        g.units = std::clamp(std::atoi(units->GetValue().c_str()), 0, 2);
-    auto spacing = [&](const char* id, float fallback) {
-        const float v = std::strtof(InputValue(doc_, id).c_str(), nullptr);
-        return v > 0 ? v : fallback;
-    };
-    g.hSpacing = spacing("gg-hspacing", g.hSpacing);
-    g.vSpacing = spacing("gg-vspacing", g.vSpacing);
+        g.units = std::clamp(std::atoi(units->GetValue().c_str()), 0, 3);
+    ShowGridUnits(g.units); // takes in the fields
+    g.hSpacing = gridHSpacingEdit_;
+    g.vSpacing = gridVSpacingEdit_;
+    g.columns = gridColumnsEdit_;
+    g.rows = gridRowsEdit_;
     g.gridColor = gridColorEdit_;
     g.guideColor = guideColorEdit_;
     for (int i = 0; i < 9; ++i)
@@ -2654,6 +2692,11 @@ void App::OnChange(Rml::Event& event)
     if ((TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient") && styles_->OnChange(event))
         return;
     Rml::Element* target = event.GetTargetElement();
+    if (target->GetId() == "gg-units") {
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target))
+            ShowGridUnits(std::clamp(std::atoi(sel->GetValue().c_str()), 0, 3));
+        return;
+    }
     if (target->GetId() == "opt-zoom") {
         if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target)) {
             const float z = std::strtof(sel->GetValue().c_str(), nullptr);

@@ -454,6 +454,26 @@ bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const ch
     moveLayer_ = layer;
     moveFrom_ = d.Layers()[size_t(layer)].px;
     moveMaskFrom_ = d.Layers()[size_t(layer)].floating ? d.SelectionMask() : std::vector<uint8_t>{};
+    moveMaskContent_ = moveMaskFrom_.empty() ? doc::IRect{} : d.SelectionBounds();
+    // Only the part of the layer with pixels moves (a floating selection's box), so dragging stays quick.
+    const doc::Layer& moved = d.Layers()[size_t(layer)];
+    if (moved.background) {
+        moveContent_ = d.Bounds();
+    } else {
+        moveContent_ = {};
+        const int w = d.Width();
+        for (int y = 0; y < d.Height(); ++y) {
+            const doc::Rgba* row = &moveFrom_[size_t(y) * w];
+            int x0 = 0, x1 = w;
+            while (x0 < w && row[x0].a == 0)
+                ++x0;
+            if (x0 == w)
+                continue;
+            while (x1 > x0 && row[x1 - 1].a == 0)
+                --x1;
+            moveContent_ = moveContent_.Union({x0, y, x1, y + 1});
+        }
+    }
     action_ = Action::Move;
     host_.documentChanged();
     return true;
@@ -983,9 +1003,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         const int dx = int(std::lround(ip.x - startImage_.x)), dy = int(std::lround(ip.y - startImage_.y));
         const int ldx = int(std::lround(lastImage_.x - startImage_.x)), ldy = int(std::lround(lastImage_.y - startImage_.y));
         if (dx != ldx || dy != ldy) {
-            d.ShiftLayer(moveLayer_, moveFrom_, dx, dy);
+            d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, ldx, ldy);
             if (!moveMaskFrom_.empty())
-                d.ShiftSelection(moveMaskFrom_, dx, dy);
+                d.MoveSelectionContent(moveMaskFrom_, moveMaskContent_, dx, dy, ldx, ldy);
             host_.status(std::format("Move: {}, {}", dx, dy));
         }
         break;
@@ -1102,6 +1122,8 @@ void CanvasController::OnMouseUp()
     if (action_ == Action::Object)
         object_ = {};
     if (action_ == Action::Move) {
+        if (target_)
+            target_->doc->FinishMove();
         moveFrom_.clear();
         moveMaskFrom_.clear();
         moveLayer_ = -1;
@@ -1552,6 +1574,26 @@ float CanvasController::GridStep(bool vertical) const
     return grid_.units == 1 ? spacing * 72 : grid_.units == 2 ? spacing * 72 / 2.54f : spacing;
 }
 
+std::vector<float> CanvasController::GridLines(bool vertical, int size, bool edges) const
+{
+    std::vector<float> out;
+    if (edges)
+        out.push_back(0);
+    if (grid_.units == 3) {
+        // Columns and rows: the image split evenly, each line on the nearest pixel.
+        const int n = std::clamp(vertical ? grid_.rows : grid_.columns, 1, 1000);
+        for (int i = 1; i < n; ++i)
+            out.push_back(std::round(float(i) * float(size) / float(n)));
+    } else {
+        const float step = GridStep(vertical);
+        for (float v = step; v < float(size); v += step)
+            out.push_back(v);
+    }
+    if (edges)
+        out.push_back(float(size));
+    return out;
+}
+
 Rml::Vector2f CanvasController::Snap(doc::Document& d, Rml::Vector2f p) const
 {
     if (!grid_.snapGrid && !grid_.snapGuides)
@@ -1572,9 +1614,16 @@ Rml::Vector2f CanvasController::Snap(doc::Document& d, Rml::Vector2f p) const
                 consider(p.x, float(g.position), bestX, out.x);
         }
     if (grid_.snapGrid) {
-        const float sx = GridStep(false), sy = GridStep(true);
-        consider(p.x, std::round(p.x / sx) * sx, bestX, out.x);
-        consider(p.y, std::round(p.y / sy) * sy, bestY, out.y);
+        if (grid_.units == 3) {
+            for (float x : GridLines(false, d.Width(), true))
+                consider(p.x, x, bestX, out.x);
+            for (float y : GridLines(true, d.Height(), true))
+                consider(p.y, y, bestY, out.y);
+        } else {
+            const float sx = GridStep(false), sy = GridStep(true);
+            consider(p.x, std::round(p.x / sx) * sx, bestX, out.x);
+            consider(p.y, std::round(p.y / sy) * sy, bestY, out.y);
+        }
     }
     return out;
 }
@@ -1624,13 +1673,14 @@ void CanvasController::DrawGridGuides(NVGcontext* vg, WindowManager::Image* imag
     const float zoom = image->zoom, w = float(d.Width()) * zoom, h = float(d.Height()) * zoom;
     auto rgb = [](unsigned c) { return nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)); };
     if (grid_.showGrid) {
-        const float sx = GridStep(false), sy = GridStep(true);
+        const float sx = grid_.units == 3 ? float(d.Width()) / float(std::clamp(grid_.columns, 1, 1000)) : GridStep(false);
+        const float sy = grid_.units == 3 ? float(d.Height()) / float(std::clamp(grid_.rows, 1, 1000)) : GridStep(true);
         // Too dense to see at this zoom: no grid.
         if (sx * zoom >= 3 && sy * zoom >= 3) {
             nvgBeginPath(vg);
-            for (float x = sx; x < float(d.Width()); x += sx)
+            for (float x : GridLines(false, d.Width(), false))
                 nvgRect(vg, std::floor(r.x + x * zoom), r.y, 1, h);
-            for (float y = sy; y < float(d.Height()); y += sy)
+            for (float y : GridLines(true, d.Height(), false))
                 nvgRect(vg, r.x, std::floor(r.y + y * zoom), w, 1);
             nvgFillColor(vg, rgb(grid_.gridColor));
             nvgFill(vg);

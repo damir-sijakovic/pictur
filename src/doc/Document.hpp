@@ -128,6 +128,11 @@ public:
     // Replaces a layer's pixels with 'from' moved by (dx, dy); uncovered pixels become transparent.
     void ShiftLayer(int index, const std::vector<Rgba>& from, int dx, int dy);
     void ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy);
+    // The same while dragging, touching only what changes: 'from' has its pixels (or mask) inside 'content', and
+    // was last placed at (prevDx, prevDy). The selection outline is moved, not traced again (FinishMove traces it).
+    void MoveLayerContent(int index, const std::vector<Rgba>& from, const IRect& content, int dx, int dy, int prevDx, int prevDy);
+    void MoveSelectionContent(const std::vector<uint8_t>& from, const IRect& content, int dx, int dy, int prevDx, int prevDy);
+    void FinishMove() { outlineDirty_ = true; }
     // Canvas size changes (undo with PushCanvasUndo).
     void Crop(const IRect& r);
     // New canvas size with new pixels for every layer (bottom to top); clears the selection.
