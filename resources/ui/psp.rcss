@@ -725,3 +725,9 @@ textarea selection { color: #ffffff; background-color: #0000ff; }
 #pr-body > div, #pr-body > fieldset, #pr-body > select { position: absolute; }
 .pr-preview { bevel: sunken; }
 
+
+/* ---- Histogram Window ------------------------------------------------------------ */
+#hg-body { position: relative; }
+#hg-body > div, #hg-body > select { position: absolute; }
+#hg-body .hg-label { left: 300px; width: 82px; text-align: right; }
+#hg-body .hg-value { left: 390px; width: 80px; }

@@ -646,7 +646,12 @@ bool ToolOptions::OnMouseDown(Rml::Event& event)
     if (!ne || !(ClosestClass(target, "bar") || target->IsClassSet("drop")))
         return false;
     barDrag_ = ne;
-    OnMouseMove(event.GetParameter<float>("mouse_x", 0));
+    // The bar: the value where it is pressed. The drop button: the value moves with the mouse from where it was.
+    dropDrag_ = target->IsClassSet("drop");
+    dragFromX_ = event.GetParameter<float>("mouse_x", 0);
+    dragFromValue_ = NumEditValue(ne);
+    if (!dropDrag_)
+        OnMouseMove(dragFromX_);
     return true;
 }
 
@@ -659,6 +664,12 @@ void ToolOptions::OnMouseMove(float x)
         return;
     const float bx = Pos(bar).x, bw = Size(bar).x;
     const int min = ParseInt(Attr(barDrag_, "min", "0"), 0), max = ParseInt(Attr(barDrag_, "max", "100"), 100);
+    if (dropDrag_) {
+        const float range = float(max - min) * (x - dragFromX_) / std::max(1.f, bw);
+        SetNumEditValue(barDrag_, std::clamp(dragFromValue_ + int(std::lround(range)), min, max));
+        SyncPreview();
+        return;
+    }
     const float t = std::clamp((x - bx) / std::max(1.f, bw), 0.f, 1.f);
     SetNumEditValue(barDrag_, min + int(std::lround(t * float(max - min))));
     SyncPreview();

@@ -139,6 +139,7 @@ public:
     // New canvas size with new pixels for every layer (bottom to top); clears the selection.
     void SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels);
     int Generation() const { return generation_; } // changes when the canvas size changes
+    unsigned Changes() const { return changes_; }   // changes with every change of pixels or of the selection
 
     // Undo. BeginEdit() snapshots the current layer; EndEdit() stores the changed area.
     void BeginEdit();
@@ -216,6 +217,7 @@ private:
     bool outlineDirty_ = true;
     int outlineStep_ = 1;
     int generation_ = 0;
+    unsigned changes_ = 0;
     std::vector<UndoStep> undo_;
     size_t undoPos_ = 0;
 };

@@ -181,6 +181,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     palettes_->RegisterPainters(renderer);
     swatches_ = std::make_unique<SwatchPalette>(doc_, resourceDir + "/palettes");
     swatches_->RegisterPainters(renderer);
+    histogram_ = std::make_unique<HistogramPalette>(doc_);
+    histogram_->RegisterPainters(renderer);
     // The Editor box's font size (pictur.conf [ui] svg_html_edit_font_size).
     if (Rml::Element* box = doc_->GetElementById("html-text")) {
         const int size = std::clamp(Conf().Int("ui.svg_html_edit_font_size", 16), 6, 72);
@@ -560,6 +562,16 @@ void App::UpdateNewImageMemory()
     Rml::Element* mem = doc_->GetElementById("new-mem");
     if (!w || !h || !mem)
         return;
+    // The size list names the size when it is one of its own, else Custom.
+    if (auto* preset = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("new-preset"))) {
+        const std::string size = std::format("{}x{}", ToolOptions::NumEditValue(w), ToolOptions::NumEditValue(h));
+        std::string match;
+        for (int i = 0; i < preset->GetNumOptions(); ++i)
+            if (preset->GetOption(i)->GetAttribute<Rml::String>("value", "") == size)
+                match = size;
+        if (preset->GetValue() != match)
+            preset->SetValue(match);
+    }
     const double kb = double(ToolOptions::NumEditValue(w)) * ToolOptions::NumEditValue(h) * 4 / 1024.0 + 1.0;
     mem->SetInnerRML(kb >= 1024 ? std::format("Memory Required: {:.1f} MBytes", kb / 1024.0) : std::format("Memory Required: {:.1f} KBytes", kb));
 }
@@ -651,6 +663,7 @@ void App::LoadSettings()
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
     swatches_->Load();
+    histogram_->LoadState();
     menus_->SetChecked("view.rulers", windows_->Rulers());
     {
         CanvasController::GridGuides& g = canvas_->Grid();
@@ -696,6 +709,7 @@ void App::SaveSettings() const
     db.Set("files.last_dir", lastDir_);
     styles_->SaveState();
     swatches_->SaveState();
+    histogram_->SaveState();
     db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
     db.Set("transparency.size", std::to_string(Checker().size));
     db.Set("transparency.light", std::format("{:06x}", Checker().light & 0xFFFFFF));
@@ -2248,6 +2262,10 @@ void App::SyncHtmlEdit()
         if (title->GetInnerRML() != text)
             title->SetInnerRML(text);
     }
+    // Syntax colours for what it edits.
+    if (const char* syntax = !layer ? "" : layer->kind == doc::LayerKind::Shader ? "glsl" : "markup";
+        box->GetAttribute<Rml::String>("syntax", "") != syntax)
+        box->SetAttribute("syntax", syntax);
     const int index = d ? d->CurrentIndex() : -1;
     if (!layer) {
         // Nothing to edit.
@@ -2514,6 +2532,10 @@ void App::OnMouseDown(Rml::Event& event)
     if (tipShown_) {
         doc_->GetElementById("tooltip")->SetClass("shown", false);
         tipShown_ = false;
+    }
+    if (histogram_->OnMouseDown(target, mouse_)) {
+        event.StopPropagation();
+        return;
     }
     // Color Palette: left click picks the foreground, right click the background.
     if (const int c = swatches_->ColorAt(target, mouse_); c >= 0) {
@@ -2816,6 +2838,18 @@ void App::OnChange(Rml::Event& event)
         }
         return;
     }
+    if (target->GetId() == "new-preset") {
+        // A size from the list: into Width and Height.
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target)) {
+            int w = 0, h = 0;
+            if (std::sscanf(sel->GetValue().c_str(), "%dx%d", &w, &h) == 2) {
+                ToolOptions::SetNumEditValue(doc_->GetElementById("new-width"), w);
+                ToolOptions::SetNumEditValue(doc_->GetElementById("new-height"), h);
+                UpdateNewImageMemory();
+            }
+        }
+        return;
+    }
     if (tools_->OnChange(event) && TopDialog() == "dlg-new")
         UpdateNewImageMemory();
 }
@@ -2848,6 +2882,7 @@ void App::OnRawMouseMove(float x, float y)
     tools_->OnMouseMove(x);
     canvas_->OnMouseMove(mouse_);
     layers_->OnMouseMove(mouse_);
+    histogram_->OnMouseMove(mouse_);
     colors_->OnMouseMove(x, y);
     styles_->OnMouseMove(x, y);
     adjust_->OnMouseMove(x, y);
@@ -2889,6 +2924,7 @@ void App::OnRawMouseUp()
     tools_->OnMouseUp();
     canvas_->OnMouseUp();
     layers_->OnMouseUp();
+    histogram_->OnMouseUp();
     colors_->OnMouseUp();
     styles_->OnMouseUp();
     adjust_->OnMouseUp();
@@ -2955,7 +2991,18 @@ void App::Update(double now)
         RefreshImageState();
     }
     layers_->Update();
+    // A number box just focused: all its text selected (once the click is over, which puts the caret).
+    if (Rml::Element* focus = context_->GetFocusElement(); focus != lastFocus_) {
+        lastFocus_ = focus;
+        selectOnFocus_ = focus && focus->GetTagName() == "input" && ClosestClass(focus, "numedit") ? focus : nullptr;
+    }
+    if (selectOnFocus_ && selectOnFocus_ == lastFocus_ && glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS) {
+        if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(selectOnFocus_))
+            input->SetSelectionRange(0, int(input->GetValue().size()));
+        selectOnFocus_ = nullptr;
+    }
     swatches_->Update();
+    histogram_->Update(ActiveDocument(), now);
     // Edit Text is there for a selected text object.
     if (Rml::Element* b = doc_->GetElementById("opt-edittext")) {
         const bool text = !SelectedTextObject().empty();

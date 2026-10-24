@@ -157,11 +157,37 @@
     </div>
 </div>
 
-<div class="palette rolled" id="pal-histogram" style="left: 600px; top: 120px; width: 260px; display: none;">
+<div class="palette" id="pal-histogram" pinned="" style="left: 600px; top: 120px; width: 476px; display: none;">
     <div class="caption"><div class="ctitle">Histogram Window</div>
-        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
-    <div class="pbody" style="height: 150px; padding: 4px;">
-        <div style="width: 100%; height: 100%; bevel: sunken; background-color: #ffffff;"/>
+        <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
+    <div class="pbody" id="hg-body" style="height: 200px;">
+        <div id="hg-graph" paint="histogram-graph" style="left: 6px; top: 6px; width: 288px; height: 140px;"
+            status="Point at a value, or drag over a range of values, to see how many pixels have them."/>
+        <div style="left: 304px; top: 4px; width: 56px; line-height: 14px;">Display channel</div>
+        <select id="hg-channel" style="left: 362px; top: 6px; width: 104px;" status="The channel the values and statistics are of.">
+            <option value="0">Red</option>
+            <option value="1">Green</option>
+            <option value="2">Blue</option>
+            <option value="4">Hue</option>
+            <option value="5">Saturation</option>
+            <option value="6">Lightness</option>
+            <option value="3" selected="">Greyscale</option>
+        </select>
+        <div class="hg-label" style="top: 40px;">Value(s):</div><div class="hg-value" id="hg-values" style="top: 40px;"/>
+        <div class="hg-label" style="top: 58px;">% in Range:</div><div class="hg-value" id="hg-in" style="top: 58px;"/>
+        <div class="hg-label" style="top: 76px;">% Below:</div><div class="hg-value" id="hg-below" style="top: 76px;"/>
+        <div class="hg-label" style="top: 94px;">% Above:</div><div class="hg-value" id="hg-above" style="top: 94px;"/>
+        <div class="hg-label" style="top: 112px;">Mean:</div><div class="hg-value" id="hg-mean" style="top: 112px;"/>
+        <div class="hg-label" style="top: 130px;">Median:</div><div class="hg-value" id="hg-median" style="top: 130px;"/>
+        <div class="checkrow" style="left: 8px; top: 154px;"><input type="checkbox" class="checkbox" id="hg-red" checked=""/><span>Red</span></div>
+        <div class="checkrow" style="left: 78px; top: 154px;"><input type="checkbox" class="checkbox" id="hg-green" checked=""/><span>Green</span></div>
+        <div class="checkrow" style="left: 152px; top: 154px;"><input type="checkbox" class="checkbox" id="hg-blue" checked=""/><span>Blue</span></div>
+        <div class="checkrow" style="left: 218px; top: 154px;"><input type="checkbox" class="checkbox" id="hg-grey" checked=""/><span>Greyscale</span></div>
+        <div class="checkrow" style="left: 8px; top: 176px;"><input type="checkbox" class="checkbox" id="hg-hue"/><span>Hue</span></div>
+        <div class="checkrow" style="left: 78px; top: 176px;"><input type="checkbox" class="checkbox" id="hg-sat"/><span>Saturation</span></div>
+        <div class="checkrow" style="left: 170px; top: 176px;"><input type="checkbox" class="checkbox" id="hg-light"/><span>Lightness</span></div>
+        <div class="checkrow" style="left: 320px; top: 154px;" status="Count the image as it is shown, all visible layers merged, not only the current layer."><input type="checkbox" class="checkbox" id="hg-merged"/><span>Sample merged</span></div>
+        <div class="checkrow" style="left: 320px; top: 176px;" status="Count only the selected pixels."><input type="checkbox" class="checkbox" id="hg-selonly"/><span>Selection only</span></div>
     </div>
 </div>
 
@@ -195,6 +221,19 @@
     <div class="dbody">
         <fieldset>
             <div class="legend">Image dimensions</div>
+            <div class="form-row"><div class="lbl">Size:</div>
+                <select id="new-preset" style="width: 182px;" status="A ready-made size, in pixels.">
+                    <option value="" selected="">Custom</option>
+                    <option value="300x300">300 x 300</option>
+                    <option value="1000x1000">1000 x 1000</option>
+                    <option value="2000x2000">2000 x 2000</option>
+                    <option value="640x480">640 x 480</option>
+                    <option value="800x600">800 x 600</option>
+                    <option value="1024x768">1024 x 768</option>
+                    <option value="1280x720">1280 x 720 (HD)</option>
+                    <option value="1920x1080">1920 x 1080 (Full HD)</option>
+                </select>
+            </div>
             <div class="form-row"><div class="lbl">Width:</div>
                 <div class="numedit" style="width: 78px;" min="1" max="20000" value="300" id="new-width"></div>
                 <div style="width: 16px;"/>

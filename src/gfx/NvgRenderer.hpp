@@ -30,6 +30,7 @@ struct NVGcontext;
 namespace Rml {
 class Context;
 class Element;
+class ElementText;
 } // namespace Rml
 
 namespace pictur {
@@ -81,6 +82,11 @@ public:
     SvgIcons& Icons() { return icons_; }
 
 private:
+    struct SyntaxCache {
+        const Rml::Element* element = nullptr;
+        std::string language, text;
+        std::vector<uint8_t> classes;
+    } syntax_;
     struct Deferred {
         Rml::Element* element;
         Rect clip;
@@ -93,6 +99,8 @@ private:
     void DrawBox(Rml::Element* el, const Rect& border, float alpha);
     void DrawBevel(int kind, const Rect& r, float alpha);
     void DrawText(Rml::Element* el, float alpha);
+    // The Editor's syntax colours: a class per byte of a text area's text (syntax="markup" or "glsl"), or null.
+    const std::vector<uint8_t>* SyntaxClasses(Rml::ElementText* text);
     void DrawIcon(Rml::Element* el, const Rect& content, float alpha);
     void DrawCaret(Rml::Element* input, float alpha);
     void Scissor(const Rect& clip);

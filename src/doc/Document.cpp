@@ -192,6 +192,7 @@ bool Document::Save(const std::string& file, std::string& error, int jpegQuality
 void Document::Invalidate(const IRect& r)
 {
     const IRect c = r.Intersect(Bounds());
+    ++changes_;
     compositeDirty_ = compositeDirty_.Union(c);
     displayDirty_ = displayDirty_.Union(c);
 }
@@ -320,6 +321,7 @@ size_t Document::UndoBytes() const
 
 void Document::Swap(UndoStep& step)
 {
+    ++changes_;
     switch (step.kind) {
     case UndoStep::Kind::Pixels: {
         Layer& layer = layers_[size_t(step.layer)];
@@ -429,6 +431,7 @@ void Document::SnapToPalette(const IRect& rect, bool allLayers)
 
 void Document::SetSelection(std::vector<uint8_t> mask)
 {
+    ++changes_;
     selBounds_ = mask.size() == size_t(width_) * height_ ? MaskBounds(mask, width_, height_) : IRect{};
     mask_ = selBounds_.Empty() ? std::vector<uint8_t>{} : std::move(mask);
     outlineDirty_ = true;
@@ -574,6 +577,7 @@ void Document::ShiftLayer(int index, const std::vector<Rgba>& from, int dx, int 
 
 void Document::ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy)
 {
+    ++changes_;
     if (from.empty())
         return;
     std::vector<uint8_t> m(size_t(width_) * height_, 0);
@@ -613,6 +617,7 @@ void Document::MoveSelectionContent(const std::vector<uint8_t>& from, const IRec
 {
     if (from.empty() || content.Empty())
         return;
+    ++changes_;
     if (mask_.size() != size_t(width_) * height_)
         mask_.assign(size_t(width_) * height_, 0);
     const IRect before = Shifted(content, prevDx, prevDy).Intersect(Bounds()), after = Shifted(content, dx, dy).Intersect(Bounds());

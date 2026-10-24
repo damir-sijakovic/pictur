@@ -127,8 +127,10 @@ add_executable(pictur
     src/ui/AdjustDialogs.cpp
     src/ui/PaletteDialogs.cpp
     src/ui/SwatchPalette.cpp
+    src/ui/HistogramPalette.cpp
     src/gfx/HtmlLayer.cpp
     src/gfx/SvgDraw.cpp
+    src/gfx/Syntax.cpp
     src/gfx/SvgTree.cpp
     src/gfx/FontLibrary.cpp
     src/gfx/ShapeLibrary.cpp

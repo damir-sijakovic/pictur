@@ -2,6 +2,7 @@
 
 #include "gfx/NvgFontEngine.hpp"
 #include "gfx/SvgIcons.hpp"
+#include "gfx/Syntax.hpp"
 
 #include <nanovgx.h>
 #include <RmlUi/Core.h>
@@ -412,6 +413,34 @@ void NvgRenderer::DrawBevel(int kind, const Rect& r, float alpha)
     }
 }
 
+const std::vector<uint8_t>* NvgRenderer::SyntaxClasses(Rml::ElementText* text)
+{
+    Rml::Element* area = text->GetParentNode();
+    if (!area || area->GetTagName() != "textarea" || area->HasAttribute("disabled"))
+        return nullptr;
+    const Rml::String language = area->GetAttribute<Rml::String>("syntax", "");
+    if (syntax::FromName(language) == syntax::Language::None)
+        return nullptr;
+    // The area's own text (its first text element); the second holds the selection, drawn in the selection's colour.
+    for (int i = 0; i < area->GetNumChildren(true); ++i)
+        if (auto* t = rmlui_dynamic_cast<Rml::ElementText*>(area->GetChild(i))) {
+            if (t != text)
+                return nullptr;
+            break;
+        }
+    // The lines (white-space: pre: one a text line, each with its break) make up the whole text.
+    std::string all;
+    for (const auto& line : text->GetLines())
+        all += line.text;
+    if (syntax_.element != area || syntax_.language != language || syntax_.text != all) {
+        syntax_.element = area;
+        syntax_.language = language;
+        syntax_.classes = syntax::Highlight(all, syntax::FromName(language));
+        syntax_.text = std::move(all);
+    }
+    return &syntax_.classes;
+}
+
 void NvgRenderer::DrawText(Rml::Element* el, float alpha)
 {
     auto* text = static_cast<Rml::ElementText*>(el);
@@ -460,7 +489,20 @@ void NvgRenderer::DrawText(Rml::Element* el, float alpha)
         }
     }
 
+    // The Editor: in syntax colours, only the lines in view.
+    const std::vector<uint8_t>* classes = emboss == EmbossNone ? SyntaxClasses(text) : nullptr;
+    float viewTop = -std::numeric_limits<float>::max(), viewBottom = std::numeric_limits<float>::max(), viewRight = viewBottom;
+    if (classes) {
+        Rml::Element* area = el->GetParentNode();
+        const Rml::Vector2f p = area->GetAbsoluteOffset(Rml::BoxArea::Border), s = area->GetBox().GetSize(Rml::BoxArea::Border);
+        viewTop = p.y - face->metrics.descent;
+        viewBottom = p.y + s.y + face->metrics.ascent;
+        viewRight = p.x + s.x;
+    }
+    size_t offset = 0; // of the line in the text
     for (const auto& line : text->GetLines()) {
+        const size_t lineOffset = offset;
+        offset += line.text.size();
         const float x = std::round(origin.x + line.position.x);
         const float y = std::round(origin.y + line.position.y);
         const char* s = line.text.c_str();
@@ -468,6 +510,23 @@ void NvgRenderer::DrawText(Rml::Element* el, float alpha)
         // A line's own break (text areas keep it in the line) is not drawn.
         while (e > s && (e[-1] == '\n' || e[-1] == '\r'))
             --e;
+        if (classes) {
+            if (y < viewTop || y > viewBottom)
+                continue;
+            // Runs of one class, each in its colour, to the area's right edge.
+            float cx = x;
+            for (const char* run = s; run < e && cx < viewRight;) {
+                const uint8_t c = (*classes)[lineOffset + size_t(run - s)];
+                const char* end = run;
+                while (end < e && (*classes)[lineOffset + size_t(end - s)] == c)
+                    ++end;
+                const unsigned rgb = syntax::Color(c);
+                nvgFillColor(vg_, nvgRGBAf(float(rgb >> 16 & 255) / 255, float(rgb >> 8 & 255) / 255, float(rgb & 255) / 255, alpha));
+                cx = nvgText(vg_, cx, y, run, end);
+                run = end;
+            }
+            continue;
+        }
         auto draw = [&](float dx, float dy, NVGcolor c) {
             nvgFillColor(vg_, c);
             float adv = nvgText(vg_, x + dx, y + dy, s, e);

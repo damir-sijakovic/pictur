@@ -88,6 +88,9 @@ private:
     const Tool* current_ = nullptr;
     std::map<std::string, std::map<std::string, std::string>> values_; // tool id -> option id -> value
     Rml::Element* barDrag_ = nullptr;
+    bool dropDrag_ = false;
+    float dragFromX_ = 0;
+    int dragFromValue_ = 0;
     CursorOptions cursor_;
     std::vector<TubeChoice> tubes_;
     std::vector<std::string> shapes_;

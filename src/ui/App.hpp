@@ -13,6 +13,7 @@
 #include "ui/ImageDialogs.hpp"
 #include "ui/PaletteDialogs.hpp"
 #include "ui/SwatchPalette.hpp"
+#include "ui/HistogramPalette.hpp"
 #include "ui/StylePalette.hpp"
 #include "ui/VectorDialog.hpp"
 #include "ui/TextDialog.hpp"
@@ -206,6 +207,10 @@ private:
     std::unique_ptr<AdjustDialogs> adjust_;
     std::unique_ptr<PaletteDialogs> palettes_;
     std::unique_ptr<SwatchPalette> swatches_;
+    std::unique_ptr<HistogramPalette> histogram_;
+    // A number box just focused (click or Tab): its text is selected once the mouse is up, so typing replaces it.
+    Rml::Element* lastFocus_ = nullptr;
+    Rml::Element* selectOnFocus_ = nullptr;
     bool pickBackground_ = false;
     bool fullScreen_ = false;
     bool captureRequested_ = false;
