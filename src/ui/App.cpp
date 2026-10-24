@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
 
 namespace fs = std::filesystem;
@@ -64,6 +65,7 @@ App::~App()
 bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
 {
     renderer_ = &renderer;
+    resourceDir_ = resourceDir;
     doc_ = context_->LoadDocument(resourceDir + "/ui/main.rml");
     if (!doc_)
         return false;
@@ -136,6 +138,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     host.shape = [this](const std::string& name) { return shapes_ ? shapes_->Find(name) : nullptr; };
     host.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
     host.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
+    host.guideProperties = [this](WindowManager::Image* image, int guide) { ShowGuideDialog(image, guide); };
     host.rasterizeSvg = [this](const std::string& svg, int w, int h, std::vector<doc::Rgba>& out) {
         if (!vg_)
             return false;
@@ -168,7 +171,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_->RegisterPainters(renderer);
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
-    // The Html / SVG Edit box's font size (pictur.conf [ui] svg_html_edit_font_size).
+    // The Editor box's font size (pictur.conf [ui] svg_html_edit_font_size).
     if (Rml::Element* box = doc_->GetElementById("html-text")) {
         const int size = std::clamp(Conf().Int("ui.svg_html_edit_font_size", 16), 6, 72);
         box->SetProperty("font-size", std::format("{}px", size));
@@ -199,13 +202,31 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         DrawSvg(vg, shape->markup, r.w - 2 * pad, r.h - 2 * pad, error);
         nvgRestore(vg);
     });
+    // Rulers with the guides' boxes on them.
+    for (const bool horizontal : {true, false})
+        renderer.SetPainter(horizontal ? "ruler-h" : "ruler-v", [this, horizontal](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+            auto num = [&](const char* name, float fallback) {
+                const std::string v = Attr(el, name);
+                return v.empty() ? fallback : std::strtof(v.c_str(), nullptr);
+            };
+            DrawRuler(vg, r, horizontal, num("offset", 0), num("length", 1e9f), num("zoom", 1));
+            canvas_->DrawRulerGuides(vg, el, r, horizontal);
+        });
     renderer.SetPainter("full-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { DrawPreview(vg, r); });
     // Splash photo, scaled to cover its box and centred (CSS "center / cover").
-    renderer.SetPainter("splash-image", [this, file = resourceDir + "/splash/image.jpg"](NVGcontext* vg, Rml::Element*, const Rect& r) {
+    splashImageFile_ = resourceDir + "/splash/image.jpg";
+    renderer.SetPainter("splash-image", [this](NVGcontext* vg, Rml::Element*, const Rect& r) {
         static int w = 0, h = 0;
+        // Another picture in splash.conf: the old one goes.
+        if (splashImageShown_ != splashImageFile_) {
+            if (splashImage_ > 0)
+                nvgDeleteImage(vg, splashImage_);
+            splashImage_ = 0;
+            splashImageShown_ = splashImageFile_;
+        }
         if (!splashImage_) {
             doc::PatternImage img;
-            if (!doc::LoadImageFile(file, img) || img.Empty()) {
+            if (!doc::LoadImageFile(splashImageFile_, img) || img.Empty()) {
                 splashImage_ = -1;
                 return;
             }
@@ -608,6 +629,22 @@ void App::LoadSettings()
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
     menus_->SetChecked("view.rulers", windows_->Rulers());
+    {
+        CanvasController::GridGuides& g = canvas_->Grid();
+        auto flag = [&](const char* key, bool fallback) { return db.Get(key, fallback ? "1" : "0") == "1"; };
+        g.showGrid = flag("grid.show", false);
+        g.showGuides = flag("grid.guides", true);
+        g.snapGrid = flag("grid.snapgrid", false);
+        g.snapGuides = flag("grid.snapguides", false);
+        g.units = std::clamp(std::atoi(db.Get("grid.units", "0").c_str()), 0, 2);
+        g.hSpacing = std::max(0.01f, std::strtof(db.Get("grid.hspacing", "10").c_str(), nullptr));
+        g.vSpacing = std::max(0.01f, std::strtof(db.Get("grid.vspacing", "10").c_str(), nullptr));
+        g.gridColor = color("grid.color", g.gridColor);
+        g.guideColor = color("grid.guidecolor", g.guideColor);
+        g.snapPoint = std::clamp(std::atoi(db.Get("grid.snappoint", "0").c_str()), 0, 8);
+        g.influence = std::clamp(std::atoi(db.Get("grid.influence", "15").c_str()), 1, 100);
+        SyncGridMenu();
+    }
     tools_->LoadState();
     styles_->LoadState();
     for (const char* panel : {"toolstrip", "colorpanel"})
@@ -634,6 +671,20 @@ void App::SaveSettings() const
     db.Set("files.last_dir", lastDir_);
     styles_->SaveState();
     db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
+    {
+        const CanvasController::GridGuides& g = canvas_->Grid();
+        db.Set("grid.show", g.showGrid ? "1" : "0");
+        db.Set("grid.guides", g.showGuides ? "1" : "0");
+        db.Set("grid.snapgrid", g.snapGrid ? "1" : "0");
+        db.Set("grid.snapguides", g.snapGuides ? "1" : "0");
+        db.Set("grid.units", std::to_string(g.units));
+        db.Set("grid.hspacing", std::format("{:g}", g.hSpacing));
+        db.Set("grid.vspacing", std::format("{:g}", g.vSpacing));
+        db.Set("grid.color", std::format("{:06x}", g.gridColor & 0xFFFFFF));
+        db.Set("grid.guidecolor", std::format("{:06x}", g.guideColor & 0xFFFFFF));
+        db.Set("grid.snappoint", std::to_string(g.snapPoint));
+        db.Set("grid.influence", std::to_string(g.influence));
+    }
     db.Set("colors.bg", std::format("{:06x}", bg_ & 0xFFFFFF));
     std::string custom;
     for (size_t i = 0; i < 16; ++i)
@@ -885,6 +936,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             styles_->AcceptGradientDialog();
             CloseDialog();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-grid") {
+            AcceptGridDialog();
+            CloseDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-guide") {
+            AcceptGuideDialog();
+            CloseDialog();
         } else if (cmd == "dialog.ok" && top == "dlg-vector") {
             doc::Document* d = ActiveDocument();
             const bool changed = d && vector_->Apply(*d);
@@ -952,6 +1009,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "file.exit") {
         RequestQuit();
     } else if (cmd == "help.about") {
+        LoadSplashConf();
         ShowDialog("dlg-splash");
     } else if (cmd == "splash.sysinfo") {
         MessageBox("System Info", systemInfo_.empty() ? std::string("No information.") : systemInfo_, "info", {"OK"}, {});
@@ -1011,13 +1069,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") ||
-               cmd.starts_with("fx.noise.")) {
+               cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1072,6 +1130,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         el->SetProperty("display", visible ? "block" : "none");
         if (Rml::Element* b = doc_->GetElementById(cmd == "toggle.colorpanel" ? "tb-colorpanel" : "tb-toolstrip"))
             b->SetClass("checked", visible);
+    } else if (cmd == "view.grid" || cmd == "view.guides" || cmd == "view.snapgrid" || cmd == "view.snapguides") {
+        CanvasController::GridGuides& g = canvas_->Grid();
+        bool& flag = cmd == "view.grid" ? g.showGrid : cmd == "view.guides" ? g.showGuides : cmd == "view.snapgrid" ? g.snapGrid : g.snapGuides;
+        flag = !flag;
+        SyncGridMenu();
+    } else if (cmd == "view.gridprops") {
+        ShowGridDialog();
     } else if (cmd == "view.rulers") {
         windows_->SetRulers(!windows_->Rulers());
         menus_->SetChecked("view.rulers", windows_->Rulers());
@@ -1232,7 +1297,7 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
         ShowLayerDialog(-1, true);
         return;
     } else if (cmd == "layer.newhtml") {
-        // A transparent layer drawn from markup; Html Edit opens on it.
+        // A transparent layer drawn from markup; the Editor opens on it.
         d->PushStructureUndo("New HTML Layer");
         int n = 1;
         auto taken = [&](const std::string& name) {
@@ -1271,6 +1336,29 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
                        "  <circle cx=\"170\" cy=\"120\" r=\"50\" fill=\"url(#sun)\" opacity=\"0.9\"/>\n"
                        "  <path d=\"M30 170 Q 90 120 150 170 T 270 170\" fill=\"none\" stroke=\"#00aa44\" stroke-width=\"6\" stroke-linecap=\"round\"/>\n"
                        "</svg>\n";
+        windows_->SetPaletteVisible("pal-html", true, false);
+    } else if (cmd == "layer.newshader") {
+        // A layer drawn by a GLSL fragment shader (Shadertoy's mainImage); the editor opens on it.
+        d->PushStructureUndo("New Shader Layer");
+        int n = 1;
+        auto taken = [&](const std::string& name) {
+            return std::any_of(d->Layers().begin(), d->Layers().end(), [&](const doc::Layer& l) { return l.name == name; });
+        };
+        while (taken("Shader" + std::to_string(n)))
+            ++n;
+        const int index = d->AddLayer("Shader" + std::to_string(n));
+        doc::Layer& layer = d->Layers()[size_t(index)];
+        layer.kind = doc::LayerKind::Shader;
+        layer.markup = "// GLSL ES 3.00, as on Shadertoy: fragCoord counts from the bottom left.\n"
+                       "// Uniforms: iResolution, iTime, iTimeDelta, iFrame, iMouse, iDate.\n"
+                       "void mainImage(out vec4 fragColor, in vec2 fragCoord)\n"
+                       "{\n"
+                       "    vec2 uv = fragCoord / iResolution.xy;\n"
+                       "    vec2 p = (fragCoord - 0.5 * iResolution.xy) / iResolution.y;\n"
+                       "    vec3 col = 0.5 + 0.5 * cos(6.2831 * (uv.xyx + vec3(0.0, 0.33, 0.67)));\n"
+                       "    float ring = smoothstep(0.02, 0.0, abs(length(p) - 0.3));\n"
+                       "    fragColor = vec4(mix(col, vec3(1.0), ring), 1.0);\n"
+                       "}\n";
         windows_->SetPaletteVisible("pal-html", true, false);
     } else if (cmd == "layer.toraster") {
         // An HTML layer keeps its pixels and becomes paintable; the markup is gone.
@@ -1579,6 +1667,149 @@ void App::ShowGradientDialog(bool background)
     ShowDialog("dlg-gradient");
 }
 
+// ---- grid and guides ----------------------------------------------------------------
+
+void App::SyncGridMenu()
+{
+    const CanvasController::GridGuides& g = canvas_->Grid();
+    menus_->SetChecked("view.grid", g.showGrid);
+    menus_->SetChecked("view.guides", g.showGuides);
+    menus_->SetChecked("view.snapgrid", g.snapGrid);
+    menus_->SetChecked("view.snapguides", g.snapGuides);
+}
+
+namespace {
+
+void SetSwatch(Rml::ElementDocument* doc, const char* id, unsigned rgb)
+{
+    if (Rml::Element* swatch = doc->GetElementById(id))
+        swatch->SetProperty("background-color", std::format("#{:06x}", rgb & 0xFFFFFF));
+}
+
+void SetChecked(Rml::ElementDocument* doc, const std::string& id, bool on)
+{
+    if (Rml::Element* el = doc->GetElementById(id)) {
+        if (on)
+            el->SetAttribute("checked", "");
+        else
+            el->RemoveAttribute("checked");
+    }
+}
+
+bool IsChecked(Rml::ElementDocument* doc, const std::string& id)
+{
+    Rml::Element* el = doc->GetElementById(id);
+    return el && el->HasAttribute("checked");
+}
+
+std::string InputValue(Rml::ElementDocument* doc, const char* id)
+{
+    auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc->GetElementById(id));
+    return input ? input->GetValue() : std::string();
+}
+
+void SetInputValue(Rml::ElementDocument* doc, const char* id, const std::string& value)
+{
+    if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc->GetElementById(id)))
+        input->SetValue(value);
+}
+
+} // namespace
+
+void App::ShowGridDialog()
+{
+    const CanvasController::GridGuides& g = canvas_->Grid();
+    if (auto* units = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gg-units")))
+        units->SetValue(std::to_string(g.units));
+    SetInputValue(doc_, "gg-hspacing", std::format("{:g}", g.hSpacing));
+    SetInputValue(doc_, "gg-vspacing", std::format("{:g}", g.vSpacing));
+    gridColorEdit_ = g.gridColor;
+    guideColorEdit_ = g.guideColor;
+    SetSwatch(doc_, "gg-gridcolor", gridColorEdit_);
+    SetSwatch(doc_, "gg-guidecolor", guideColorEdit_);
+    for (int i = 0; i < 9; ++i)
+        SetChecked(doc_, std::format("gg-snap{}", i), i == g.snapPoint);
+    if (Rml::Element* influence = doc_->GetElementById("gg-influence"))
+        ToolOptions::SetNumEditValue(influence, g.influence);
+    SetChecked(doc_, "gg-snapgrid", g.snapGrid);
+    SetChecked(doc_, "gg-snapguides", g.snapGuides);
+    SetChecked(doc_, "gg-removeguides", false);
+    SetChecked(doc_, "gg-setguidecolor", false);
+    ShowDialog("dlg-grid");
+}
+
+void App::AcceptGridDialog()
+{
+    CanvasController::GridGuides& g = canvas_->Grid();
+    if (auto* units = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gg-units")))
+        g.units = std::clamp(std::atoi(units->GetValue().c_str()), 0, 2);
+    auto spacing = [&](const char* id, float fallback) {
+        const float v = std::strtof(InputValue(doc_, id).c_str(), nullptr);
+        return v > 0 ? v : fallback;
+    };
+    g.hSpacing = spacing("gg-hspacing", g.hSpacing);
+    g.vSpacing = spacing("gg-vspacing", g.vSpacing);
+    g.gridColor = gridColorEdit_;
+    g.guideColor = guideColorEdit_;
+    for (int i = 0; i < 9; ++i)
+        if (IsChecked(doc_, std::format("gg-snap{}", i)))
+            g.snapPoint = i;
+    if (Rml::Element* influence = doc_->GetElementById("gg-influence"))
+        g.influence = std::clamp(ToolOptions::NumEditValue(influence), 1, 100);
+    g.snapGrid = IsChecked(doc_, "gg-snapgrid");
+    g.snapGuides = IsChecked(doc_, "gg-snapguides");
+    // The active image's guides: all removed, or all in the guide colour.
+    if (doc::Document* d = ActiveDocument()) {
+        if (IsChecked(doc_, "gg-removeguides") && !d->guides.empty()) {
+            d->guides.clear();
+            d->modified = true;
+        } else if (IsChecked(doc_, "gg-setguidecolor")) {
+            for (doc::Guide& guide : d->guides)
+                guide.color = g.guideColor;
+            d->modified = d->modified || !d->guides.empty();
+        }
+    }
+    SyncGridMenu();
+    SaveSettings();
+    RefreshImageState();
+}
+
+void App::ShowGuideDialog(WindowManager::Image* image, int guide)
+{
+    if (!image || guide < 0 || guide >= int(image->doc->guides.size()))
+        return;
+    guideImage_ = image;
+    guideIndex_ = guide;
+    const doc::Guide& g = image->doc->guides[size_t(guide)];
+    guidePropColor_ = g.color;
+    SetSwatch(doc_, "gp-color", g.color);
+    SetInputValue(doc_, "gp-position", std::to_string(g.position));
+    SetChecked(doc_, "gp-delete", false);
+    ShowDialog("dlg-guide");
+}
+
+void App::AcceptGuideDialog()
+{
+    // The image may have closed meanwhile.
+    const auto& images = windows_->Images();
+    if (std::none_of(images.begin(), images.end(), [&](const auto& im) { return im.get() == guideImage_; }))
+        return;
+    doc::Document& d = *guideImage_->doc;
+    if (guideIndex_ < 0 || guideIndex_ >= int(d.guides.size()))
+        return;
+    if (IsChecked(doc_, "gp-delete")) {
+        d.guides.erase(d.guides.begin() + guideIndex_);
+    } else {
+        doc::Guide& g = d.guides[size_t(guideIndex_)];
+        g.color = guidePropColor_;
+        const std::string pos = InputValue(doc_, "gp-position");
+        if (!pos.empty())
+            g.position = std::clamp(std::atoi(pos.c_str()), 0, g.horizontal ? d.Height() : d.Width());
+    }
+    d.modified = true;
+    RefreshImageState();
+}
+
 void App::ShowVectorDialog(int layer, const std::string& path)
 {
     doc::Document* d = ActiveDocument();
@@ -1600,6 +1831,52 @@ void App::ShowPatternDialog(bool background)
     }
     styles_->PrepareDialog(background, std::move(images));
     ShowDialog("dlg-pattern");
+}
+
+void App::LoadSplashConf()
+{
+    const std::string dir = resourceDir_ + "/splash";
+    std::ifstream in(dir + "/splash.conf");
+    if (!in)
+        return; // the built-in texts and image.jpg
+    std::map<std::string, std::string> conf;
+    for (std::string line; std::getline(in, line);) {
+        const size_t a = line.find_first_not_of(" \t");
+        if (a == std::string::npos || line[a] == ';' || line[a] == '#')
+            continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        auto trim = [](std::string s) {
+            const size_t b = s.find_first_not_of(" \t\r"), e = s.find_last_not_of(" \t\r");
+            return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
+        };
+        conf[trim(line.substr(0, eq))] = trim(line.substr(eq + 1));
+    }
+    // Texts: escaped, \n as a line break.
+    auto text = [](const std::string& value) {
+        std::string out = Escape(value);
+        for (size_t p; (p = out.find("\\n")) != std::string::npos;)
+            out.replace(p, 2, "<br/>");
+        return out;
+    };
+    static const std::pair<const char*, const char*> fields[] = {{"logo", "sp-logo"}, {"version", "sp-version"}, {"edition", "sp-edition"},
+        {"registered", "sp-registered"}, {"brand", "sp-brand"}, {"brand_mark", "sp-brand-mark"}, {"product", "sp-product"},
+        {"product_mark", "sp-product-mark"}, {"footer", "sp-footer"}};
+    for (const auto& [key, id] : fields)
+        if (const auto it = conf.find(key); it != conf.end())
+            if (Rml::Element* el = doc_->GetElementById(id))
+                el->SetInnerRML(text(it->second));
+    if (Rml::Element* user = doc_->GetElementById("sp-user")) {
+        const char* name = std::getenv("USER");
+        const auto show = conf.find("show_user");
+        const bool on = show == conf.end() || show->second == "true" || show->second == "1" || show->second == "yes";
+        user->SetInnerRML(on ? Escape(name ? name : "") : std::string());
+    }
+    if (const auto it = conf.find("image"); it != conf.end()) {
+        const std::string& f = it->second;
+        splashImageFile_ = f.empty() ? std::string() : f.front() == '/' ? f : dir + "/" + f;
+    }
 }
 
 void App::ShowSplash()
@@ -1626,8 +1903,9 @@ void App::RenderHtmlLayers(NVGcontext* vg)
                 html_ = std::make_unique<HtmlLayerRenderer>(vg, *renderer_);
             std::vector<doc::Rgba> px;
             std::string error;
-            const bool ok = layer.kind == doc::LayerKind::Html ? html_->Render(layer.markup, d.Width(), d.Height(), px, error)
-                                                                : html_->RenderSvg(layer.markup, d.Width(), d.Height(), px, error);
+            const bool ok = layer.kind == doc::LayerKind::Html     ? html_->Render(layer.markup, d.Width(), d.Height(), px, error)
+                          : layer.kind == doc::LayerKind::Shader ? html_->RenderShader(layer.markup, d.Width(), d.Height(), px, error)
+                                                                 : html_->RenderSvg(layer.markup, d.Width(), d.Height(), px, error);
             if (!ok) {
                 if (Rml::Element* status = doc_->GetElementById("html-status"))
                     status->SetInnerRML(Escape(error));
@@ -1657,9 +1935,12 @@ void App::SyncHtmlEdit()
         return;
     doc::Document* d = ActiveDocument();
     doc::Layer* layer = d && d->Current().kind != doc::LayerKind::Raster ? &d->Current() : nullptr;
-    // The palette names what it edits: HTML or SVG.
+    // The palette names what it edits: HTML, SVG or GLSL.
     if (Rml::Element* title = doc_->GetElementById("html-title")) {
-        const char* text = layer && layer->kind == doc::LayerKind::Vector ? "SVG Edit" : "Html Edit";
+        const char* text = !layer                                  ? "Editor"
+                         : layer->kind == doc::LayerKind::Vector ? "Editor - SVG"
+                         : layer->kind == doc::LayerKind::Shader ? "Editor - GLSL"
+                                                                 : "Editor - HTML";
         if (title->GetInnerRML() != text)
             title->SetInnerRML(text);
     }
@@ -1672,7 +1953,7 @@ void App::SyncHtmlEdit()
             box->SetValue("");
             box->SetAttribute("disabled", "");
             if (Rml::Element* status = doc_->GetElementById("html-status"))
-                status->SetInnerRML("Select an HTML or vector layer (Layers &gt; New HTML Layer / New Vector Layer).");
+                status->SetInnerRML("Select an HTML, vector or shader layer (Layers &gt; New ... Layer).");
         }
         return;
     }
@@ -1703,7 +1984,8 @@ void App::SyncHtmlEdit()
     }
     // A short pause in typing: the layer takes the markup (one undo step per pause).
     if (now_ - htmlTypedAt_ >= 0.35) {
-        d->PushStructureUndo(d->Current().kind == doc::LayerKind::Vector ? "Edit SVG" : "Edit HTML");
+        const doc::LayerKind kind = d->Current().kind;
+        d->PushStructureUndo(kind == doc::LayerKind::Vector ? "Edit SVG" : kind == doc::LayerKind::Shader ? "Edit GLSL" : "Edit HTML");
         d->Current().markup = text;
         htmlSynced_ = text;
         d->modified = true;
@@ -1716,9 +1998,9 @@ bool App::RefuseHtmlLayer()
     doc::Document* d = ActiveDocument();
     if (!d || d->Current().kind == doc::LayerKind::Raster)
         return false;
-    SetStatus(d->Current().kind == doc::LayerKind::Vector
-            ? "This is a vector layer: change it in SVG Edit, or use Layers > Convert to Raster Layer to paint on it."
-            : "This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
+    const doc::LayerKind kind = d->Current().kind;
+    SetStatus(std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
+        kind == doc::LayerKind::Vector ? "a vector" : kind == doc::LayerKind::Shader ? "a shader" : "an HTML"));
     return true;
 }
 
@@ -2017,6 +2299,28 @@ void App::OnClick(Rml::Event& event)
     if (TopDialog() == "dlg-color" && colors_->OnClick(event)) {
         event.StopPropagation();
         return;
+    }
+    // Drop Shadow's colour box.
+    if (TopDialog() == "dlg-fx-shadow" && target->GetId() == "sh-color") {
+        colors_->Prepare("Color", adjust_->ShadowColor(), [this](unsigned rgb) { adjust_->SetShadowColor(rgb); });
+        ShowDialog("dlg-color");
+        event.StopPropagation();
+        return;
+    }
+    // Grid and Guide Properties, Guide Properties: the colour boxes open the Color dialog.
+    if (TopDialog() == "dlg-grid" || TopDialog() == "dlg-guide") {
+        const std::string id = target->GetId();
+        unsigned* edit = id == "gg-gridcolor" ? &gridColorEdit_ : id == "gg-guidecolor" ? &guideColorEdit_ : id == "gp-color" ? &guidePropColor_ : nullptr;
+        if (edit) {
+            colors_->Prepare("Color", *edit, [this, edit, id](unsigned rgb) {
+                *edit = rgb;
+                if (Rml::Element* swatch = doc_->GetElementById(id))
+                    swatch->SetProperty("background-color", std::format("#{:06x}", rgb & 0xFFFFFF));
+            });
+            ShowDialog("dlg-color");
+            event.StopPropagation();
+            return;
+        }
     }
     // Vector Properties: its Stroke and Fill swatches edit their colour, gradient or pattern.
     if (TopDialog() == "dlg-vector" && !ClosestClass(target, "arrow"))
@@ -2395,7 +2699,7 @@ bool App::OnKey(int key, int action, int mods)
     if (Rml::Element* focus = context_->GetFocusElement();
         focus && (focus->GetTagName() == "input" || focus->GetTagName() == "textarea") && !(mods & GLFW_MOD_CONTROL) && key < GLFW_KEY_F1)
         return false;
-    // In the Html Edit box Ctrl+A/C/V/X/Z are the text's own.
+    // In the Editor box Ctrl+A/C/V/X/Z are the text's own.
     if (Rml::Element* focus = context_->GetFocusElement(); focus && focus->GetTagName() == "textarea" && (mods & GLFW_MOD_CONTROL) &&
         (key == GLFW_KEY_A || key == GLFW_KEY_C || key == GLFW_KEY_V || key == GLFW_KEY_X || key == GLFW_KEY_Z || key == GLFW_KEY_Y))
         return false;
@@ -2453,6 +2757,7 @@ bool App::OnKey(int key, int action, int mods)
         {false, true, false, GLFW_KEY_S, "image.resize", true},
         {true, false, false, GLFW_KEY_M, "image.mirror", true},
         {true, false, true, GLFW_KEY_R, "view.rulers", false},
+        {true, false, true, GLFW_KEY_G, "view.grid", true},
         {true, false, true, GLFW_KEY_N, "view.normal", true},
         {false, false, false, GLFW_KEY_KP_ADD, "view.zoomin1", true},
         {false, false, false, GLFW_KEY_KP_SUBTRACT, "view.zoomout1", true},

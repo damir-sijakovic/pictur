@@ -20,7 +20,7 @@ tooltip_delay = 0.5        ; seconds before a tooltip appears
 tooltip_duration = 6       ; seconds a tooltip stays up
 submenu_delay = 0.25       ; seconds of hovering before a submenu opens
 rollup_delay = 0.35        ; seconds before an unpinned palette rolls up after the mouse leaves
-svg_html_edit_font_size = 16 ; font size (pixels) of the Html / SVG Edit box
+svg_html_edit_font_size = 16 ; font size (pixels) of the Editor box (HTML, SVG, GLSL)
 
 [canvas]
 checker_size = 8           ; transparency checkerboard square size in screen pixels

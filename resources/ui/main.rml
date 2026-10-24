@@ -52,7 +52,7 @@
     <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
     <btn cmd="toggle.colorpanel" id="tb-colorpanel" icon="palette" tip="Toggle Color Palette" status="Show or hide the Color palette." class="checked"/>
     <btn cmd="toggle.histogram" id="tb-histogram" icon="chart-histogram" tip="Toggle Histogram Window" status="Show or hide the Histogram window."/>
-    <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Html Edit" status="Show or hide the Html Edit window, where an HTML or vector layer's markup is written."/>
+    <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Editor" status="Show or hide the Editor, where an HTML, vector or shader layer's source is written."/>
     <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
     <btn cmd="toggle.toolstrip" id="tb-toolstrip" icon="layout-sidebar" tip="Toggle Tool Palette" status="Show or hide the Tool palette." class="checked"/>
     <sep/>
@@ -164,13 +164,13 @@
     </div>
 </div>
 
-<!-- Html Edit / SVG Edit: the markup of the current HTML or vector layer -->
+<!-- Editor: the source of the current HTML, vector (SVG) or shader (GLSL) layer -->
 <div class="palette resizable" id="pal-html" pinned="" style="left: 600px; top: 320px; width: 380px; display: none;">
-    <div class="caption"><div class="ctitle" id="html-title">Html Edit</div>
+    <div class="caption"><div class="ctitle" id="html-title">Editor</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
     <div class="pbody" style="padding: 4px;">
         <div class="stretch" id="html-box" style="height: 220px;"><textarea id="html-text" class="text"></textarea></div>
-        <div id="html-status">Select an HTML layer (Layers &gt; New HTML Layer).</div>
+        <div id="html-status">Select an HTML, vector or shader layer (Layers &gt; New ... Layer).</div>
     </div>
 </div>
 
@@ -222,22 +222,23 @@
 
 <!-- Splash screen (resources/splash/index.html): at startup and as Help > About -->
 <div class="dialog active splash" id="dlg-splash">
+    <!-- The texts and the picture come from resources/splash/splash.conf when it is there. -->
     <div class="sp-header">
-        <div class="sp-logo">Jasc Software</div>
-        <div class="sp-version">Version 7.04<div class="sp-small">7.04 Try&amp;Buy</div></div>
+        <div class="sp-logo" id="sp-logo">Jasc Software</div>
+        <div class="sp-version"><span id="sp-version">Version 7.04</span><div class="sp-small" id="sp-edition">7.04 Try&amp;Buy</div></div>
     </div>
     <div class="sp-image" paint="splash-image">
-        <div class="sp-registered">This Copy of Paint Shop Pro<br/>is Registered To:<div id="sp-user"></div></div>
+        <div class="sp-registered"><span id="sp-registered">This Copy of Paint Shop Pro<br/>is Registered To:</span><div id="sp-user"></div></div>
     </div>
     <div class="sp-title">
-        <span class="sp-jasc">Jasc</span><span class="sp-tm">®</span>
-        <span class="sp-psp">Paint Shop Pro</span><span class="sp-tm">™</span>
+        <span class="sp-jasc" id="sp-brand">Jasc</span><span class="sp-tm" id="sp-brand-mark">®</span>
+        <span class="sp-psp" id="sp-product">Paint Shop Pro</span><span class="sp-tm" id="sp-product-mark">™</span>
     </div>
     <div class="sp-buttons">
         <div class="button default" cmd="dialog.ok">OK</div>
         <div class="button" cmd="splash.sysinfo">System Info...</div>
     </div>
-    <div class="sp-footer">
+    <div class="sp-footer" id="sp-footer">
         ©1991-2001 Jasc Software, Inc. All rights reserved. Portions ©Access Softek 1991-1999<br/>
         Licensed under U.S. Patent N. 4,558,302 and foreign counterparts.<br/>
         Digital Camera Interface technology trademark IXL.A Ltd. 1998-2000.
@@ -317,6 +318,61 @@
             <div class="button" cmd="dialog.cancel">Cancel</div>
             <div class="button" cmd="dialog.help">Help</div>
         </div>
+    </div>
+</div>
+
+<!-- View > Change Grid and Guide Properties -->
+<div class="dialog active" id="dlg-grid" style="width: 662px;">
+    <div class="caption"><div class="ctitle">Grid and Guide Properties</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="gg-body" style="position: relative; height: 374px; padding: 0;">
+        <fieldset style="left: 14px; top: 15px; width: 303px; height: 230px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Grids</div></fieldset>
+        <div style="left: 27px; top: 48px;">Units:</div>
+        <select id="gg-units" style="left: 114px; top: 43px; width: 160px;">
+            <option value="0" selected="">Pixels</option>
+            <option value="1">Inches</option>
+            <option value="2">Centimeters</option>
+        </select>
+        <div style="left: 27px; top: 88px;">Horizontal spacing:</div>
+        <input type="text" class="text" id="gg-hspacing" value="10" style="left: 199px; top: 82px; width: 75px; height: 24px;"/>
+        <div style="left: 27px; top: 139px;">Vertical spacing:</div>
+        <input type="text" class="text" id="gg-vspacing" value="10" style="left: 199px; top: 133px; width: 75px; height: 24px;"/>
+        <div style="left: 27px; top: 189px;">Line color:</div>
+        <div class="gg-swatch" id="gg-gridcolor" style="left: 199px; top: 180px; width: 75px; height: 42px;" tip="Click to choose the grid's color"/>
+        <fieldset style="left: 332px; top: 15px; width: 315px; height: 230px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Snap</div></fieldset>
+        <div class="checkrow" style="left: 347px; top: 43px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="0" id="gg-snap0" checked=""/><span>Upper left</span></div>
+        <div class="checkrow" style="left: 444px; top: 43px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="1" id="gg-snap1"/><span>Top</span></div>
+        <div class="checkrow" style="left: 528px; top: 43px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="2" id="gg-snap2"/><span>Upper right</span></div>
+        <div class="checkrow" style="left: 347px; top: 83px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="3" id="gg-snap3"/><span>Left</span></div>
+        <div class="checkrow" style="left: 444px; top: 83px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="4" id="gg-snap4"/><span>Center</span></div>
+        <div class="checkrow" style="left: 528px; top: 83px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="5" id="gg-snap5"/><span>Right</span></div>
+        <div class="checkrow" style="left: 347px; top: 123px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="6" id="gg-snap6"/><span>Lower left</span></div>
+        <div class="checkrow" style="left: 444px; top: 123px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="7" id="gg-snap7"/><span>Bottom</span></div>
+        <div class="checkrow" style="left: 528px; top: 123px;"><input type="radio" class="radio" paint="radio" name="gg-snap" value="8" id="gg-snap8"/><span>Lower right</span></div>
+        <div style="left: 349px; top: 163px;">Snap influence in pixels:</div>
+        <div style="left: 512px; top: 157px;"><div class="numedit" id="gg-influence" value="15" min="1" max="100" style="width: 55px;"/></div>
+        <div class="checkrow" style="left: 364px; top: 210px;"><input type="checkbox" class="checkbox" id="gg-snapgrid"/><span>Snap to grid</span></div>
+        <div class="checkrow" style="left: 501px; top: 210px;"><input type="checkbox" class="checkbox" id="gg-snapguides"/><span>Snap to guide</span></div>
+        <fieldset style="left: 14px; top: 260px; width: 633px; height: 54px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Guides</div></fieldset>
+        <div class="checkrow" style="left: 32px; top: 280px;"><input type="checkbox" class="checkbox" id="gg-removeguides"/><span>Remove all guides</span></div>
+        <div class="checkrow" style="left: 357px; top: 280px;"><input type="checkbox" class="checkbox" id="gg-setguidecolor"/><span>Set color of all current guides:</span></div>
+        <div class="gg-swatch" id="gg-guidecolor" style="left: 572px; top: 272px; width: 65px; height: 30px;" tip="Click to choose the guides' color"/>
+        <div class="button default" cmd="dialog.ok" style="left: 170px; top: 334px; width: 92px; height: 27px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 292px; top: 334px; width: 92px; height: 27px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 417px; top: 334px; width: 92px; height: 27px;">Help</div>
+    </div>
+</div>
+
+<!-- Right-click a guide's box on a ruler -->
+<div class="dialog active" id="dlg-guide" style="width: 252px;">
+    <div class="caption"><div class="ctitle">Guide Properties</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="gp-body" style="position: relative; height: 196px; padding: 0;">
+        <div style="left: 30px; top: 34px;">Guide color:</div>
+        <div class="gg-swatch" id="gp-color" style="left: 134px; top: 26px; width: 72px; height: 28px;" tip="Click to choose the guide's color"/>
+        <div style="left: 30px; top: 84px;">Guide position:</div>
+        <input type="text" class="text" id="gp-position" value="0" style="left: 134px; top: 78px; width: 72px; height: 24px;"/>
+        <div class="checkrow" style="left: 62px; top: 124px;"><input type="checkbox" class="checkbox" id="gp-delete"/><span>Delete guide</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 8px; top: 160px; width: 100px; height: 27px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 136px; top: 160px; width: 100px; height: 27px;">Cancel</div>
     </div>
 </div>
 
@@ -1076,6 +1132,40 @@
         <div class="button" cmd="dialog.cancel" style="left: 112px; top: 225px; width: 75px; height: 21px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 198px; top: 225px; width: 75px; height: 21px;">Help</div>
         <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 224px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<div class="dialog active adj-dialog" id="dlg-fx-shadow" style="width: 404px;">
+    <div class="caption"><div class="ctitle">Drop Shadow</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 350px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 128px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 260px; top: 14px; width: 128px; height: 126px;"/>
+        <div style="left: 162px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 172px; top: 66px;"/>
+        <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 194px; top: 66px;"/>
+        <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 216px; top: 66px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 176px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 196px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 14px; top: 152px; width: 184px; height: 150px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Offset</div></fieldset>
+        <div style="left: 26px; top: 170px;"><u>V</u>ertical:</div>
+        <div class="trackbar" paint="trackbar" id="sh-v-t" orient="h" side="before" min="-100" max="100" value="10" ticks="11" for="sh-v" style="left: 22px; top: 188px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="sh-v" value="10" style="left: 140px; top: 190px; width: 46px; height: 20px;"/>
+        <div style="left: 26px; top: 228px;"><u>H</u>orizontal:</div>
+        <div class="trackbar" paint="trackbar" id="sh-h-t" orient="h" side="before" min="-100" max="100" value="10" ticks="11" for="sh-h" style="left: 22px; top: 246px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="sh-h" value="10" style="left: 140px; top: 248px; width: 46px; height: 20px;"/>
+        <fieldset style="left: 208px; top: 152px; width: 182px; height: 150px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Attributes</div></fieldset>
+        <div style="left: 220px; top: 170px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="sh-op-t" orient="h" side="before" min="1" max="100" value="50" ticks="11" for="sh-op" style="left: 216px; top: 188px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="sh-op" value="50" style="left: 334px; top: 190px; width: 46px; height: 20px;"/>
+        <div style="left: 220px; top: 220px;"><u>B</u>lur:</div>
+        <div class="trackbar" paint="trackbar" id="sh-blur-t" orient="h" side="before" min="0" max="1000" value="50" ticks="11" for="sh-blur" div="10" decimals="1" style="left: 216px; top: 238px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="sh-blur" value="5.0" style="left: 334px; top: 240px; width: 46px; height: 20px;"/>
+        <div style="left: 220px; top: 276px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="sh-color" style="left: 266px; top: 270px; width: 64px; height: 24px; background-color: #000000;" tip="Click to choose the shadow's color"/>
+        <div class="button default" cmd="dialog.ok" style="left: 62px; top: 318px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 148px; top: 318px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 234px; top: 318px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 320px; top: 317px; width: 22px; height: 22px; icon-size: 16;"/>
     </div>
 </div>
 

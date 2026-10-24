@@ -119,12 +119,12 @@
     <mi cmd="view.browser" icon="world" needs-image="1">Preview In <u>W</u>eb Browser...</mi>
     <sep/>
     <mi cmd="view.rulers" icon="ruler" key="Ctrl+Alt+R" id="mi-rulers" checked="1"><u>R</u>ulers</mi>
-    <mi cmd="view.grid" icon="grid-dots" key="Ctrl+Alt+G" needs-image="1"><u>G</u>rid</mi>
-    <mi cmd="view.guides" icon="ruler-2" needs-image="1">G<u>u</u>ides</mi>
-    <mi cmd="view.gridprops" icon="grid-pattern" needs-image="1"><u>C</u>hange Grid and Guide Properties...</mi>
+    <mi cmd="view.grid" icon="grid-dots" key="Ctrl+Alt+G" needs-image="1" status="Show or hide the grid."><u>G</u>rid</mi>
+    <mi cmd="view.guides" icon="ruler-2" needs-image="1" status="Show or hide the guides. Drag from a ruler to make one.">G<u>u</u>ides</mi>
+    <mi cmd="view.gridprops" icon="grid-pattern" needs-image="1" status="Set the grid, the snapping and the guides' colors."><u>C</u>hange Grid and Guide Properties...</mi>
     <sep/>
-    <mi cmd="view.snapgrid" icon="grid-4x4" disabled="1"><u>S</u>nap To Grid</mi>
-    <mi cmd="view.snapguides" icon="layout-distribute-vertical" disabled="1">Snap To Gui<u>d</u>es</mi>
+    <mi cmd="view.snapgrid" icon="grid-4x4" needs-image="1" status="Points and objects snap to the grid."><u>S</u>nap To Grid</mi>
+    <mi cmd="view.snapguides" icon="layout-distribute-vertical" needs-image="1" status="Points and objects snap to the guides.">Snap To Gui<u>d</u>es</mi>
     <sep/>
     <mi cmd="view.toolbars" icon="layout-navbar"><u>T</u>oolbars...</mi>
 </div>
@@ -337,6 +337,7 @@
     <mi cmd="layer.newraster" icon="photo-plus">New <u>R</u>aster Layer...</mi>
     <mi cmd="layer.newvector" icon="vector">New <u>V</u>ector Layer...</mi>
     <mi cmd="layer.newhtml" icon="code">New <u>H</u>TML Layer</mi>
+    <mi cmd="layer.newshader" icon="wand" status="A layer drawn by a GLSL fragment shader, written in the Editor.">New Shader La<u>y</u>er</mi>
     <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
     <sep/>
     <mi cmd="layer.duplicate" icon="copy"><u>D</u>uplicate</mi>

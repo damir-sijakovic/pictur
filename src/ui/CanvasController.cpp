@@ -161,6 +161,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         const int step = image->zoom < 1.f ? int(std::lround(1.f / image->zoom)) : 1;
         DrawAnts(vg, r, image->zoom, d.SelectionOutline(step), visible);
     }
+    DrawGridGuides(vg, image, r);
     if (pointsImage_ == image && !points_.empty())
         DrawAntsPolygon(vg, r, image->zoom, points_, action_ == Action::Select);
     if (cropImage_ == image && !crop_.Empty() && tools_.Current().kind == ToolKind::Crop) {
@@ -599,6 +600,8 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return true;
     }
 
+    if (target->IsClassSet("ruler-h") || target->IsClassSet("ruler-v"))
+        return StartGuide(target, mouse, button == 1);
     if (!target->IsClassSet("canvas") && !target->IsClassSet("viewport"))
         return false;
     WindowManager::Image* image = windows_.FindByElement(target);
@@ -617,14 +620,17 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     doc::Document& d = *image->doc;
     const Tool& tool = tools_.Current();
     const std::string id = tool.id;
+    // Points snap to the grid and guides for the tools that place them.
+    if (id == "selection" || id == "crop" || id == "shapes" || id == "draw")
+        startImage_ = lastImage_ = Snap(d, startImage_);
 
     // HTML and vector layers' pixels come from their markup: no painting on them.
     static const char* const kPixelTools[] = {"deform", "mover", "paintbrush", "clone", "replacer", "retouch", "scratch", "eraser", "tube",
         "airbrush", "fill"};
     if (d.Current().kind != doc::LayerKind::Raster && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
-        host_.status(d.Current().kind == doc::LayerKind::Vector
-                ? "This is a vector layer: change it in SVG Edit, or use Layers > Convert to Raster Layer to paint on it."
-                : "This is an HTML layer: change it in Html Edit, or use Layers > Convert to Raster Layer to paint on it.");
+        const doc::LayerKind kind = d.Current().kind;
+        host_.status(std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
+            kind == doc::LayerKind::Vector ? "a vector" : kind == doc::LayerKind::Shader ? "a shader" : "an HTML"));
         return true;
     }
 
@@ -931,7 +937,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     }
     if (!target_)
         return;
-    const Rml::Vector2f ip = windows_.ToImage(target_, mouse);
+    Rml::Vector2f ip = windows_.ToImage(target_, mouse);
+    if (const std::string tool = tools_.Current().id; tool == "selection" || tool == "crop" || tool == "shapes" || tool == "draw")
+        ip = Snap(*target_->doc, ip);
     doc::Document& d = *target_->doc;
     auto clampX = [&](float v) { return std::clamp(v, 0.f, float(d.Width())); };
     auto clampY = [&](float v) { return std::clamp(v, 0.f, float(d.Height())); };
@@ -978,6 +986,15 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         break;
     case Action::Object:
         DragObject(ip);
+        break;
+    case Action::Guide:
+        if (guideDrag_ >= 0 && guideDrag_ < int(d.guides.size())) {
+            doc::Guide& g = d.guides[size_t(guideDrag_)];
+            g.position = int(std::lround(g.horizontal ? ip.y : ip.x));
+            const bool off = g.position < 0 || g.position > (g.horizontal ? d.Height() : d.Width());
+            host_.status(off ? std::string("Release here to remove the guide.") : std::format("Guide at {}", g.position));
+            d.modified = true;
+        }
         break;
     case Action::Draw:
         DragDraw(ip);
@@ -1054,6 +1071,16 @@ void CanvasController::OnMouseUp()
         CommitShape();
     if (action_ == Action::Draw)
         EndDrag();
+    if (action_ == Action::Guide && target_) {
+        // A guide let go outside the image is removed.
+        doc::Document& d = *target_->doc;
+        if (guideDrag_ >= 0 && guideDrag_ < int(d.guides.size())) {
+            const doc::Guide& g = d.guides[size_t(guideDrag_)];
+            if (g.position < 0 || g.position > (g.horizontal ? d.Height() : d.Width()))
+                d.guides.erase(d.guides.begin() + guideDrag_);
+        }
+        guideDrag_ = -1;
+    }
     if (action_ == Action::Object && object_.undo)
         host_.documentChanged();
     if (action_ == Action::Object)
@@ -1501,6 +1528,138 @@ int CanvasController::ObjectHandleAt(const std::array<float, 4>& b, Rml::Vector2
     return -1;
 }
 
+// ---- Grid and guides ----------------------------------------------------------------
+
+float CanvasController::GridStep(bool vertical) const
+{
+    const float spacing = std::max(0.01f, vertical ? grid_.vSpacing : grid_.hSpacing);
+    return grid_.units == 1 ? spacing * 72 : grid_.units == 2 ? spacing * 72 / 2.54f : spacing;
+}
+
+Rml::Vector2f CanvasController::Snap(doc::Document& d, Rml::Vector2f p) const
+{
+    if (!grid_.snapGrid && !grid_.snapGuides)
+        return p;
+    float bestX = float(grid_.influence) + 0.01f, bestY = bestX;
+    Rml::Vector2f out = p;
+    auto consider = [](float value, float line, float& best, float& result) {
+        if (std::fabs(value - line) < best) {
+            best = std::fabs(value - line);
+            result = line;
+        }
+    };
+    if (grid_.snapGuides)
+        for (const doc::Guide& g : d.guides) {
+            if (g.horizontal)
+                consider(p.y, float(g.position), bestY, out.y);
+            else
+                consider(p.x, float(g.position), bestX, out.x);
+        }
+    if (grid_.snapGrid) {
+        const float sx = GridStep(false), sy = GridStep(true);
+        consider(p.x, std::round(p.x / sx) * sx, bestX, out.x);
+        consider(p.y, std::round(p.y / sy) * sy, bestY, out.y);
+    }
+    return out;
+}
+
+bool CanvasController::StartGuide(Rml::Element* ruler, Rml::Vector2f mouse, bool right)
+{
+    WindowManager::Image* image = windows_.FindByElement(ruler);
+    if (!image)
+        return false;
+    windows_.Activate(image);
+    doc::Document& d = *image->doc;
+    // The top ruler holds the vertical guides, the left one the horizontal guides.
+    const bool horizontal = ruler->IsClassSet("ruler-v");
+    const Rml::Vector2f ip = windows_.ToImage(image, mouse);
+    const float at = horizontal ? ip.y : ip.x;
+    int found = -1;
+    if (grid_.showGuides)
+        for (int i = 0; i < int(d.guides.size()); ++i)
+            if (d.guides[size_t(i)].horizontal == horizontal && std::fabs(float(d.guides[size_t(i)].position) - at) * image->zoom <= 4)
+                found = i;
+    if (right) {
+        if (found >= 0 && host_.guideProperties)
+            host_.guideProperties(image, found);
+        return true;
+    }
+    if (found < 0) {
+        // A new guide where the ruler was pressed; drag to place it.
+        doc::Guide g;
+        g.horizontal = horizontal;
+        g.position = int(std::lround(at));
+        g.color = grid_.guideColor;
+        d.guides.push_back(g);
+        found = int(d.guides.size()) - 1;
+        d.modified = true;
+    }
+    grid_.showGuides = true;
+    guideDrag_ = found;
+    target_ = image;
+    startMouse_ = lastMouse_ = mouse;
+    action_ = Action::Guide;
+    return true;
+}
+
+void CanvasController::DrawGridGuides(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
+{
+    doc::Document& d = *image->doc;
+    const float zoom = image->zoom, w = float(d.Width()) * zoom, h = float(d.Height()) * zoom;
+    auto rgb = [](unsigned c) { return nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)); };
+    if (grid_.showGrid) {
+        const float sx = GridStep(false), sy = GridStep(true);
+        // Too dense to see at this zoom: no grid.
+        if (sx * zoom >= 3 && sy * zoom >= 3) {
+            nvgBeginPath(vg);
+            for (float x = sx; x < float(d.Width()); x += sx)
+                nvgRect(vg, std::floor(r.x + x * zoom), r.y, 1, h);
+            for (float y = sy; y < float(d.Height()); y += sy)
+                nvgRect(vg, r.x, std::floor(r.y + y * zoom), w, 1);
+            nvgFillColor(vg, rgb(grid_.gridColor));
+            nvgFill(vg);
+        }
+    }
+    if (grid_.showGuides)
+        for (const doc::Guide& g : d.guides) {
+            nvgBeginPath(vg);
+            if (g.horizontal)
+                nvgRect(vg, r.x, std::floor(r.y + float(g.position) * zoom), w, 1);
+            else
+                nvgRect(vg, std::floor(r.x + float(g.position) * zoom), r.y, 1, h);
+            nvgFillColor(vg, rgb(g.color));
+            nvgFill(vg);
+        }
+}
+
+void CanvasController::DrawRulerGuides(NVGcontext* vg, Rml::Element* ruler, const Rect& r, bool horizontal)
+{
+    WindowManager::Image* image = windows_.FindByElement(ruler);
+    Rml::Element* canvas = image ? image->el->QuerySelector(".canvas") : nullptr;
+    if (!canvas || !grid_.showGuides)
+        return;
+    const Rml::Vector2f origin = canvas->GetAbsoluteOffset(Rml::BoxArea::Content);
+    nvgSave(vg);
+    nvgIntersectScissor(vg, r.x, r.y, r.w, r.h);
+    for (const doc::Guide& g : image->doc->guides) {
+        if (g.horizontal == horizontal)
+            continue; // the top ruler shows the vertical guides
+        // A small box at the guide, as in PSP.
+        const float p = std::floor((horizontal ? origin.x : origin.y) + float(g.position) * image->zoom);
+        nvgBeginPath(vg);
+        if (horizontal)
+            nvgRect(vg, p - 3.5f, r.y + 3.5f, 8, r.h - 7);
+        else
+            nvgRect(vg, r.x + 3.5f, p - 3.5f, r.w - 7, 8);
+        nvgFillColor(vg, nvgRGB(uint8_t(g.color >> 16), uint8_t(g.color >> 8), uint8_t(g.color)));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    }
+    nvgRestore(vg);
+}
+
 // ---- Node Edit ---------------------------------------------------------------------
 
 bool CanvasController::StartNode(WindowManager::Image* image, Rml::Vector2f ip, bool toggle)
@@ -1894,6 +2053,14 @@ void CanvasController::DragObject(Rml::Vector2f ip)
     const float dx = ip.x - startImage_.x, dy = ip.y - startImage_.y;
     const std::array<float, 4>& b = object_.box;
     std::array<float, 6> a{1, 0, 0, 1, dx, dy};
+    if (object_.handle == 8 && (grid_.snapGrid || grid_.snapGuides)) {
+        // The chosen point of the object's box snaps (Grid and Guide Properties: Snap).
+        const int sp = std::clamp(grid_.snapPoint, 0, 8);
+        const float ax = b[0] + (b[2] - b[0]) * float(sp % 3) / 2, ay = b[1] + (b[3] - b[1]) * float(sp / 3) / 2;
+        const Rml::Vector2f snapped = Snap(d, {ax + dx, ay + dy});
+        a[4] = snapped.x - ax;
+        a[5] = snapped.y - ay;
+    }
     if (object_.handle == 9) {
         // Rotate about the box's centre by the angle the mouse turned (Shift: in steps of 15 degrees).
         const float cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;

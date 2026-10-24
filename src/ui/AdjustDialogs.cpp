@@ -163,7 +163,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
         {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.highpass", "dlg-fx-highpass"},
         {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"},
-        {"fx.noise.cielch", "dlg-fx-cielch"}};
+        {"fx.noise.cielch", "dlg-fx-cielch"}, {"fx.3d.shadow", "dlg-fx-shadow"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -329,6 +329,12 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         const auto border = doc::EdgeBorder(std::clamp(Selected("ed-border"), 0, 2));
         const double amount = box("ed-amount", 1, 10, 2);
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::EdgeDetect(px, w, h, algorithm, amount, border); };
+        return true;
+    }
+    if (dialog == "dlg-fx-shadow") {
+        // The previews show the shadow of the picture's own shape (the selection's is used on the image).
+        const doc::DropShadowSettings s = ShadowSettings();
+        fn = [s](std::vector<doc::Rgba>& px, int w, int h) { doc::DropShadow(px, w, h, s); };
         return true;
     }
     if (dialog == "dlg-fx-gradient") {
@@ -668,10 +674,33 @@ void AdjustDialogs::SyncMixer()
         label->SetClass("off", mono);
 }
 
+void AdjustDialogs::SetShadowColor(unsigned rgb)
+{
+    shadowColor_ = rgb & 0xFFFFFF;
+    if (Rml::Element* swatch = doc_->GetElementById("sh-color"))
+        swatch->SetProperty("background-color", std::format("#{:06x}", shadowColor_));
+}
+
+doc::DropShadowSettings AdjustDialogs::ShadowSettings() const
+{
+    auto box = [&](const char* id, double lo, double hi, double fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atof(v.c_str()), lo, hi);
+    };
+    doc::DropShadowSettings s;
+    s.vertical = int(std::lround(box("sh-v", -100, 100, 10)));
+    s.horizontal = int(std::lround(box("sh-h", -100, 100, 10)));
+    s.opacity = int(std::lround(box("sh-op", 1, 100, 50)));
+    s.blur = box("sh-blur", 0, 100, 5);
+    s.color = doc::Rgba::FromRgb(shadowColor_);
+    return s;
+}
+
 std::string AdjustDialogs::Values(const std::string& dialog) const
 {
-    // Every field's value in the dialog, in order.
-    std::string out;
+    // Every field's value in the dialog, in order (and the shadow colour).
+    std::string out = dialog == "dlg-fx-shadow" ? std::format("{:06x};", shadowColor_) : std::string();
     Rml::Element* root = doc_->GetElementById(dialog);
     if (!root)
         return out;
@@ -715,7 +744,10 @@ void AdjustDialogs::ShowProof(const std::string& dialog)
         return;
     if (original_.empty())
         original_ = target_->Current().px;
-    doc::FilterLayer(*target_, original_, fn);
+    if (dialog == "dlg-fx-shadow")
+        doc::DropShadowLayer(*target_, original_, ShadowSettings()); // outside the selection too
+    else
+        doc::FilterLayer(*target_, original_, fn);
 }
 
 void AdjustDialogs::RestoreImage()
@@ -778,11 +810,13 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
         if (dialog == "dlg-fx-unsharp" || dialog == "dlg-fx-highpass" || dialog == "dlg-fx-nl" || dialog == "dlg-fx-dog" || dialog == "dlg-fx-edge" ||
-            dialog == "dlg-fx-gradient" || dialog == "dlg-fx-cielch") {
+            dialog == "dlg-fx-gradient" || dialog == "dlg-fx-cielch" || dialog == "dlg-fx-shadow") {
             static const std::pair<const char*, const char*> defaults[] = {{"um-radius", "3.00"}, {"um-amount", "0.500"},
                 {"um-threshold", "0.000"}, {"hp-stddev", "4.00"}, {"hp-contrast", "1.000"}, {"nl-alpha", "0.30"}, {"nl-radius", "0.33"},
                 {"dog-r1", "1.00"}, {"dog-r2", "2.00"}, {"ed-amount", "2.000"}, {"cn-dull", "2"}, {"cn-light", "40.00"},
-                {"cn-chroma", "40.00"}, {"cn-hue", "3.00"}, {"cn-seed", "0"}};
+                {"cn-chroma", "40.00"}, {"cn-hue", "3.00"}, {"cn-seed", "0"}, {"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}};
+            if (dialog == "dlg-fx-shadow")
+                SetShadowColor(0x000000);
             for (const char* id : {"ed-alg", "ed-border", "ig-mode"})
                 if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id)))
                     select->SetSelection(0);
@@ -849,7 +883,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
     RestoreImage();
     const std::vector<doc::Rgba> before = target_->Current().px;
     target_->BeginEdit();
-    const doc::IRect changed = doc::FilterLayer(*target_, before, fn);
+    const doc::IRect changed = dialog == "dlg-fx-shadow" ? doc::DropShadowLayer(*target_, before, ShadowSettings()) : doc::FilterLayer(*target_, before, fn);
     static const std::map<std::string, std::string> names{{"dlg-adj-brightness", "Brightness/Contrast"},
         {"dlg-adj-mixer", "Channel Mixer"}, {"dlg-adj-balance", "Color Balance"}, {"dlg-adj-curves", "Curves"}, {"dlg-adj-gamma", "Gamma Correction"},
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
@@ -857,7 +891,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
         {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-highpass", "High Pass"}, {"dlg-fx-nl", "NL Filter"},
         {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"},
-        {"dlg-fx-cielch", "CIE lch Noise"}};
+        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}};
     const auto it = names.find(dialog);
     const std::string name = it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);

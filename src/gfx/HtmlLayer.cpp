@@ -11,6 +11,9 @@
 #include <nanovgx.h>
 
 #include <algorithm>
+#include <cstring>
+#include <chrono>
+#include <ctime>
 #include <cmath>
 #include <format>
 #include <regex>
@@ -157,6 +160,8 @@ HtmlLayerRenderer::~HtmlLayerRenderer()
         glDeleteTextures(1, &texture_);
     if (stencil_)
         glDeleteRenderbuffers(1, &stencil_);
+    if (vao_)
+        glDeleteVertexArrays(1, &vao_);
     if (context_)
         Rml::RemoveContext(context_->GetName());
 }
@@ -229,6 +234,137 @@ bool HtmlLayerRenderer::RenderSvg(const std::string& svg, int width, int height,
     if (width <= 0 || height <= 0)
         return false;
     return DrawOffscreen(width, height, [&] { return DrawSvg(vg_, svg, float(width), float(height), error); }, out, error);
+}
+
+namespace {
+
+// A compiled shader, or 0 with the log in error.
+GLuint CompileShader(GLenum type, const std::string& source, std::string& error)
+{
+    const GLuint shader = glCreateShader(type);
+    const char* text = source.c_str();
+    glShaderSource(shader, 1, &text, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        GLint length = 0;
+        glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &length);
+        std::string log(size_t(std::max(length, 1)), '\0');
+        glGetShaderInfoLog(shader, length, nullptr, log.data());
+        error = log.c_str();
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+} // namespace
+
+bool HtmlLayerRenderer::RenderShader(const std::string& source, int width, int height, std::vector<doc::Rgba>& out, std::string& error)
+{
+    if (width <= 0 || height <= 0)
+        return false;
+    if (!EnsureTarget(width, height)) {
+        error = "Could not make an off-screen image this size.";
+        return false;
+    }
+    // A full-image triangle from the vertex number alone.
+    static const char* kVertex = "#version 300 es\n"
+                                 "void main() {\n"
+                                 "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+                                 "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+                                 "}\n";
+    // The uniforms, and mainImage called from a main() unless the source has its own; #line keeps the compiler's line
+    // numbers those of the source.
+    const bool ownMain = std::regex_search(source, std::regex(R"(\bvoid\s+main\s*\()"));
+    std::string fragment = "#version 300 es\n"
+                           "precision highp float;\nprecision highp int;\n"
+                           "uniform vec3 iResolution;\nuniform float iTime;\nuniform float iTimeDelta;\nuniform int iFrame;\n"
+                           "uniform vec4 iMouse;\nuniform vec4 iDate;\n";
+    if (!ownMain)
+        fragment += "out vec4 pictur_FragColor;\n";
+    fragment += "#line 1\n" + source + "\n";
+    if (!ownMain)
+        fragment += "void main() {\n    vec4 color = vec4(0.0, 0.0, 0.0, 1.0);\n    mainImage(color, gl_FragCoord.xy);\n"
+                    "    pictur_FragColor = color;\n}\n";
+    std::string log;
+    const GLuint vs = CompileShader(GL_VERTEX_SHADER, kVertex, log);
+    const GLuint fs = vs ? CompileShader(GL_FRAGMENT_SHADER, fragment, log) : 0;
+    if (!vs || !fs) {
+        error = "GLSL: " + log;
+        if (vs)
+            glDeleteShader(vs);
+        return false;
+    }
+    const GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint linked = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        GLint length = 0;
+        glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+        std::string linkLog(size_t(std::max(length, 1)), '\0');
+        glGetProgramInfoLog(program, length, nullptr, linkLog.data());
+        error = std::string("GLSL: ") + linkLog.c_str();
+        glDeleteProgram(program);
+        return false;
+    }
+
+    // NanoVG sets its own state at every flush; what it may not is put back.
+    GLint previousFbo = 0, viewport[4] = {}, previousProgram = 0, previousVao = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &previousVao);
+    const GLboolean blend = glIsEnabled(GL_BLEND), scissor = glIsEnabled(GL_SCISSOR_TEST), stencil = glIsEnabled(GL_STENCIL_TEST),
+                    depth = glIsEnabled(GL_DEPTH_TEST), cull = glIsEnabled(GL_CULL_FACE);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    glViewport(0, 0, width, height);
+    for (GLenum cap : {GL_BLEND, GL_SCISSOR_TEST, GL_STENCIL_TEST, GL_DEPTH_TEST, GL_CULL_FACE})
+        glDisable(cap);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    if (!vao_)
+        glGenVertexArrays(1, &vao_);
+    glBindVertexArray(vao_);
+    glUseProgram(program);
+    // Shadertoy's inputs, for a still picture: time 0, frame 0, no mouse, today's date.
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    glUniform3f(glGetUniformLocation(program, "iResolution"), float(width), float(height), 1.f);
+    glUniform1f(glGetUniformLocation(program, "iTime"), 0.f);
+    glUniform1f(glGetUniformLocation(program, "iTimeDelta"), 0.f);
+    glUniform1i(glGetUniformLocation(program, "iFrame"), 0);
+    glUniform4f(glGetUniformLocation(program, "iMouse"), 0.f, 0.f, 0.f, 0.f);
+    glUniform4f(glGetUniformLocation(program, "iDate"), float(local.tm_year + 1900), float(local.tm_mon), float(local.tm_mday),
+        float(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec));
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    std::vector<unsigned char> px(size_t(width) * height * 4);
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+
+    glUseProgram(GLuint(previousProgram));
+    glBindVertexArray(GLuint(previousVao));
+    glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFbo));
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    auto restore = [](GLenum cap, GLboolean on) { on ? glEnable(cap) : glDisable(cap); };
+    restore(GL_BLEND, blend);
+    restore(GL_SCISSOR_TEST, scissor);
+    restore(GL_STENCIL_TEST, stencil);
+    restore(GL_DEPTH_TEST, depth);
+    restore(GL_CULL_FACE, cull);
+    glDeleteProgram(program);
+
+    // Rows come bottom up; the colours are as the shader wrote them.
+    out.assign(size_t(width) * height, doc::Rgba{0, 0, 0, 0});
+    for (int y = 0; y < height; ++y)
+        std::memcpy(&out[size_t(y) * width], &px[size_t(height - 1 - y) * width * 4], size_t(width) * 4);
+    return true;
 }
 
 bool HtmlLayerRenderer::DrawOffscreen(int width, int height, const std::function<bool()>& draw, std::vector<doc::Rgba>& out, std::string& error)

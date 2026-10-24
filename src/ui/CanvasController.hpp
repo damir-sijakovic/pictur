@@ -55,7 +55,22 @@ public:
         std::function<bool(const std::string& svg, int w, int h, std::vector<doc::Rgba>& out)> rasterizeSvg;
         std::function<void(int layer, const std::string& path)> objectProperties; // Vector Properties for an object
         std::function<void(const std::string& menu, float x, float y)> popup;      // a context menu at a window position
+        std::function<void(WindowManager::Image* image, int guide)> guideProperties; // Guide Properties for a guide
     };
+
+    // View > Grid and Guides, and snapping to them (Grid and Guide Properties).
+    struct GridGuides {
+        bool showGrid = false, showGuides = true, snapGrid = false, snapGuides = false;
+        int units = 0;                  // spacing in 0 pixels, 1 inches, 2 centimetres (72 pixels an inch)
+        float hSpacing = 10, vSpacing = 10;
+        unsigned gridColor = 0xC0C0C0;
+        unsigned guideColor = 0x00C0FF; // for new guides
+        int snapPoint = 0;              // the point of a moved object that snaps: 0-8, upper left to lower right by rows
+        int influence = 15;             // how near (image pixels) a point must be to snap
+    };
+    GridGuides& Grid() { return grid_; }
+    // The guides' handles on an image window's ruler (ruler-h shows the vertical guides).
+    void DrawRulerGuides(NVGcontext* vg, Rml::Element* ruler, const Rect& r, bool horizontal);
 
     CanvasController(Rml::ElementDocument* doc, WindowManager& windows, ToolOptions& tools, Host host);
 
@@ -98,7 +113,7 @@ public:
 
 private:
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide };
 
     // Object Selector: choose the object under the mouse (the current vector layer first, then the others from the
     // top), then move it or, by a handle, resize it.
@@ -122,6 +137,15 @@ private:
         bool shift = false, undo = false;
     } object_;
     bool nodeEdit_ = false;
+
+    // Grid and guides.
+    GridGuides grid_;
+    int guideDrag_ = -1; // the guide being dragged out of or along a ruler
+    float GridStep(bool horizontal) const; // grid spacing in image pixels (x for horizontal false)
+    // A point snapped to the grid and guides (as set on): each axis to the nearest line within the influence.
+    Rml::Vector2f Snap(doc::Document& d, Rml::Vector2f p) const;
+    bool StartGuide(Rml::Element* ruler, Rml::Vector2f mouse, bool right);
+    void DrawGridGuides(NVGcontext* vg, WindowManager::Image* image, const Rect& r);
     // Node Edit: the chosen node (its index among the object's nodes), and the node being dragged with which part
     // (0 the node, 1 its incoming handle, 2 its outgoing handle).
     std::vector<int> nodeSel_;  // the chosen nodes (numbers as SvgObjectNodes gives them)

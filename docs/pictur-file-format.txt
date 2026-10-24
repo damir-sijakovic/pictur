@@ -27,6 +27,9 @@ standard tools (unzip, a text editor, a JPEG XL viewer).
         layer_2_html/
             layer.conf
             index.html
+        layer_3_shader/
+            layer.conf
+            shader.frag
 
 
 2. ZIP CONTAINER
@@ -73,6 +76,9 @@ Information about the whole image, in the .conf format (section 4). Keys:
     artist
     copyright
     description
+    guides          The image's guides, separated by commas: "h" (a horizontal line) or "v" (vertical), the
+                    position in image pixels, and the colour, e.g. "h 232 #00c0ff, v 100 #ff0000".
+                    Missing: no guides.
     created         Integer. Creation time, seconds since 1970-01-01 UTC.
     modified        Integer. Last modification time, seconds since 1970-01-01 UTC.
 
@@ -110,7 +116,7 @@ Each layer is one folder named
 
     index   Decimal integer, the position in the layer stack. 0 is the bottom layer; higher
             numbers are drawn on top.
-    kind    "raster", "vector" or "html".
+    kind    "raster", "vector", "html" or "shader".
 
 Readers order the layers by index. Indices should run 0, 1, 2 ... without gaps (writers renumber
 on every save), but readers only rely on their order. The kind in layer.conf takes precedence
@@ -124,7 +130,7 @@ Every layer folder holds a layer.conf and one data file for its kind.
 The layer's settings, in the .conf format (section 4). Keys and defaults:
 
     name        Free text. The layer's name.                     Default "Layer<index + 1>"
-    kind        "raster", "vector" or "html".                    Default: from the folder name
+    kind        "raster", "vector", "html" or "shader".          Default: from the folder name
     visible     "true" or "false".                               Default true
     opacity     Decimal number, 0 to 1.                          Default 1
     blend       Blend mode (see below).                          Default normal
@@ -192,6 +198,18 @@ The layer's HTML document, UTF-8, exactly as edited. The <body> is the image are
 pixels. Pictur lays it out with RmlUi (a subset of HTML and CSS).
 
 Pixels are not stored: the reader draws the layer from the HTML when the image opens.
+
+
+3.9 Shader layers: shader.frag
+
+The layer's GLSL ES 3.00 fragment shader source, UTF-8, exactly as edited: either Shadertoy's
+
+    void mainImage(out vec4 fragColor, in vec2 fragCoord)
+
+or a whole shader with its own main(). Pictur supplies "#version 300 es", precision and the uniforms
+iResolution, iTime, iTimeDelta, iFrame, iMouse and iDate (a still picture: time and frame 0).
+
+Pixels are not stored: the reader runs the shader over the image when it opens.
 
 
 4. THE .conf FORMAT

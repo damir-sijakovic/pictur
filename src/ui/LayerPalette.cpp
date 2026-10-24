@@ -88,6 +88,7 @@ void LayerPalette::Refresh()
                 current ? " sel" : "", i, i == 0 ? " last" : "", fold,
                 l.kind == doc::LayerKind::Html     ? R"(<div class="ldots" icon="code" style="icon-size: 14; color: #0060c0;"/>)"
                 : l.kind == doc::LayerKind::Vector ? R"(<div class="ldots" icon="vector" style="icon-size: 14; color: #b04000;"/>)"
+                : l.kind == doc::LayerKind::Shader ? R"(<div class="ldots" icon="wand" style="icon-size: 14; color: #7030a0;"/>)"
                                                    : R"(<div class="ldots" paint="layer-raster"/>)",
                 Escape(l.name), l.visible ? "" : " hidden");
             right += std::format(R"x(<div class="lprop-row" layer="{}"><div class="lopacity" paint="opacity-ramp" value="{}" tip="Layer Opacity (0 - 100%)" status="Drag to change the opacity of this layer."/>)x"

@@ -45,7 +45,7 @@ void SmallText(NVGcontext* vg, float x, float y, const char* text, int align)
 
 // Ruler in image pixels: 'offset' is where image x/y = 0 falls (relative to the ruler), 'length' the image
 // size and 'zoom' the view scale. Tick spacing adapts to the zoom; numbers at the long ticks.
-void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, float length, float zoom)
+void RulerImpl(NVGcontext* vg, const Rect& r, bool horizontal, float offset, float length, float zoom)
 {
     FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
     static const int steps[] = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000};
@@ -368,6 +368,11 @@ void RegisterPainters(NvgRenderer& renderer)
         unsigned v = c.size() == 7 ? unsigned(std::stoul(c.substr(1), nullptr, 16)) : 0u;
         FillRect(vg, r.x, r.y, r.w, r.h, Hex(v));
     });
+}
+
+void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, float length, float zoom)
+{
+    RulerImpl(vg, r, horizontal, offset, length, zoom);
 }
 
 } // namespace pictur

@@ -131,7 +131,7 @@ private:
     void SelectionCommand(const std::string& cmd);
     void ShowColorDialog(bool background);
     unsigned ImageColor(unsigned rgb);
-    // Html Edit palette: shows the current HTML layer's markup and takes edits into it (after a short pause).
+    // Editor palette: shows the current HTML, vector or shader layer's source and takes edits into it (after a short pause).
     void SyncHtmlEdit();
     // Pixel changes (painting, adjustments, effects) are not for HTML layers: true (with a status message) if the
     // current layer is one.
@@ -147,6 +147,15 @@ private:
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
     void ShowVectorDialog(int layer, const std::string& path);
+    // Grid and Guide Properties, Guide Properties (right-click a guide's box on a ruler).
+    void ShowGridDialog();
+    void AcceptGridDialog();
+    void ShowGuideDialog(WindowManager::Image* image, int guide);
+    void AcceptGuideDialog();
+    void SyncGridMenu(); // the View menu's Grid, Guides and snap checks
+    unsigned gridColorEdit_ = 0, guideColorEdit_ = 0, guidePropColor_ = 0;
+    WindowManager::Image* guideImage_ = nullptr;
+    int guideIndex_ = -1;
     void ShowTextureDialog(bool background);
     // Picture tubes: loaded on first use from resources/tubes; the Picture Tube Options dialog.
     doc::Tube* GetTube(const std::string& name);
@@ -176,13 +185,17 @@ private:
     std::unique_ptr<HtmlLayerRenderer> html_;
     NVGcontext* vg_ = nullptr;       // for off-screen drawing outside the frame (shapes drawn as pixels)
     std::unique_ptr<ShapeLibrary> shapes_; // resources/shapes
-    doc::Document* htmlDoc_ = nullptr; // the layer Html Edit shows
+    doc::Document* htmlDoc_ = nullptr; // the layer the Editor shows
     int htmlLayer_ = -1;
     std::string htmlSynced_;  // markup the box and the layer agreed on last
     std::string htmlTyped_;   // box contents at the last change, and when
     double htmlTypedAt_ = 0;
     std::string systemInfo_;
     int splashImage_ = 0;
+    std::string resourceDir_;
+    std::string splashImageFile_;  // the picture splash.conf names
+    std::string splashImageShown_; // the one splashImage_ holds
+    void LoadSplashConf();         // resources/splash/splash.conf into the splash's texts and picture
     std::string windowTitle_; // the app window's title as last set
     int windowedX_ = 0, windowedY_ = 0, windowedW_ = 1152, windowedH_ = 820; // window before going fullscreen
     int restoreFrames_ = 0; // frames left to see the window back to that size after leaving fullscreen

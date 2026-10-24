@@ -435,4 +435,70 @@ IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn
     return area;
 }
 
+void DropShadow(std::vector<Rgba>& px, int w, int h, const DropShadowSettings& s, const std::vector<uint8_t>* mask)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    // The shape, moved by the offset (outside the area: nothing).
+    std::vector<Rgba> shadow(size_t(w) * h, Rgba{0, 0, 0, 0});
+    for (int y = 0; y < h; ++y) {
+        const int sy = y - s.vertical;
+        if (sy < 0 || sy >= h)
+            continue;
+        for (int x = 0; x < w; ++x) {
+            const int sx = x - s.horizontal;
+            if (sx < 0 || sx >= w)
+                continue;
+            const size_t from = size_t(sy) * w + sx;
+            shadow[size_t(y) * w + x].a = mask ? (*mask)[from] : px[from].a;
+        }
+    }
+    // Blurred: the blur is the width of the soft edge, about two standard deviations.
+    if (s.blur > 0)
+        GaussianBlur(shadow, w, h, s.blur / 2, s.blur / 2, GaussFilter::Auto, Abyss::None, false);
+    const float opacity = std::clamp(s.opacity, 0, 100) / 100.f;
+    for (size_t i = 0; i < px.size(); ++i) {
+        const float a = shadow[i].a / 255.f * opacity;
+        if (a <= 0)
+            continue;
+        Rgba& p = px[i];
+        const float pa = p.a / 255.f;
+        auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+        if (!mask) {
+            // Beneath the pixels.
+            const float oa = pa + a * (1 - pa);
+            if (oa <= 0)
+                continue;
+            auto mix = [&](uint8_t pc, uint8_t sc) { return ch((pc * pa + sc * a * (1 - pa)) / oa); };
+            p = {mix(p.r, s.color.r), mix(p.g, s.color.g), mix(p.b, s.color.b), ch(oa * 255)};
+        } else {
+            // Over the pixels around the selection; inside it they stay.
+            const float keep = (*mask)[i] / 255.f, k = a * (1 - keep);
+            const float oa = k + pa * (1 - k);
+            if (oa <= 0)
+                continue;
+            auto mix = [&](uint8_t pc, uint8_t sc) { return ch((sc * k + pc * pa * (1 - k)) / oa); };
+            p = {mix(p.r, s.color.r), mix(p.g, s.color.g), mix(p.b, s.color.b), ch(oa * 255)};
+        }
+    }
+}
+
+IRect DropShadowLayer(Document& doc, const std::vector<Rgba>& original, const DropShadowSettings& s)
+{
+    Layer& layer = doc.Current();
+    std::vector<Rgba> result = original;
+    if (doc.HasSelection()) {
+        DropShadow(result, doc.Width(), doc.Height(), s, &doc.SelectionMask());
+    } else {
+        DropShadow(result, doc.Width(), doc.Height(), s);
+    }
+    // The Background layer stays opaque.
+    if (layer.background)
+        for (size_t i = 0; i < result.size(); ++i)
+            result[i].a = original[i].a;
+    layer.px = std::move(result);
+    doc.Invalidate(doc.Bounds());
+    return doc.Bounds();
+}
+
 } // namespace pictur::doc

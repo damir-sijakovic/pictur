@@ -107,7 +107,13 @@ void Put(std::string& text, const std::string& key, const std::string& value)
 
 const char* KindName(LayerKind k)
 {
-    return k == LayerKind::Html ? "html" : k == LayerKind::Vector ? "vector" : "raster";
+    return k == LayerKind::Html ? "html" : k == LayerKind::Vector ? "vector" : k == LayerKind::Shader ? "shader" : "raster";
+}
+
+// The file a markup layer keeps its source in.
+const char* SourceName(LayerKind k)
+{
+    return k == LayerKind::Html ? "index.html" : k == LayerKind::Shader ? "shader.frag" : "image.svg";
 }
 
 std::string BlendKey(BlendMode m)
@@ -329,6 +335,12 @@ bool SavePicturFile(Document& doc, const std::string& path, std::string& error, 
     Put(info, "artist", doc.creator.artist);
     Put(info, "copyright", doc.creator.copyright);
     Put(info, "description", doc.creator.description);
+    if (!doc.guides.empty()) {
+        std::string g;
+        for (const Guide& guide : doc.guides)
+            g += std::format("{}{} {} #{:06x}", g.empty() ? "" : ", ", guide.horizontal ? 'h' : 'v', guide.position, guide.color & 0xFFFFFF);
+        Put(info, "guides", g);
+    }
     Put(info, "created", std::to_string(int64_t(doc.created)));
     Put(info, "modified", std::to_string(int64_t(doc.lastModified)));
     add("info.conf", info, false);
@@ -364,7 +376,7 @@ bool SavePicturFile(Document& doc, const std::string& path, std::string& error, 
             }
             add(dir + "pixels.jxl", std::move(jxl), true);
         } else {
-            add(dir + (l.kind == LayerKind::Html ? "index.html" : "image.svg"), l.markup, false);
+            add(dir + SourceName(l.kind), l.markup, false);
         }
     }
 
@@ -453,8 +465,9 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
         Layer l;
         const std::string kind = Get(lc, "kind", dir.find("_vector/") != std::string::npos ? "vector"
                                                  : dir.find("_html/") != std::string::npos   ? "html"
+                                                 : dir.find("_shader/") != std::string::npos ? "shader"
                                                                                              : "raster");
-        l.kind = kind == "vector" ? LayerKind::Vector : kind == "html" ? LayerKind::Html : LayerKind::Raster;
+        l.kind = kind == "vector" ? LayerKind::Vector : kind == "html" ? LayerKind::Html : kind == "shader" ? LayerKind::Shader : LayerKind::Raster;
         l.name = Get(lc, "name", std::format("Layer{}", index + 1));
         l.visible = GetBool(lc, "visible", true);
         l.opacity = std::clamp(float(std::atof(Get(lc, "opacity", "1").c_str())), 0.f, 1.f);
@@ -472,7 +485,7 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
                 return nullptr;
             }
         } else {
-            ReadEntry(za, dir + (l.kind == LayerKind::Html ? "index.html" : "image.svg"), l.markup);
+            ReadEntry(za, dir + SourceName(l.kind), l.markup);
             l.px.assign(size_t(w) * h, Rgba{255, 255, 255, 0}); // drawn from the markup once open
         }
         layers.push_back(std::move(l));
@@ -490,6 +503,24 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
                 doc->palette.push_back(Rgba::FromRgb(unsigned(std::strtoul(c.c_str() + 1, nullptr, 16))));
         if (doc->palette.empty())
             doc->colorMode = ColorMode::Rgb;
+    }
+    {
+        // "h 232 #00c0ff, v 100 #ff0000"
+        std::istringstream in(Get(info, "guides"));
+        for (std::string item; std::getline(in, item, ',');) {
+            std::istringstream part(item);
+            std::string dir, color;
+            int position = 0;
+            if (!(part >> dir >> position))
+                continue;
+            part >> color;
+            Guide g;
+            g.horizontal = dir == "h";
+            g.position = position;
+            if (color.size() == 7 && color[0] == '#')
+                g.color = unsigned(std::strtoul(color.c_str() + 1, nullptr, 16));
+            doc->guides.push_back(g);
+        }
     }
     doc->creator.title = Get(info, "title");
     doc->creator.artist = Get(info, "artist");

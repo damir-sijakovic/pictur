@@ -30,9 +30,9 @@ struct Rgba {
     bool operator==(const Rgba&) const = default;
 };
 
-// Layer types: pixels you paint on, HTML (laid out by RmlUi, the body being the image) or Vector (SVG); the markup
-// layers are drawn into px.
-enum class LayerKind { Raster, Html, Vector };
+// Layer types: pixels you paint on, HTML (laid out by RmlUi, the body being the image), Vector (SVG) or Shader (a GLSL
+// fragment shader run over the image); the markup (or shader) layers are drawn into px.
+enum class LayerKind { Raster, Html, Vector, Shader };
 
 struct Layer {
     std::string name;
@@ -52,6 +52,13 @@ struct Layer {
 
 // Image type: 16 million colours, 256 greys, or a palette of up to 256 colours (see doc/Palette.hpp).
 enum class ColorMode { Rgb, Greyscale, Palette };
+
+// A guide line across the image (View > Guides), dragged out of a ruler.
+struct Guide {
+    bool horizontal = true; // a horizontal line at y = position; else vertical at x = position
+    int position = 0;       // image pixels
+    unsigned color = 0x00C0FF;
+};
 
 // A piece of the marching-ants outline: a horizontal (y0 == y1) or vertical (x0 == x1) segment on pixel edges.
 struct OutlineRun {
@@ -153,6 +160,7 @@ public:
     void SnapToPalette(const IRect& r, bool allLayers = false);
 
     std::string path;   // file it was loaded from or saved to; empty for new images
+    std::vector<Guide> guides;
     // Creator information (Image > Image Information). Loaded files start with the file's time.
     struct CreatorInfo {
         std::string title, artist, copyright, description;

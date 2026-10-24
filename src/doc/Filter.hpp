@@ -59,4 +59,18 @@ void CieLchNoise(std::vector<Rgba>& px, int width, int height, int dulling, doub
 // Returns the area written.
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);
 
+// Effects > 3D Effects > Drop Shadow, as in PSP: a shape moved by the offset, blurred and coloured. Without a mask the
+// shape is the pixels' own (their alpha) and the shadow goes beneath them; with a mask (the selection) the shape is
+// the mask's, and the shadow falls on the pixels around it.
+struct DropShadowSettings {
+    int vertical = 10, horizontal = 10; // pixels, down and right
+    int opacity = 50;                   // percent
+    double blur = 5;                    // the soft edge's width, pixels
+    Rgba color{0, 0, 0, 255};
+};
+void DropShadow(std::vector<Rgba>& px, int width, int height, const DropShadowSettings& s, const std::vector<uint8_t>* mask = nullptr);
+// The drop shadow on the current layer (from the original pixels), through the selection's shape when there is
+// one; returns the area changed.
+IRect DropShadowLayer(Document& doc, const std::vector<Rgba>& original, const DropShadowSettings& s);
+
 } // namespace pictur::doc

@@ -397,7 +397,7 @@ int main(int argc, char** argv)
         fonts.LoadFontFace(roboto + "Roboto-Bold.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Bold, false);
         fonts.LoadFontFace(roboto + "Roboto-Italic.ttf", 0, "roboto", Rml::Style::FontStyle::Italic, Rml::Style::FontWeight::Normal, false);
         fonts.LoadFontFace(roboto + "Roboto-BoldItalic.ttf", 0, "roboto", Rml::Style::FontStyle::Italic, Rml::Style::FontWeight::Bold, false);
-        // Monospaced, for the Html / SVG Edit box.
+        // Monospaced, for the Editor box.
         fonts.LoadFontFace(resources + "/fonts/FantasqueSansMono/FantasqueSansMono-Regular.ttf", 0, "fantasque", Rml::Style::FontStyle::Normal,
             Rml::Style::FontWeight::Normal, false);
         fonts.LoadFontFace(roboto + "Roboto-Medium.ttf", 0, "roboto", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight(500), false);

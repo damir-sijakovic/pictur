@@ -56,12 +56,17 @@ public:
     std::string Apply(const std::string& dialog);
     // Cancel: the image as it was.
     void Cancel();
+    // Drop Shadow's colour (its colour box opens the Color dialog).
+    unsigned ShadowColor() const { return shadowColor_; }
+    void SetShadowColor(unsigned rgb);
 
 private:
     // The dialog's colour change; false for dialogs that do not adjust anything yet.
     bool Op(const std::string& dialog, doc::PixelOp& op) const;
     // The dialog's change as a filter over a whole buffer (per-pixel changes included).
     bool Effect(const std::string& dialog, doc::AreaFn& fn) const;
+    doc::DropShadowSettings ShadowSettings() const;
+    unsigned shadowColor_ = 0x000000;
     void SyncGaussian();
     // Channel Mixer: the fields show one output channel's settings (or the monochrome ones).
     void SyncMixer();
