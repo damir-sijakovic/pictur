@@ -34,6 +34,9 @@ public:
     // Writes the changes into the layer's SVG (undoable); false when nothing changed.
     bool Apply(doc::Document& d);
     void Cancel();
+    // Gives an object of a vector layer these stroke and fill styles (gradients and patterns as paint servers), as OK
+    // does; no undo step (the caller makes one). False when the path is not an object.
+    bool SetPaints(doc::Document& d, int layer, const std::string& path, const StylePalette::Style& stroke, const StylePalette::Style& fill);
 
 private:
     using Style = StylePalette::Style;

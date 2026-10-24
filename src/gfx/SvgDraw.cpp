@@ -1,5 +1,7 @@
 #include "gfx/SvgDraw.hpp"
 
+#include "gfx/FontLibrary.hpp"
+
 #include <nanovgx.h>
 #include <pugixml.hpp>
 #include <stb_image.h>
@@ -447,6 +449,11 @@ struct Style {
     std::string fillRule = "nonzero", lineCap = "butt", lineJoin = "miter";
     bool visible = true;
     bool crisp = false; // shape-rendering crispEdges / optimizeSpeed: no antialiasing
+    // Text (inherited, as in SVG).
+    std::string fontFamily = "sans-serif";
+    float fontSize = 16, letterSpacing = 0;
+    bool bold = false, italic = false, underline = false, strike = false;
+    int anchor = 0; // start, middle, end
 };
 
 // The element's presentation attributes and style="" declarations over the inherited style.
@@ -456,7 +463,8 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
     s.opacity = 1; // opacity is not inherited (it multiplies down through NanoVG's global alpha)
     std::map<std::string, std::string> props;
     for (const char* name : {"fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "fill-rule", "stroke-linecap",
-             "stroke-linejoin", "stroke-miterlimit", "visibility", "display", "shape-rendering"})
+             "stroke-linejoin", "stroke-miterlimit", "visibility", "display", "shape-rendering", "font-family", "font-size", "font-weight",
+             "font-style", "text-anchor", "letter-spacing", "text-decoration"})
         if (pugi::xml_attribute a = el.attribute(name))
             props[name] = a.value();
     // style="name: value; ..." wins over the attributes.
@@ -496,6 +504,23 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
             s.visible = false;
         else if (k == "shape-rendering")
             s.crisp = Lower(v) == "crispedges" || Lower(v) == "optimizespeed";
+        else if (k == "font-family")
+            s.fontFamily = v;
+        else if (k == "font-size")
+            s.fontSize = std::max(0.f, Length(v, s.fontSize, s.fontSize));
+        else if (k == "font-weight") {
+            const std::string w = Lower(v);
+            s.bold = w == "bold" || w == "bolder" || std::atoi(w.c_str()) >= 600;
+        } else if (k == "font-style")
+            s.italic = Lower(v) == "italic" || Lower(v) == "oblique";
+        else if (k == "text-anchor")
+            s.anchor = Lower(v) == "middle" ? 1 : Lower(v) == "end" ? 2 : 0;
+        else if (k == "letter-spacing")
+            s.letterSpacing = Lower(v) == "normal" ? 0.f : Length(v, s.fontSize);
+        else if (k == "text-decoration") {
+            s.underline = Lower(v).find("underline") != std::string::npos;
+            s.strike = Lower(v).find("line-through") != std::string::npos;
+        }
     }
     return s;
 }
@@ -657,6 +682,9 @@ public:
                     else
                         Element(it->second, style, depth + 1);
                 }
+        } else if (name == "text") {
+            if (style.visible)
+                Text(el, style);
         } else if (style.visible) {
             Path path;
             if (Shape(el, name, path))
@@ -664,6 +692,92 @@ public:
         }
         alpha_ = savedAlpha;
         nvgRestore(vg_);
+    }
+
+    // SVG <text>: its runs of characters, and <tspan>s (each may start at its own x, y, dx, dy), in the fonts of
+    // the FontLibrary. Glyphs are filled (a colour or gradient); NanoVG has no outlined glyphs.
+    void Text(const pugi::xml_node& el, const Style& style)
+    {
+        float x = FirstNumber(el, "x"), y = FirstNumber(el, "y");
+        Run(el, style, x, y, 0);
+    }
+
+    static float FirstNumber(const pugi::xml_node& el, const char* name)
+    {
+        const std::vector<float> v = Numbers(el.attribute(name).value());
+        return v.empty() ? 0.f : v[0];
+    }
+
+    void Run(const pugi::xml_node& el, const Style& style, float& x, float& y, int depth)
+    {
+        if (depth > 8)
+            return;
+        for (pugi::xml_node c : el.children()) {
+            if (c.type() == pugi::node_pcdata || c.type() == pugi::node_cdata) {
+                std::string text = c.value();
+                // Line breaks in the source are spaces, as in SVG.
+                std::replace(text.begin(), text.end(), '\n', ' ');
+                std::replace(text.begin(), text.end(), '\r', ' ');
+                std::replace(text.begin(), text.end(), '\t', ' ');
+                x += DrawRun(text, style, x, y);
+            } else if (c.type() == pugi::node_element && Local(c.name()) == "tspan") {
+                const Style st = StyleFor(c, style, diag_);
+                if (!st.visible)
+                    continue;
+                if (c.attribute("x"))
+                    x = FirstNumber(c, "x");
+                if (c.attribute("y"))
+                    y = FirstNumber(c, "y");
+                x += FirstNumber(c, "dx");
+                y += FirstNumber(c, "dy");
+                Run(c, st, x, y, depth + 1);
+            }
+        }
+    }
+
+    // One run of text at (x, y) (the baseline; x as text-anchor says); returns how far it goes.
+    float DrawRun(const std::string& text, const Style& st, float x, float y)
+    {
+        if (text.empty() || st.fontSize <= 0)
+            return 0;
+        const FontFace* face = Fonts().Find(st.fontFamily, st.bold, st.italic);
+        const int font = face ? Fonts().NvgFont(vg_, *face) : -1;
+        if (font < 0)
+            return 0;
+        nvgFontFaceId(vg_, font);
+        nvgFontSize(vg_, st.fontSize);
+        nvgTextLetterSpacing(vg_, st.letterSpacing);
+        nvgTextAlign(vg_, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+        float bounds[4];
+        const float width = nvgTextBounds(vg_, 0, 0, text.c_str(), nullptr, bounds);
+        const float left = st.anchor == 1 ? x - width / 2 : st.anchor == 2 ? x - width : x;
+        const std::string fill = Trim(st.fill);
+        bool drawn = false;
+        if (Lower(fill).rfind("url(", 0) == 0) {
+            NVGpaint paint;
+            Xf px;
+            const std::array<float, 4> box{left, y - st.fontSize * 0.8f, left + width, y + st.fontSize * 0.2f};
+            if (GradientPaint(fill, st.fillOpacity, box, paint, px)) {
+                nvgFillPaint(vg_, Placed(paint, px));
+                drawn = true;
+            }
+        } else if (auto c = ParseColor(Lower(fill))) {
+            c->a *= st.fillOpacity;
+            nvgFillColor(vg_, *c);
+            drawn = true;
+        }
+        if (drawn) {
+            nvgText(vg_, left, y, text.c_str(), nullptr);
+            // Underline and line-through, as bars the glyphs' colour.
+            const float thick = std::max(1.f, st.fontSize / 15);
+            for (const auto& [on, at] : {std::pair{st.underline, y + st.fontSize * 0.12f}, std::pair{st.strike, y - st.fontSize * 0.3f}})
+                if (on) {
+                    nvgBeginPath(vg_);
+                    nvgRect(vg_, left, at - thick / 2, width, thick);
+                    nvgFill(vg_);
+                }
+        }
+        return st.anchor == 0 ? width : 0;
     }
 
     // A shape element as a path in its own user units; false for what is not a shape.
@@ -740,6 +854,40 @@ private:
         } else if (name == "line") {
             path.MoveTo(Attr(el, "x1", vw_), Attr(el, "y1", vh_));
             path.LineTo(Attr(el, "x2", vw_), Attr(el, "y2", vh_));
+        } else if (name == "text") {
+            // Text's box, estimated without fonts (for picking it out and its bounds): each line about 0.55 em a
+            // character, its lines from the <tspan>s.
+            const float size = Length(el.attribute("font-size").value(), diag_, 16);
+            const float spacing = Length(el.attribute("letter-spacing").value(), size, 0);
+            const std::string anchor = el.attribute("text-anchor").value();
+            float x = Length(el.attribute("x").value(), vw_), y = Length(el.attribute("y").value(), vh_);
+            float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+            auto line = [&](const std::string& t, float lx, float ly) {
+                size_t chars = 0;
+                for (unsigned char ch : t)
+                    chars += (ch & 0xC0) != 0x80; // UTF-8 characters
+                const float w = float(chars) * (size * 0.55f + spacing);
+                const float l = anchor == "middle" ? lx - w / 2 : anchor == "end" ? lx - w : lx;
+                x0 = std::min(x0, l), x1 = std::max(x1, l + w);
+                y0 = std::min(y0, ly - size * 0.8f), y1 = std::max(y1, ly + size * 0.25f);
+            };
+            bool spans = false;
+            for (pugi::xml_node c : el.children()) {
+                if (c.type() == pugi::node_element && Local(c.name()) == "tspan") {
+                    spans = true;
+                    if (c.attribute("x"))
+                        x = Length(c.attribute("x").value(), vw_);
+                    if (c.attribute("y"))
+                        y = Length(c.attribute("y").value(), vh_);
+                    y += Length(c.attribute("dy").value(), vh_);
+                    line(c.child_value(), x, y);
+                }
+            }
+            if (!spans)
+                line(el.child_value(), x, y);
+            if (x1 < x0)
+                return false;
+            path.MoveTo(x0, y0), path.LineTo(x1, y0), path.LineTo(x1, y1), path.LineTo(x0, y1), path.Close();
         } else if (name == "polyline" || name == "polygon") {
             const std::vector<float> v = Numbers(el.attribute("points").value());
             if (v.size() < 4)
@@ -1607,6 +1755,9 @@ bool LoadModel(const std::string& svg, float width, float height, const std::str
     m.object = object;
     for (const PlacedShape& s : m.placed.shapes) {
         if (!Under(s.path, object))
+            continue;
+        // Text has no nodes (its box is only an estimate for picking it).
+        if (LocalName(ElementAt(m.placed.doc.document_element(), s.path).name()) == "text")
             continue;
         MShape shape;
         shape.path = s.path;

@@ -93,8 +93,8 @@ public:
     void ClosePicker();
 
     // Vector Properties: while it is open, the style flyout and the Pattern and Gradient dialogs work on its Stroke
-    // and Fill swatches (#vp-stroke, #vp-fill) instead of the palette's.
-    void BeginVector(const Style& stroke, const Style& fill);
+    // and Fill swatches (#vp-stroke, #vp-fill; the Text dialog's #te-stroke, #te-fill) instead of the palette's.
+    void BeginVector(const Style& stroke, const Style& fill, const std::string& strokeId = "vp-stroke", const std::string& fillId = "vp-fill");
     void EndVector();
     bool VectorMode() const { return vector_; }
     Style& VectorStyle(bool fill) { return fill ? vFill_ : vStroke_; }
@@ -141,6 +141,7 @@ private:
     Style fg_, bg_;
     Style vStroke_, vFill_; // the Vector Properties swatches
     bool vector_ = false;
+    std::string vStrokeId_ = "vp-stroke", vFillId_ = "vp-fill";
     std::vector<Entry> entries_;      // open images first, then the pattern folder
     bool scanned_ = false;
     bool flyoutBackground_ = false;

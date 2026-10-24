@@ -332,9 +332,11 @@ void StylePalette::Swap()
     std::swap(fg_, bg_);
 }
 
-void StylePalette::BeginVector(const Style& stroke, const Style& fill)
+void StylePalette::BeginVector(const Style& stroke, const Style& fill, const std::string& strokeId, const std::string& fillId)
 {
     vector_ = true;
+    vStrokeId_ = strokeId;
+    vFillId_ = fillId;
     vStroke_ = stroke;
     vFill_ = fill;
     CloseFlyout();
@@ -378,7 +380,7 @@ std::shared_ptr<const doc::PaintSource> StylePalette::Source(bool background, do
 void StylePalette::OpenFlyout(bool background, bool texture)
 {
     Rml::Element* flyout = doc_->GetElementById(texture ? "texture-flyout" : "style-flyout");
-    Rml::Element* swatch = doc_->GetElementById(vector_   ? (background ? "vp-fill" : "vp-stroke")
+    Rml::Element* swatch = doc_->GetElementById(vector_   ? (background ? vFillId_ : vStrokeId_)
                                                  : texture ? (background ? "cp-bgtex-style" : "cp-fgtex-style")
                                                            : (background ? "cp-bg-style" : "cp-fg-style"));
     if (!flyout || !swatch)
@@ -461,8 +463,8 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
     }
     if (ClosestClass(target, "arrow")) {
         for (Rml::Element* e = target; e; e = e->GetParentNode())
-            if (vector_ && (e->GetId() == "vp-stroke" || e->GetId() == "vp-fill")) {
-                OpenFlyout(e->GetId() == "vp-fill");
+            if (vector_ && (e->GetId() == vStrokeId_ || e->GetId() == vFillId_)) {
+                OpenFlyout(e->GetId() == vFillId_);
                 return true;
             } else if (!vector_ && (e->GetId() == "cp-fg-style" || e->GetId() == "cp-bg-style")) {
                 OpenFlyout(e->GetId() == "cp-bg-style");

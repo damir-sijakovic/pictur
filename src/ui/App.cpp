@@ -2,9 +2,11 @@
 #include "app/Config.hpp"
 #include "app/SettingsDb.hpp"
 
+#include "gfx/FontLibrary.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/SvgDraw.hpp"
+#include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/EditOps.hpp"
 #include "doc/ImageFile.hpp"
@@ -66,6 +68,9 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
 {
     renderer_ = &renderer;
     resourceDir_ = resourceDir;
+    // Text's fonts: pictur.conf's font_dir and Pictur's own, scanned while the window opens.
+    Fonts().AddFolder(resourceDir + "/fonts");
+    Fonts().ScanSoon();
     doc_ = context_->LoadDocument(resourceDir + "/ui/main.rml");
     if (!doc_)
         return false;
@@ -139,6 +144,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     host.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
     host.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
     host.guideProperties = [this](WindowManager::Image* image, int guide) { ShowGuideDialog(image, guide); };
+    host.textTool = [this](WindowManager::Image* image, Rml::Vector2f at) { ShowTextDialog(image, at); };
     host.rasterizeSvg = [this](const std::string& svg, int w, int h, std::vector<doc::Rgba>& out) {
         if (!vg_)
             return false;
@@ -166,6 +172,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; });
     styles_->RegisterPainters(renderer);
     vector_ = std::make_unique<VectorDialog>(doc_, *styles_);
+    text_ = std::make_unique<TextDialog>(doc_, *styles_);
+    text_->RegisterPainters(renderer);
     imageDialogs_ = std::make_unique<ImageDialogs>(doc_);
     adjust_ = std::make_unique<AdjustDialogs>(doc_);
     adjust_->RegisterPainters(renderer);
@@ -936,6 +944,10 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             styles_->AcceptGradientDialog();
             CloseDialog();
             SaveSettings();
+        } else if (cmd == "dialog.ok" && top == "dlg-text") {
+            AcceptTextDialog();
+            CloseDialog();
+            RefreshImageState();
         } else if (cmd == "dialog.ok" && top == "dlg-grid") {
             AcceptGridDialog();
             CloseDialog();
@@ -984,6 +996,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 adjust_->Cancel();
             if (top == "dlg-vector")
                 vector_->Cancel();
+            if (top == "dlg-text")
+                CancelTextDialog();
             CloseDialog();
         }
         return;
@@ -1810,6 +1824,165 @@ void App::AcceptGuideDialog()
     RefreshImageState();
 }
 
+// ---- Text tool ------------------------------------------------------------------------
+
+void App::ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at)
+{
+    doc::Document& d = *image->doc;
+    textImage_ = image;
+    textLayer_ = -1;
+    textPath_.clear();
+    textMarkupBefore_.clear();
+    std::string element;
+    float scale = 1;
+    Rml::Vector2f offset{0, 0};
+    // A click on vector text changes that text.
+    doc::Layer& layer = d.Current();
+    if (layer.kind == doc::LayerKind::Vector) {
+        const float w = float(d.Width()), h = float(d.Height());
+        const std::string path = SvgObjectAt(layer.markup, w, h, at.x, at.y, 3 / image->zoom);
+        if (!path.empty() && SvgElementName(layer.markup, path) == "text") {
+            float sx = 1, sy = 1, ox = 0, oy = 0;
+            SvgUnitsOnImage(layer.markup, w, h, sx, sy, ox, oy);
+            element = SvgElementMarkup(layer.markup, path);
+            scale = (sx + sy) / 2;
+            offset = {ox, oy};
+            textLayer_ = d.CurrentIndex();
+            textPath_ = path;
+            // Hidden while it is typed over (the preview shows it), back on Cancel.
+            textMarkupBefore_ = layer.markup;
+            SetSvgObjectVisible(layer.markup, path, false);
+        }
+    }
+    text_->Prepare(at, element, scale, offset, ImageColor(bg_));
+    ShowDialog("dlg-text");
+    if (Rml::Element* box = doc_->GetElementById("te-text"))
+        box->Focus();
+}
+
+void App::UpdateTextPreview()
+{
+    const bool open = std::find(dialogs_.begin(), dialogs_.end(), std::string("dlg-text")) != dialogs_.end();
+    if (!open || !text_->Preview() || !textImage_) {
+        canvas_->SetTextPreview(nullptr, "");
+        return;
+    }
+    const TextSettings s = text_->Settings();
+    canvas_->SetTextPreview(textImage_, TextDialog::Element(s, text_->At().x, text_->At().y, 1, text_->FillPaint(), text_->StrokePaint(), "preview"));
+}
+
+void App::CancelTextDialog()
+{
+    canvas_->SetTextPreview(nullptr, "");
+    text_->Cancel();
+    // The text being changed shows again, as it was.
+    const auto& images = windows_->Images();
+    const bool alive = std::any_of(images.begin(), images.end(), [&](const auto& im) { return im.get() == textImage_; });
+    if (alive && textLayer_ >= 0 && textLayer_ < textImage_->doc->LayerCount() && !textMarkupBefore_.empty())
+        textImage_->doc->Layers()[size_t(textLayer_)].markup = textMarkupBefore_;
+    textImage_ = nullptr;
+}
+
+void App::AcceptTextDialog()
+{
+    canvas_->SetTextPreview(nullptr, "");
+    const auto& images = windows_->Images();
+    WindowManager::Image* image = textImage_;
+    if (!image || std::none_of(images.begin(), images.end(), [&](const auto& im) { return im.get() == image; })) {
+        text_->Cancel();
+        return;
+    }
+    doc::Document& d = *image->doc;
+    const TextSettings s = text_->Settings();
+    text_->Remember(s);
+    const bool editing = textLayer_ >= 0 && textLayer_ < d.LayerCount();
+    if (editing)
+        d.Layers()[size_t(textLayer_)].markup = textMarkupBefore_; // as it was, so the undo step holds it
+    const bool empty = s.text.find_first_not_of(" \t\r\n") == std::string::npos;
+    const float w = float(d.Width()), h = float(d.Height());
+    const Rml::Vector2f at = text_->At();
+
+    if (s.createAs == 0 && !empty) {
+        // A vector object: SVG <text>, in the layer's own units.
+        int layerIndex = d.CurrentIndex();
+        std::string path;
+        if (editing) {
+            layerIndex = textLayer_;
+            doc::Layer& layer = d.Layers()[size_t(layerIndex)];
+            float sx = 1, sy = 1, ox = 0, oy = 0;
+            SvgUnitsOnImage(layer.markup, w, h, sx, sy, ox, oy);
+            d.PushStructureUndo("Edit Text");
+            const std::string id = text_->OriginalId().empty() ? UniqueSvgId(layer.markup, "Text") : text_->OriginalId();
+            ReplaceSvgElement(layer.markup, textPath_,
+                TextDialog::Element(s, (at.x - ox) / sx, (at.y - oy) / sy, (sx + sy) / 2, text_->FillPaint(), text_->StrokePaint(), id));
+            path = textPath_;
+        } else {
+            doc::Layer& layer = canvas_->ObjectLayer(d, "Text");
+            layerIndex = d.CurrentIndex();
+            float sx = 1, sy = 1, ox = 0, oy = 0;
+            SvgUnitsOnImage(layer.markup, w, h, sx, sy, ox, oy);
+            AppendSvgObject(layer.markup,
+                TextDialog::Element(s, (at.x - ox) / sx, (at.y - oy) / sy, (sx + sy) / 2, text_->FillPaint(), text_->StrokePaint(),
+                    UniqueSvgId(layer.markup, "Text")),
+                path);
+        }
+        doc::Layer& layer = d.Layers()[size_t(layerIndex)];
+        layer.selectedObject = path;
+        // Gradients and patterns, as Vector Properties makes them.
+        using Kind = StylePalette::Kind;
+        const auto& fill = text_->FillStyle();
+        const auto& stroke = text_->StrokeStyle();
+        const bool special = (text_->FillChanged() && (fill.kind == Kind::Gradient || fill.kind == Kind::Pattern)) ||
+            (text_->StrokeChanged() && (stroke.kind == Kind::Gradient || stroke.kind == Kind::Pattern));
+        if (special)
+            vector_->SetPaints(d, layerIndex, path, stroke, fill);
+        d.modified = true;
+    } else if (s.createAs == 0 && editing) {
+        // All the text deleted: the object goes.
+        d.PushStructureUndo("Delete Text");
+        doc::Layer& layer = d.Layers()[size_t(textLayer_)];
+        ReplaceSvgElement(layer.markup, textPath_, "<g/>");
+        layer.selectedObject.clear();
+        d.modified = true;
+    } else if (!empty) {
+        // A selection in the text's shape, or the text as a floating selection.
+        if (!vg_)
+            return;
+        if (!html_)
+            html_ = std::make_unique<HtmlLayerRenderer>(vg_, *renderer_);
+        const std::string fillPaint = s.createAs == 1 ? std::string("#ffffff") : text_->FillPaint();
+        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)",
+            TextDialog::Element(s, at.x, at.y, 1, fillPaint, "none", "text"));
+        std::vector<doc::Rgba> px;
+        std::string error;
+        if (html_->RenderSvg(svg, d.Width(), d.Height(), px, error)) {
+            std::vector<uint8_t> mask(px.size());
+            for (size_t i = 0; i < px.size(); ++i)
+                mask[i] = s.antialias ? px[i].a : (px[i].a >= 128 ? 255 : 0);
+            if (s.createAs == 1) {
+                d.PushSelectionUndo("Text Selection");
+                d.SetSelection(std::move(mask));
+            } else {
+                d.PushCanvasUndo("Floating Text");
+                if (d.FloatingIndex() >= 0)
+                    d.Defloat();
+                const int index = d.AddLayer("Floating Selection");
+                doc::Layer& layer = d.Layers()[size_t(index)];
+                for (size_t i = 0; i < px.size(); ++i)
+                    if (!s.antialias)
+                        px[i].a = mask[i];
+                layer.px = std::move(px);
+                layer.floating = true;
+                d.SetSelection(std::move(mask));
+                d.LayersChanged();
+            }
+            d.modified = true;
+        }
+    }
+    text_->Cancel();
+    textImage_ = nullptr;
+}
+
 void App::ShowVectorDialog(int layer, const std::string& path)
 {
     doc::Document* d = ActiveDocument();
@@ -2215,7 +2388,8 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector") &&
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector" ||
+            TopDialog() == "dlg-text") &&
         styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
         event.StopPropagation();
         return;
@@ -2285,7 +2459,8 @@ void App::OnClick(Rml::Event& event)
             return;
         }
     }
-    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector") &&
+    if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector" ||
+            TopDialog() == "dlg-text") &&
         styles_->OnClick(event)) {
         event.StopPropagation();
         return;
@@ -2322,11 +2497,15 @@ void App::OnClick(Rml::Event& event)
             return;
         }
     }
-    // Vector Properties: its Stroke and Fill swatches edit their colour, gradient or pattern.
-    if (TopDialog() == "dlg-vector" && !ClosestClass(target, "arrow"))
+    if (TopDialog() == "dlg-text" && text_->OnClick(event)) {
+        event.StopPropagation();
+        return;
+    }
+    // Vector Properties and Text Entry: their Stroke and Fill swatches edit their colour, gradient or pattern.
+    if ((TopDialog() == "dlg-vector" || TopDialog() == "dlg-text") && !ClosestClass(target, "arrow"))
         for (Rml::Element* e = target; e; e = e->GetParentNode())
-            if (e->GetId() == "vp-stroke" || e->GetId() == "vp-fill") {
-                const bool fill = e->GetId() == "vp-fill";
+            if (e->GetId() == "vp-stroke" || e->GetId() == "vp-fill" || e->GetId() == "te-stroke" || e->GetId() == "te-fill") {
+                const bool fill = e->GetId() == "vp-fill" || e->GetId() == "te-fill";
                 StylePalette::Style& s = styles_->VectorStyle(fill);
                 if (s.kind == StylePalette::Kind::Pattern) {
                     ShowPatternDialog(fill);
@@ -2611,6 +2790,7 @@ void App::Update(double now)
         styles_->Update();
     if (TopDialog() == "dlg-vector")
         vector_->Update();
+    UpdateTextPreview();
     if (ImageDialogs::Handles(TopDialog()))
         imageDialogs_->Update(TopDialog());
     if (AdjustDialogs::Handles(TopDialog()))
@@ -2670,6 +2850,9 @@ bool App::OnKey(int key, int action, int mods)
             return true;
         }
         if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
+            // In a text box (Text Entry) Enter starts a new line.
+            if (Rml::Element* focus = context_->GetFocusElement(); focus && focus->GetTagName() == "textarea")
+                return false;
             Execute(top == "dlg-msg" ? "msg.0" : "dialog.ok");
             return true;
         }

@@ -14,6 +14,7 @@
 #include "ui/PaletteDialogs.hpp"
 #include "ui/StylePalette.hpp"
 #include "ui/VectorDialog.hpp"
+#include "ui/TextDialog.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/WindowManager.hpp"
 
@@ -147,6 +148,16 @@ private:
     void ShowPatternDialog(bool background);
     void ShowGradientDialog(bool background);
     void ShowVectorDialog(int layer, const std::string& path);
+    // Text tool: Text Entry for new text at an image point, or for the vector text there.
+    void ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at);
+    void AcceptTextDialog();
+    void CancelTextDialog();
+    void UpdateTextPreview();
+    std::unique_ptr<TextDialog> text_;
+    WindowManager::Image* textImage_ = nullptr;
+    int textLayer_ = -1;              // the layer of the text being changed (-1: new text)
+    std::string textPath_;            // its object path
+    std::string textMarkupBefore_;    // the layer's SVG before (the text is hidden while it is typed over)
     // Grid and Guide Properties, Guide Properties (right-click a guide's box on a ruler).
     void ShowGridDialog();
     void AcceptGridDialog();

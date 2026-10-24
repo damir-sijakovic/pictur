@@ -116,12 +116,14 @@ add_executable(pictur
     src/ui/ColorDialog.cpp
     src/ui/StylePalette.cpp
     src/ui/VectorDialog.cpp
+    src/ui/TextDialog.cpp
     src/ui/ImageDialogs.cpp
     src/ui/AdjustDialogs.cpp
     src/ui/PaletteDialogs.cpp
     src/gfx/HtmlLayer.cpp
     src/gfx/SvgDraw.cpp
     src/gfx/SvgTree.cpp
+    src/gfx/FontLibrary.cpp
     src/gfx/ShapeLibrary.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp
 )

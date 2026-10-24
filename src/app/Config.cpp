@@ -33,6 +33,7 @@ undo_levels = 64           ; undo steps kept per image
 jpeg_quality = 90          ; 1..100
 jxl_effort = 3             ; .pictur raster layers (lossless JPEG XL): 1 fastest .. 9 smallest
 start_dir =                ; folder the Open dialog starts in when there is no recent folder
+font_dir = /usr/share/fonts ; folders (and their subfolders) with the Text tool's fonts, separated by ":"
 
 [performance]
 vsync = true               ; wait for the display refresh (false: draw as fast as possible)

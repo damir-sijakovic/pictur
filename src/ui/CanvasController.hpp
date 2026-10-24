@@ -56,7 +56,14 @@ public:
         std::function<void(int layer, const std::string& path)> objectProperties; // Vector Properties for an object
         std::function<void(const std::string& menu, float x, float y)> popup;      // a context menu at a window position
         std::function<void(WindowManager::Image* image, int guide)> guideProperties; // Guide Properties for a guide
+        std::function<void(WindowManager::Image* image, Rml::Vector2f at)> textTool;    // Text tool: a click on the image
     };
+    // Text shown over an image while it is typed (an SVG element in image pixels; "" for none).
+    void SetTextPreview(WindowManager::Image* image, std::string element)
+    {
+        textPreviewImage_ = image;
+        textPreview_ = std::move(element);
+    }
 
     // View > Grid and Guides, and snapping to them (Grid and Guide Properties).
     struct GridGuides {
@@ -104,6 +111,8 @@ public:
     void CancelDeform();
     // Object Selector: show the selected object's path and nodes (Node Edit), or its box and handles.
     void ToggleNodeEdit();
+    // The vector layer new objects go in: the current one, or a new one above it (pushes an undo step).
+    doc::Layer& ObjectLayer(doc::Document& d, const char* undoName) { return VectorLayerForObject(d, undoName); }
     bool NodeEditing() const { return nodeEdit_; }
     // Node Edit's menu commands (node.*: the right-click menu and its keys); false when not node editing.
     bool NodeCommand(const std::string& cmd);
@@ -137,6 +146,8 @@ private:
         bool shift = false, undo = false;
     } object_;
     bool nodeEdit_ = false;
+    WindowManager::Image* textPreviewImage_ = nullptr;
+    std::string textPreview_;
 
     // Grid and guides.
     GridGuides grid_;

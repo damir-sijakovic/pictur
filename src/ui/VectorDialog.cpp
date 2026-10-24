@@ -134,6 +134,120 @@ void SetChecked(Rml::Element* el, bool on)
         el->RemoveAttribute("checked");
 }
 
+// The SVG paints of a stroke and a fill style (null: left as they are) for an object's shapes: a colour or none,
+// or gradients and patterns added to ch.defs.
+void BuildPaints(StylePalette& styles, const std::string& svg, doc::Document& d, const std::vector<std::string>& shapes,
+    std::map<std::string, Geometry>& geometry, const StylePalette::Style* stroke, const StylePalette::Style* fill, SvgStyleChange& ch)
+{
+    using Style = StylePalette::Style;
+    std::set<std::string> ids;
+    auto newId = [&](const std::string& base) {
+        for (int n = 1;; ++n) {
+            const std::string id = base + std::to_string(n);
+            if (svg.find("id=\"" + id + "\"") == std::string::npos && ids.insert(id).second)
+                return id;
+        }
+    };
+
+    // The paint of one swatch: a colour or none for every shape, or gradients and patterns in <defs>.
+    auto paint = [&](const Style& s, std::string& value, std::map<std::string, std::string>& perShape) {
+        if (s.kind == Kind::None) {
+            value = "none";
+            return;
+        }
+        if (s.kind == Kind::Color) {
+            value = std::format("#{:06x}", s.color & 0xFFFFFF);
+            return;
+        }
+        if (shapes.empty()) {
+            value = "none";
+            return;
+        }
+        if (s.kind == Kind::Gradient) {
+            const doc::Gradient gradient = styles.GradientOf(s);
+            const doc::GradientSettings& g = s.gradientSettings;
+            // Shaped by the first shape's size in pixels (each shape spans its own bounding box).
+            const Geometry& geo = geometry[shapes.front()];
+            const float w = geo.widthPx, h = geo.heightPx;
+            const std::string id = newId("pictur-gradient");
+            const std::string marker = XmlEscape(GradientMarker(s));
+            if (g.style == doc::GradientStyle::Linear) {
+                // From the first colour's end (angle 0: the bottom, turning clockwise) across the box.
+                const double a = g.angle * std::numbers::pi / 180;
+                const float dx = float(-std::sin(a)), dy = float(std::cos(a));
+                const float half = (w * std::fabs(dx) + h * std::fabs(dy)) / 2;
+                ch.defs.push_back(std::format(R"(<linearGradient id="{}" data-pictur="{}" x1="{}" y1="{}" x2="{}" y2="{}">{}</linearGradient>)", id,
+                    marker, Num(0.5f + dx * half / w), Num(0.5f + dy * half / h), Num(0.5f - dx * half / w), Num(0.5f - dy * half / h),
+                    StopsMarkup(FinalStops(gradient, g))));
+            } else if (g.style == doc::GradientStyle::Sunburst) {
+                // A circle in pixels, centred, reaching the farthest corner.
+                const float fx = std::clamp(g.centerX, 0, 100) / 100.f, fy = std::clamp(g.centerY, 0, 100) / 100.f;
+                const float r = std::hypot(std::max(fx, 1 - fx) * w, std::max(fy, 1 - fy) * h);
+                ch.defs.push_back(std::format(
+                    R"svg(<radialGradient id="{}" data-pictur="{}" cx="0" cy="0" r="1" gradientTransform="matrix({} 0 0 {} {} {})">{}</radialGradient>)svg", id,
+                    marker, Num(r / w), Num(r / h), Num(fx), Num(fy), StopsMarkup(FinalStops(gradient, g))));
+            } else {
+                // Rectangular and Radial: drawn into an image the size of the box.
+                const int iw = std::clamp(int(std::lround(w)), 1, 1024), ih = std::clamp(int(std::lround(h)), 1, 1024);
+                const doc::GradientFill fillSource(gradient, g, doc::IRect{0, 0, iw, ih});
+                std::vector<doc::Rgba> px(size_t(iw) * ih);
+                for (int y = 0; y < ih; ++y)
+                    for (int x = 0; x < iw; ++x)
+                        px[size_t(y) * iw + x] = fillSource.At(x, y);
+                ch.defs.push_back(std::format(R"(<pattern id="{}" data-pictur="{}" x="0" y="0" width="1" height="1" patternContentUnits="objectBoundingBox">)"
+                                              R"(<image width="1" height="1" preserveAspectRatio="none" href="{}"/></pattern>)",
+                    id, marker, doc::PngDataUri(px, iw, ih)));
+            }
+            value = "url(#" + id + ")";
+            return;
+        }
+        // Pattern: on the image's pixels, as painting with it would lay it, turned about the image's centre.
+        if (!s.image || s.image->Empty()) {
+            value = "none";
+            return;
+        }
+        const doc::PatternImage tile = doc::ScalePattern(*s.image, std::clamp(s.scale, 10, 250));
+        // Kept small: the pattern file itself when it is not scaled, else JPEG for opaque tiles and PNG for the rest.
+        std::string image;
+        if (const std::string file = styles.PatternFile(s.pattern); !file.empty() && s.scale == 100) {
+            std::string ext = std::filesystem::path(file).extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            const std::string mime = ext == ".png" ? "image/png" : ext == ".jpg" || ext == ".jpeg" ? "image/jpeg" : ext == ".gif" ? "image/gif" : "";
+            std::ifstream in(file, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (!mime.empty() && !bytes.empty())
+                image = doc::DataUri(bytes, mime);
+        }
+        if (image.empty()) {
+            const bool opaque = std::all_of(tile.px.begin(), tile.px.end(), [](const doc::Rgba& p) { return p.a == 255; });
+            image = opaque ? doc::JpegDataUri(tile.px, tile.width, tile.height, 92) : doc::PngDataUri(tile.px, tile.width, tile.height);
+        }
+        const double a = s.angle * std::numbers::pi / 180;
+        const float cs = float(std::cos(a)), sn = float(std::sin(a)), cx = d.Width() / 2.f, cy = d.Height() / 2.f;
+        const Affine turn = Mul(Affine{1, 0, 0, 1, cx, cy}, Mul(Affine{cs, sn, -sn, cs, 0, 0}, Affine{1, 0, 0, 1, -cx, -cy}));
+        const std::string marker = XmlEscape(std::format("pattern;{};{};{}", s.scale, s.angle, s.pattern));
+        // One pattern per placement of the shapes (shapes in one group share theirs).
+        std::map<std::string, std::string> byPlacement;
+        for (const std::string& p : shapes) {
+            const Affine t = Mul(Inverse(geometry[p].toImage), turn);
+            const std::string matrix = std::format("matrix({} {} {} {} {} {})", Num(t[0]), Num(t[1]), Num(t[2]), Num(t[3]), Num(t[4]), Num(t[5]));
+            std::string& id = byPlacement[matrix];
+            if (id.empty()) {
+                id = newId("pictur-pattern");
+                ch.defs.push_back(std::format(R"(<pattern id="{}" data-pictur="{}" patternUnits="userSpaceOnUse" x="0" y="0" width="{}" height="{}" )"
+                                              R"(patternTransform="{}"><image width="{}" height="{}" href="{}"/></pattern>)",
+                    id, marker, tile.width, tile.height, matrix, tile.width, tile.height, image));
+            }
+            perShape[p] = "url(#" + id + ")";
+        }
+        value = perShape[shapes.front()];
+    };
+    if (stroke)
+        paint(*stroke, ch.style.stroke, ch.strokeFor);
+    if (fill)
+        paint(*fill, ch.style.fill, ch.fillFor);
+}
+
 } // namespace
 
 // ---- reading -----------------------------------------------------------------------------
@@ -319,112 +433,7 @@ bool VectorDialog::Apply(doc::Document& d)
         for (const std::string& p : shapes)
             ch.strokeWidthFor[p] = float(width) / geometry[p].scale;
 
-    std::set<std::string> ids;
-    auto newId = [&](const std::string& base) {
-        for (int n = 1;; ++n) {
-            const std::string id = base + std::to_string(n);
-            if (svg.find("id=\"" + id + "\"") == std::string::npos && ids.insert(id).second)
-                return id;
-        }
-    };
-
-    // The paint of one swatch: a colour or none for every shape, or gradients and patterns in <defs>.
-    auto paint = [&](const Style& s, std::string& value, std::map<std::string, std::string>& perShape) {
-        if (s.kind == Kind::None) {
-            value = "none";
-            return;
-        }
-        if (s.kind == Kind::Color) {
-            value = std::format("#{:06x}", s.color & 0xFFFFFF);
-            return;
-        }
-        if (shapes.empty()) {
-            value = "none";
-            return;
-        }
-        if (s.kind == Kind::Gradient) {
-            const doc::Gradient gradient = styles_.GradientOf(s);
-            const doc::GradientSettings& g = s.gradientSettings;
-            // Shaped by the first shape's size in pixels (each shape spans its own bounding box).
-            const Geometry& geo = geometry[shapes.front()];
-            const float w = geo.widthPx, h = geo.heightPx;
-            const std::string id = newId("pictur-gradient");
-            const std::string marker = XmlEscape(GradientMarker(s));
-            if (g.style == doc::GradientStyle::Linear) {
-                // From the first colour's end (angle 0: the bottom, turning clockwise) across the box.
-                const double a = g.angle * std::numbers::pi / 180;
-                const float dx = float(-std::sin(a)), dy = float(std::cos(a));
-                const float half = (w * std::fabs(dx) + h * std::fabs(dy)) / 2;
-                ch.defs.push_back(std::format(R"(<linearGradient id="{}" data-pictur="{}" x1="{}" y1="{}" x2="{}" y2="{}">{}</linearGradient>)", id,
-                    marker, Num(0.5f + dx * half / w), Num(0.5f + dy * half / h), Num(0.5f - dx * half / w), Num(0.5f - dy * half / h),
-                    StopsMarkup(FinalStops(gradient, g))));
-            } else if (g.style == doc::GradientStyle::Sunburst) {
-                // A circle in pixels, centred, reaching the farthest corner.
-                const float fx = std::clamp(g.centerX, 0, 100) / 100.f, fy = std::clamp(g.centerY, 0, 100) / 100.f;
-                const float r = std::hypot(std::max(fx, 1 - fx) * w, std::max(fy, 1 - fy) * h);
-                ch.defs.push_back(std::format(
-                    R"svg(<radialGradient id="{}" data-pictur="{}" cx="0" cy="0" r="1" gradientTransform="matrix({} 0 0 {} {} {})">{}</radialGradient>)svg", id,
-                    marker, Num(r / w), Num(r / h), Num(fx), Num(fy), StopsMarkup(FinalStops(gradient, g))));
-            } else {
-                // Rectangular and Radial: drawn into an image the size of the box.
-                const int iw = std::clamp(int(std::lround(w)), 1, 1024), ih = std::clamp(int(std::lround(h)), 1, 1024);
-                const doc::GradientFill fillSource(gradient, g, doc::IRect{0, 0, iw, ih});
-                std::vector<doc::Rgba> px(size_t(iw) * ih);
-                for (int y = 0; y < ih; ++y)
-                    for (int x = 0; x < iw; ++x)
-                        px[size_t(y) * iw + x] = fillSource.At(x, y);
-                ch.defs.push_back(std::format(R"(<pattern id="{}" data-pictur="{}" x="0" y="0" width="1" height="1" patternContentUnits="objectBoundingBox">)"
-                                              R"(<image width="1" height="1" preserveAspectRatio="none" href="{}"/></pattern>)",
-                    id, marker, doc::PngDataUri(px, iw, ih)));
-            }
-            value = "url(#" + id + ")";
-            return;
-        }
-        // Pattern: on the image's pixels, as painting with it would lay it, turned about the image's centre.
-        if (!s.image || s.image->Empty()) {
-            value = "none";
-            return;
-        }
-        const doc::PatternImage tile = doc::ScalePattern(*s.image, std::clamp(s.scale, 10, 250));
-        // Kept small: the pattern file itself when it is not scaled, else JPEG for opaque tiles and PNG for the rest.
-        std::string image;
-        if (const std::string file = styles_.PatternFile(s.pattern); !file.empty() && s.scale == 100) {
-            std::string ext = std::filesystem::path(file).extension().string();
-            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-            const std::string mime = ext == ".png" ? "image/png" : ext == ".jpg" || ext == ".jpeg" ? "image/jpeg" : ext == ".gif" ? "image/gif" : "";
-            std::ifstream in(file, std::ios::binary);
-            const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            if (!mime.empty() && !bytes.empty())
-                image = doc::DataUri(bytes, mime);
-        }
-        if (image.empty()) {
-            const bool opaque = std::all_of(tile.px.begin(), tile.px.end(), [](const doc::Rgba& p) { return p.a == 255; });
-            image = opaque ? doc::JpegDataUri(tile.px, tile.width, tile.height, 92) : doc::PngDataUri(tile.px, tile.width, tile.height);
-        }
-        const double a = s.angle * std::numbers::pi / 180;
-        const float cs = float(std::cos(a)), sn = float(std::sin(a)), cx = d.Width() / 2.f, cy = d.Height() / 2.f;
-        const Affine turn = Mul(Affine{1, 0, 0, 1, cx, cy}, Mul(Affine{cs, sn, -sn, cs, 0, 0}, Affine{1, 0, 0, 1, -cx, -cy}));
-        const std::string marker = XmlEscape(std::format("pattern;{};{};{}", s.scale, s.angle, s.pattern));
-        // One pattern per placement of the shapes (shapes in one group share theirs).
-        std::map<std::string, std::string> byPlacement;
-        for (const std::string& p : shapes) {
-            const Affine t = Mul(Inverse(geometry[p].toImage), turn);
-            const std::string matrix = std::format("matrix({} {} {} {} {} {})", Num(t[0]), Num(t[1]), Num(t[2]), Num(t[3]), Num(t[4]), Num(t[5]));
-            std::string& id = byPlacement[matrix];
-            if (id.empty()) {
-                id = newId("pictur-pattern");
-                ch.defs.push_back(std::format(R"(<pattern id="{}" data-pictur="{}" patternUnits="userSpaceOnUse" x="0" y="0" width="{}" height="{}" )"
-                                              R"(patternTransform="{}"><image width="{}" height="{}" href="{}"/></pattern>)",
-                    id, marker, tile.width, tile.height, matrix, tile.width, tile.height, image));
-            }
-            perShape[p] = "url(#" + id + ")";
-        }
-        value = perShape[shapes.front()];
-    };
-    if (ch.stroke)
-        paint(stroke, st.stroke, ch.strokeFor);
-    if (ch.fill)
-        paint(fill, st.fill, ch.fillFor);
+    BuildPaints(styles_, svg, d, shapes, geometry, ch.stroke ? &stroke : nullptr, ch.fill ? &fill : nullptr, ch);
 
     const bool changed = ch.stroke || ch.fill || ch.join || ch.miterLimit || ch.strokeWidth || st.name != before.name ||
                          st.visible != before.visible || st.antialias != before.antialias;
@@ -436,6 +445,27 @@ bool VectorDialog::Apply(doc::Document& d)
     d.PushStructureUndo("Vector Properties");
     d.Layers()[size_t(layer_)].markup = std::move(out);
     d.modified = true;
+    return true;
+}
+
+bool VectorDialog::SetPaints(doc::Document& d, int layer, const std::string& path, const Style& stroke, const Style& fill)
+{
+    if (layer < 0 || layer >= d.LayerCount())
+        return false;
+    doc::Layer& l = d.Layers()[size_t(layer)];
+    SvgStyleChange ch;
+    if (!GetSvgObjectStyle(l.markup, path, ch.style))
+        return false;
+    ch.stroke = ch.fill = true;
+    const std::vector<std::string> shapes = SvgShapePaths(l.markup, path);
+    std::map<std::string, Geometry> geometry;
+    for (const std::string& p : shapes)
+        geometry[p] = ShapeGeometry(l.markup, d, p);
+    BuildPaints(styles_, l.markup, d, shapes, geometry, &stroke, &fill, ch);
+    std::string out = l.markup;
+    if (!SetSvgObjectStyle(out, path, ch))
+        return false;
+    l.markup = std::move(out);
     return true;
 }
 

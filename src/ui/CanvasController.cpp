@@ -188,6 +188,17 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         DrawObject(vg, image, r);
     if (draw_.image == image)
         DrawLinePreview(vg, image, r);
+    // Text being typed in the Text Entry dialog.
+    if (textPreviewImage_ == image && !textPreview_.empty()) {
+        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", textPreview_);
+        std::string error;
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x, r.y, image->doc->Width() * image->zoom, image->doc->Height() * image->zoom);
+        nvgTranslate(vg, r.x, r.y);
+        nvgScale(vg, image->zoom, image->zoom);
+        DrawSvg(vg, svg, float(image->doc->Width()), float(image->doc->Height()), error);
+        nvgRestore(vg);
+    }
     // The preset shape being dragged out, as it will be drawn.
     if (action_ == Action::Shape && target_ == image) {
         const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(true));
@@ -640,6 +651,11 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     }
     if (id == "object" && target->IsClassSet("canvas"))
         return StartObject(image, startImage_, shift);
+    if (id == "text" && target->IsClassSet("canvas")) {
+        if (host_.textTool)
+            host_.textTool(image, startImage_);
+        return true;
+    }
     if (id == "draw") {
         // The line just drawn can be resized and rotated by its handles; elsewhere a new line begins.
         if (!draw_.image && target->IsClassSet("canvas") && StartObjectHandle(image, startImage_, shift))

@@ -696,3 +696,21 @@ textarea.text { bevel: sunken; background-color: #ffffff; padding: 3px 3px 2px 3
 #gg-body > div, #gg-body > input, #gg-body > fieldset, #gg-body > select,
 #gp-body > div, #gp-body > input, #gp-body > fieldset { position: absolute; }
 .gg-swatch { bevel: sunken; }
+
+/* ---- Text Entry ------------------------------------------------------------------- */
+#te-body > div, #te-body > input, #te-body > fieldset, #te-body > select { position: absolute; }
+#te-body .vp-style { width: 50px; height: 32px; }
+#te-body .vp-style .arrow { width: 16px; height: 16px; }
+#te-body .off { text-emboss: disabled; }
+#te-body .cp-style.off { pointer-events: none; }
+#te-body .cp-style.off .fill { opacity: 0.5; }
+.te-sample { background-color: #d4d0c8; }
+.te-btn { width: 28px; height: 28px; bevel: raised; text-align: center; line-height: 26px; font-size: 18px; }
+.te-btn:active { bevel: pressed; }
+.te-btn.on { bevel: thin-sunken; pattern: dither; }
+.te-u { text-decoration: underline; }
+.te-s { text-decoration: line-through; }
+.te-box { bevel: sunken; }
+.te-box textarea { width: 100%; height: 100%; box-sizing: border-box; font-size: 18px; }
+#te-eye.on { bevel: thin-sunken; }
+

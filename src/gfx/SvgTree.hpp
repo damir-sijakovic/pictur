@@ -44,6 +44,11 @@ bool GetSvgObjectStyle(const std::string& svg, const std::string& path, SvgObjec
 
 // The shapes at or under an object (their paths), in drawing order.
 std::vector<std::string> SvgShapePaths(const std::string& svg, const std::string& path);
+// The element at an object path, as markup ("" when there is none), and its tag ("text", "rect"...).
+std::string SvgElementMarkup(const std::string& svg, const std::string& path);
+std::string SvgElementName(const std::string& svg, const std::string& path);
+// Puts new markup (one element) in the place of the element at an object path, writing the SVG back.
+bool ReplaceSvgElement(std::string& svg, const std::string& path, const std::string& element);
 // The element with an id, as markup; "" when there is none.
 std::string SvgElementById(const std::string& svg, const std::string& id);
 

@@ -376,6 +376,55 @@
     </div>
 </div>
 
+<!-- Text tool: click on the image -->
+<div class="dialog active" id="dlg-text" style="width: 712px;">
+    <div class="caption"><div class="ctitle">Text Entry</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="te-body" style="position: relative; height: 388px; padding: 0;">
+        <div style="left: 14px; top: 14px;"><u>N</u>ame:</div>
+        <select id="te-font" style="left: 14px; top: 34px; width: 206px;"></select>
+        <div style="left: 14px; top: 68px;">Script:</div>
+        <select id="te-script" style="left: 84px; top: 64px; width: 136px;" tip="Pictur draws Western scripts (no shaping for Arabic or Indic scripts)"><option value="0" selected="">Western</option></select>
+        <div style="left: 238px; top: 14px;"><u>S</u>ize:</div>
+        <div style="left: 238px; top: 34px;"><div class="numedit" id="te-size" value="36" min="1" max="2000" style="width: 62px;"/></div>
+        <div style="left: 318px; top: 14px;">Sample text:</div>
+        <div class="te-sample" paint="text-sample" style="left: 316px; top: 32px; width: 186px; height: 52px;"/>
+        <div style="left: 520px; top: 14px;" status="Extra space between letters, in thousandths of the font size.">Kerning:</div>
+        <div style="left: 520px; top: 34px;"><div class="numedit" id="te-kern" value="0" min="-1000" max="1000" style="width: 70px;"/></div>
+        <div style="left: 614px; top: 14px;" status="Extra space between lines, in pixels.">Leading:</div>
+        <div style="left: 614px; top: 34px;"><div class="numedit" id="te-lead" value="0" min="-1000" max="1000" style="width: 70px;"/></div>
+        <div class="checkrow disabled" style="left: 520px; top: 72px;" tip="The fonts' own kerning is always used"><input type="checkbox" class="checkbox" checked="" disabled=""/><span>Auto kern</span></div>
+        <fieldset style="left: 14px; top: 108px; width: 138px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Styles</div></fieldset>
+        <div style="left: 22px; top: 130px;">Stroke:</div>
+        <div class="cp-style vp-style" id="te-stroke" style="left: 84px; top: 122px;" tip="Text outline (stored in the SVG; Pictur draws text filled only)"><div class="fill" paint="vector-swatch" which="stroke"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
+        <div style="left: 56px; top: 168px;">Fill:</div>
+        <div class="cp-style vp-style" id="te-fill" style="left: 92px; top: 158px;" tip="Text fill: solid color, gradient, pattern or none"><div class="fill" paint="vector-swatch" which="fill"/><div class="arrow" paint="corner-arrow" tip="Style types"/></div>
+        <fieldset style="left: 14px; top: 210px; width: 138px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Textures</div></fieldset>
+        <div class="off" style="left: 22px; top: 232px;">Stroke:</div>
+        <div class="cp-style tex vp-style off" style="left: 84px; top: 224px;" tip="Textures are not available for text"><div class="fill"/><div class="arrow" paint="corner-arrow"/></div>
+        <div class="off" style="left: 56px; top: 270px;">Fill:</div>
+        <div class="cp-style tex vp-style off" style="left: 92px; top: 260px;" tip="Textures are not available for text"><div class="fill"/><div class="arrow" paint="corner-arrow"/></div>
+        <fieldset style="left: 166px; top: 108px; width: 532px; height: 194px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Enter text here</div></fieldset>
+        <div class="te-btn" id="te-bold" style="left: 446px; top: 116px; font-weight: bold;" tip="Bold">B</div>
+        <div class="te-btn" id="te-italic" style="left: 476px; top: 116px; font-style: italic;" tip="Italic">I</div>
+        <div class="te-btn" id="te-under" style="left: 506px; top: 116px;" tip="Underline"><span class="te-u">U</span></div>
+        <div class="te-btn" id="te-strike" style="left: 536px; top: 116px;" tip="Strikethrough"><span class="te-s">S</span></div>
+        <div class="te-btn" id="te-left" paint="align-glyph" align="0" style="left: 584px; top: 116px;" tip="Align left"/>
+        <div class="te-btn" id="te-center" paint="align-glyph" align="1" style="left: 614px; top: 116px;" tip="Center"/>
+        <div class="te-btn" id="te-right" paint="align-glyph" align="2" style="left: 644px; top: 116px;" tip="Align right"/>
+        <div class="te-box" style="left: 174px; top: 148px; width: 516px; height: 146px;"><textarea id="te-text" class="text"></textarea></div>
+        <div class="button" id="te-standard" style="left: 16px; top: 314px; width: 134px; height: 26px;" tip="Plain text: no bold, italic, underline or strikethrough; left aligned">Standard text</div>
+        <fieldset style="left: 166px; top: 308px; width: 532px; height: 40px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Create as</div></fieldset>
+        <div class="checkrow" style="left: 184px; top: 322px;"><input type="radio" class="radio" paint="radio" name="te-as" value="0" id="te-as0" checked=""/><span><u>V</u>ector</span></div>
+        <div class="checkrow" style="left: 312px; top: 322px;"><input type="radio" class="radio" paint="radio" name="te-as" value="1" id="te-as1"/><span>Se<u>l</u>ection</span></div>
+        <div class="checkrow" style="left: 440px; top: 322px;"><input type="radio" class="radio" paint="radio" name="te-as" value="2" id="te-as2"/><span><u>F</u>loating</span></div>
+        <div class="checkrow" style="left: 568px; top: 322px;"><input type="checkbox" class="checkbox" id="te-aa" checked=""/><span><u>A</u>ntialias</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 76px; top: 356px; width: 92px; height: 26px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 196px; top: 356px; width: 92px; height: 26px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 316px; top: 356px; width: 92px; height: 26px;">Help</div>
+        <div class="adj-btn adj-eye" id="te-eye" icon="eye" tip="Show the text on the image while typing" style="left: 594px; top: 360px; width: 32px; height: 20px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Vector Properties: double-click a vector object in the Layer palette -->
 <div class="dialog active" id="dlg-vector" style="width: 470px;">
     <div class="caption"><div class="ctitle">Vector Properties</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>

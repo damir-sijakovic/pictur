@@ -396,4 +396,42 @@ bool SetSvgObjectStyle(std::string& svg, const std::string& path, const SvgStyle
     return true;
 }
 
+std::string SvgElementMarkup(const std::string& svg, const std::string& path)
+{
+    pugi::xml_document doc;
+    if (path.empty() || !doc.load_string(svg.c_str(), kParse))
+        return {};
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el)
+        return {};
+    std::ostringstream out;
+    el.print(out, "", pugi::format_raw);
+    return out.str();
+}
+
+std::string SvgElementName(const std::string& svg, const std::string& path)
+{
+    pugi::xml_document doc;
+    if (path.empty() || !doc.load_string(svg.c_str(), kParse))
+        return {};
+    pugi::xml_node el = Find(doc.document_element(), path);
+    return el ? Local(el.name()) : std::string();
+}
+
+bool ReplaceSvgElement(std::string& svg, const std::string& path, const std::string& element)
+{
+    pugi::xml_document doc, part;
+    if (path.empty() || !doc.load_string(svg.c_str(), kParse) || !part.load_string(element.c_str(), kParse | pugi::parse_ws_pcdata) ||
+        !part.document_element())
+        return false;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el)
+        return false;
+    el.parent().insert_copy_before(part.document_element(), el);
+    el.parent().remove_child(el);
+    svg = Save(doc);
+    return true;
+}
+
 } // namespace pictur
+
