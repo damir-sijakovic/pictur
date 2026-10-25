@@ -48,13 +48,13 @@
     <btn cmd="view.fullpreview" icon="device-desktop" tip="Full Screen Preview" status="Preview the image on a full screen." needs-image="1"/>
     <btn cmd="view.normal" icon="zoom-reset" tip="Normal Viewing (1:1)" status="View the image at its actual size." needs-image="1"/>
     <sep/>
-    <btn cmd="toggle.overview" id="tb-overview" icon="zoom-pan" tip="Toggle Overview Window" status="Show or hide the Overview window." class="checked"/>
+    <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
     <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
     <btn cmd="toggle.colorpanel" id="tb-colorpanel" icon="palette" tip="Toggle Color Panel" status="Show or hide the colour panel." class="checked"/>
     <btn cmd="toggle.swatches" id="tb-swatches" icon="color-swatch" tip="Toggle Color Palette" status="Show or hide the Color Palette: the colours of a palette in resources/palettes." class="checked"/>
     <btn cmd="toggle.histogram" id="tb-histogram" icon="chart-histogram" tip="Toggle Histogram Window" status="Show or hide the Histogram window."/>
     <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Editor" status="Show or hide the Editor, where an HTML, vector or shader layer's source is written."/>
-    <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
+    <btn cmd="toggle.overview" id="tb-overview" icon="zoom-pan" tip="Toggle Overview Window" status="Show or hide the Overview window." class="checked"/>
     <btn cmd="toggle.toolstrip" id="tb-toolstrip" icon="layout-sidebar" tip="Toggle Tool Palette" status="Show or hide the Tool palette." class="checked"/>
     <sep/>
     <btn cmd="help.context" icon="help" tip="Context Help" status="Display help for clicked on buttons, menus and windows."/>

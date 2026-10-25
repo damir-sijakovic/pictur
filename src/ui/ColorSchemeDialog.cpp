@@ -173,6 +173,21 @@ void ColorSchemeDialog::RegisterPainters(NvgRenderer& renderer)
         rect(qx + 1, qy + 1, 62, 16, col("tooltip"));
         text(qx + 6, qy + 9, "Tooltip", col("tooltiptext"));
         hit(qx, qy, 64, 18, "tooltip");
+        // A ruler.
+        const float rx = 362, ry = 132, rw = 120, rh = 16;
+        rect(rx, ry, rw, rh, col("ruler"));
+        hit(rx, ry, rw, rh, "ruler");
+        for (int v = 0; v <= 110; v += 5) {
+            const float t = v % 50 == 0 ? rh : v % 10 == 0 ? 7.f : 3.f;
+            rect(rx + 2 + float(v), ry + rh - t, 1, t, col("rulermarks"));
+        }
+        rect(rx, ry + rh - 1, rw, 1, col("rulermarks"));
+        nvgFontFace(vg, "roboto-400");
+        nvgFontSize(vg, 10);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+        nvgFillColor(vg, col("rulermarks"));
+        for (int v : {0, 50, 100})
+            nvgText(vg, ox + rx + 4 + float(v), oy + ry + 8, std::to_string(v).c_str(), nullptr);
     });
 }
 

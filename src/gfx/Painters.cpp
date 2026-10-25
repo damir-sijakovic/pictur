@@ -41,7 +41,7 @@ void SmallText(NVGcontext* vg, float x, float y, const char* text, int align)
     nvgFontFace(vg, "roboto-400");
     nvgFontSize(vg, 10);
     nvgTextAlign(vg, align);
-    nvgFillColor(vg, Hex(0x000000));
+    nvgFillColor(vg, Hex(scheme::Color("rulermarks")));
     nvgText(vg, std::round(x), std::round(y), text, nullptr);
 }
 
@@ -49,7 +49,9 @@ void SmallText(NVGcontext* vg, float x, float y, const char* text, int align)
 // size and 'zoom' the view scale. Tick spacing adapts to the zoom; numbers at the long ticks.
 void RulerImpl(NVGcontext* vg, const Rect& r, bool horizontal, float offset, float length, float zoom)
 {
-    FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
+    // In the colour scheme's ruler colours.
+    const NVGcolor back = Hex(scheme::Color("ruler")), marks = Hex(scheme::Color("rulermarks"));
+    FillRect(vg, r.x, r.y, r.w, r.h, back);
     static const int steps[] = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000};
     int minor = steps[std::size(steps) - 1], label = minor;
     for (int s : steps)
@@ -73,9 +75,9 @@ void RulerImpl(NVGcontext* vg, const Rect& r, bool horizontal, float offset, flo
             continue;
         float t = i % label == 0 ? (horizontal ? r.h : r.w) : (i % medium == 0 ? 7.f : 3.f);
         if (horizontal)
-            FillRect(vg, r.x + p, r.Bottom() - t, 1, t, Hex(0x000000));
+            FillRect(vg, r.x + p, r.Bottom() - t, 1, t, marks);
         else
-            FillRect(vg, r.Right() - t, r.y + p, t, 1, Hex(0x000000));
+            FillRect(vg, r.Right() - t, r.y + p, t, 1, marks);
         if (i % label == 0) {
             std::string s = std::to_string(i);
             if (horizontal) {
@@ -91,9 +93,9 @@ void RulerImpl(NVGcontext* vg, const Rect& r, bool horizontal, float offset, flo
     }
     // Bottom/right edge line.
     if (horizontal)
-        FillRect(vg, r.x, r.Bottom() - 1, r.w, 1, Hex(0x000000));
+        FillRect(vg, r.x, r.Bottom() - 1, r.w, 1, marks);
     else
-        FillRect(vg, r.Right() - 1, r.y, 1, r.h, Hex(0x000000));
+        FillRect(vg, r.Right() - 1, r.y, 1, r.h, marks);
 }
 
 } // namespace
@@ -194,9 +196,9 @@ void RegisterPainters(NvgRenderer& renderer)
         DrawRuler(vg, r, false, Attr(el, "offset", 0.f), Attr(el, "length", 1e9f), Attr(el, "zoom", 1.f));
     });
     renderer.SetPainter("ruler-corner", [](NVGcontext* vg, Rml::Element*, const Rect& r) {
-        FillRect(vg, r.x, r.y, r.w, r.h, Hex(0xFFFFFF));
-        FillRect(vg, r.x, r.Bottom() - 1, r.w, 1, Hex(0x000000));
-        FillRect(vg, r.Right() - 1, r.y, 1, r.h, Hex(0x000000));
+        FillRect(vg, r.x, r.y, r.w, r.h, Hex(scheme::Color("ruler")));
+        FillRect(vg, r.x, r.Bottom() - 1, r.w, 1, Hex(scheme::Color("rulermarks")));
+        FillRect(vg, r.Right() - 1, r.y, 1, r.h, Hex(scheme::Color("rulermarks")));
     });
 
     // Grey box with a black X: "no colour" / nothing under the cursor.
