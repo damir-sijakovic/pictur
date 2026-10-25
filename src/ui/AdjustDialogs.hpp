@@ -66,6 +66,8 @@ public:
     }
     // Bevel presets: Pictur's (builtin) and the user's folders; Save As (false and why when the name cannot be
     // used), Delete (only the user's).
+    // Dither to Palette's palettes (.gpl files).
+    void SetPaletteDir(std::string dir) { paletteDir_ = std::move(dir); }
     void SetPresetDirs(std::string builtin, std::string user)
     {
         presetDir_ = std::move(builtin);
@@ -100,6 +102,9 @@ private:
     void ShowBevel(const doc::BevelSettings& s); // into the dialog's controls
     void LoadBevelPresets(const std::string& select);
     void SetDialAngle(float x, float y);
+    std::string paletteDir_;
+    std::vector<std::pair<std::string, std::vector<doc::Rgba>>> palettes_; // name, colours (16 or more)
+    void LoadPalettes(const char* selectId); // fills the dialog's palette list
     int bevelShape_ = 0;
     bool bevelOuter_ = false;
     std::string BevelLastKey() const { return bevelOuter_ ? "bevel.last.outer" : "bevel.last"; }
@@ -175,7 +180,7 @@ private:
     std::array<doc::HslEdit, 7> hsl_{};
     int hslShown_ = -1;
     // Gaussian Blur: sizes seen last frame, for the chain link.
-    std::string gaussX_, gaussY_, tileX_, tileY_;
+    std::string gaussX_, gaussY_, tileX_, tileY_, pixelX_, pixelY_;
 };
 
 } // namespace pictur::ui

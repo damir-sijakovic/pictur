@@ -1342,6 +1342,223 @@
     </div>
 </div>
 
+<!-- Colors > Recolor to Palette: a palette of resources/palettes (16 colours or more), no dither -->
+<div class="dialog active adj-dialog" id="dlg-adj-recolor" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Recolor to Palette</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 344px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>P</u>alette:</div>
+        <select id="rc-palette" style="left: 100px; top: 156px; width: 224px;" status="The palette whose colours the image will use."></select>
+        <div id="rc-count" style="left: 100px; top: 182px;"></div>
+        <div style="left: 18px; top: 208px;"><u>M</u>ethod:</div>
+        <select id="rc-method" style="left: 100px; top: 204px; width: 224px;" status="How the picture's colours become the palette's.">
+            <option value="0" selected="">Match colors</option>
+            <option value="1">Histogram match</option>
+            <option value="2">Color groups (palette swap)</option>
+            <option value="3">Lightness (gradient map)</option>
+            <option value="4">Lightness + hue</option>
+            <option value="5">Nearest color</option>
+            <option value="6">Perceptual nearest (CIEDE2000)</option>
+            <option value="7">Hue first</option>
+        </select>
+        <div style="left: 18px; top: 244px;"><u>A</u>mount (%):</div>
+        <div class="trackbar" paint="trackbar" id="rc-amount-t" orient="h" side="before" min="0" max="100" value="100" ticks="11" for="rc-amount" style="left: 120px; top: 240px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="rc-amount" value="100" status="Match colors and Histogram match: how far the colours are moved towards the palette's before choosing." style="left: 264px; top: 242px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 280px;"><u>C</u>lean up:</div>
+        <div class="trackbar" paint="trackbar" id="rc-clean-t" orient="h" side="before" min="0" max="64" value="0" ticks="11" for="rc-clean" style="left: 120px; top: 276px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="rc-clean" value="0" status="Fill specks smaller than this many pixels from around them." style="left: 264px; top: 278px; width: 50px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 310px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 310px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 310px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 309px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Colors > Dither to Palette: a palette of resources/palettes (16 colours or more) and a dither -->
+<div class="dialog active adj-dialog" id="dlg-adj-dither" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Dither to Palette</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>P</u>alette:</div>
+        <select id="dt-palette" style="left: 100px; top: 156px; width: 224px;" status="The palette whose colours the image will use."></select>
+        <div id="dt-count" style="left: 100px; top: 182px;"></div>
+        <div style="left: 18px; top: 208px;"><u>D</u>ither:</div>
+        <select id="dt-dither" style="left: 100px; top: 204px; width: 224px;" status="How the colours the palette lacks are made up from the ones it has.">
+            <option value="0">None (nearest color)</option>
+            <option value="1" selected="">Floyd-Steinberg</option>
+            <option value="2">Jarvis-Judice-Ninke</option>
+            <option value="3">Stucki</option>
+            <option value="4">Burkes</option>
+            <option value="5">Sierra</option>
+            <option value="6">Sierra Lite</option>
+            <option value="7">Atkinson</option>
+            <option value="8">Ordered (Bayer 8x8)</option>
+        </select>
+        <div style="left: 18px; top: 244px;"><u>S</u>trength (%):</div>
+        <div class="trackbar" paint="trackbar" id="dt-strength-t" orient="h" side="before" min="0" max="100" value="100" ticks="11" for="dt-strength" style="left: 120px; top: 240px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="dt-strength" value="100" style="left: 264px; top: 242px; width: 50px; height: 20px;"/>
+        <div class="checkrow" style="left: 120px; top: 270px;" status="Run the error diffusion back and forth along the rows, against streaks."><input type="checkbox" class="checkbox" id="dt-serpentine" checked=""/><span>S<u>e</u>rpentine</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 302px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 302px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 302px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 301px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Kuwahara (G'MIC's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-kuwahara" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Kuwahara</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 262px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>I</u>terations:</div>
+        <div class="trackbar" paint="trackbar" id="ku-iter-t" orient="h" side="before" min="1" max="20" value="2" ticks="11" for="ku-iter" style="left: 130px; top: 156px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="ku-iter" value="2" style="left: 264px; top: 158px; width: 54px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>R</u>adius:</div>
+        <div class="trackbar" paint="trackbar" id="ku-radius-t" orient="h" side="before" min="1" max="30" value="5" ticks="11" for="ku-radius" style="left: 130px; top: 192px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="ku-radius" value="5" style="left: 264px; top: 194px; width: 54px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 228px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 228px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 228px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 227px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Posterize (G'MIC's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-posterize" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Posterize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 410px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>S</u>moothness:</div>
+        <div class="trackbar" paint="trackbar" id="po-smooth-t" orient="h" side="before" min="0" max="8000" value="1500" ticks="11" for="po-smooth" div="10" decimals="1" style="left: 130px; top: 156px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="po-smooth" value="150.0" style="left: 264px; top: 158px; width: 54px; height: 20px;"/>
+        <div style="left: 18px; top: 192px;"><u>E</u>dges (%):</div>
+        <div class="trackbar" paint="trackbar" id="po-edges-t" orient="h" side="before" min="0" max="1000" value="300" ticks="11" for="po-edges" div="10" decimals="1" style="left: 130px; top: 188px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="po-edges" value="30.0" style="left: 264px; top: 190px; width: 54px; height: 20px;"/>
+        <div style="left: 18px; top: 224px;"><u>P</u>aint:</div>
+        <div class="trackbar" paint="trackbar" id="po-paint-t" orient="h" side="before" min="0" max="1000" value="100" ticks="11" for="po-paint" div="100" decimals="2" style="left: 130px; top: 220px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="po-paint" value="1.00" style="left: 264px; top: 222px; width: 54px; height: 20px;"/>
+        <div style="left: 18px; top: 256px;"><u>C</u>olors:</div>
+        <div class="trackbar" paint="trackbar" id="po-colors-t" orient="h" side="before" min="2" max="256" value="12" ticks="11" for="po-colors" style="left: 130px; top: 252px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="po-colors" value="12" style="left: 264px; top: 254px; width: 54px; height: 20px;"/>
+        <div style="left: 18px; top: 288px;"><u>M</u>inimal area:</div>
+        <div class="trackbar" paint="trackbar" id="po-area-t" orient="h" side="before" min="0" max="64" value="0" ticks="11" for="po-area" style="left: 130px; top: 284px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="po-area" value="0" style="left: 264px; top: 286px; width: 54px; height: 20px;"/>
+        <div style="left: 18px; top: 320px;"><u>O</u>utline (%):</div>
+        <div class="trackbar" paint="trackbar" id="po-outline-t" orient="h" side="before" min="0" max="1000" value="0" ticks="11" for="po-outline" div="10" decimals="1" style="left: 130px; top: 316px; width: 126px; height: 22px;"/>
+        <input type="text" class="text" id="po-outline" value="0.0" style="left: 264px; top: 318px; width: 54px; height: 20px;"/>
+        <div class="checkrow" style="left: 130px; top: 348px;" status="Stretch the colours to the full range."><input type="checkbox" class="checkbox" id="po-normalize"/><span><u>N</u>ormalize colors</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 376px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 376px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 376px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 375px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Blockism (G'MIC's, by Arto Huotari): before and after of the whole image (block sizes are
+     relative to it) -->
+<div class="dialog active adj-dialog" id="dlg-fx-blockism" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Blockism</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 458px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 70px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 70px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 156px;">Renders rectangles on to the image.</div>
+        <div style="left: 18px; top: 186px;">Relative <u>s</u>ize:</div>
+        <div class="trackbar" paint="trackbar" id="bk-size-t" orient="h" side="before" min="0" max="2000" value="300" ticks="11" for="bk-size" div="100" decimals="2" style="left: 140px; top: 182px; width: 116px; height: 22px;"/>
+        <input type="text" class="text" id="bk-size" value="3.00" style="left: 264px; top: 184px; width: 56px; height: 20px;"/>
+        <div style="left: 18px; top: 218px;"><u>R</u>atio:</div>
+        <div class="trackbar" paint="trackbar" id="bk-ratio-t" orient="h" side="before" min="100" max="1000" value="160" ticks="11" for="bk-ratio" div="100" decimals="2" style="left: 140px; top: 214px; width: 116px; height: 22px;"/>
+        <input type="text" class="text" id="bk-ratio" value="1.60" style="left: 264px; top: 216px; width: 56px; height: 20px;"/>
+        <div style="left: 18px; top: 250px;">Size <u>v</u>ariance:</div>
+        <div class="trackbar" paint="trackbar" id="bk-var-t" orient="h" side="before" min="0" max="1000" value="50" ticks="11" for="bk-var" div="100" decimals="2" style="left: 140px; top: 246px; width: 116px; height: 22px;"/>
+        <input type="text" class="text" id="bk-var" value="0.50" style="left: 264px; top: 248px; width: 56px; height: 20px;"/>
+        <div style="left: 18px; top: 282px;">Relative block <u>c</u>ount:</div>
+        <div class="trackbar" paint="trackbar" id="bk-count-t" orient="h" side="before" min="0" max="500" value="50" ticks="11" for="bk-count" style="left: 140px; top: 278px; width: 116px; height: 22px;"/>
+        <input type="text" class="text" id="bk-count" value="50" style="left: 264px; top: 280px; width: 56px; height: 20px;"/>
+        <div style="left: 18px; top: 314px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="bk-op-t" orient="h" side="before" min="0" max="100" value="50" ticks="11" for="bk-op" div="100" decimals="2" style="left: 140px; top: 310px; width: 116px; height: 22px;"/>
+        <input type="text" class="text" id="bk-op" value="0.50" style="left: 264px; top: 312px; width: 56px; height: 20px;"/>
+        <div style="left: 18px; top: 346px;"><u>F</u>lip tolerance:</div>
+        <div class="trackbar" paint="trackbar" id="bk-flip-t" orient="h" side="before" min="0" max="255" value="64" ticks="11" for="bk-flip" style="left: 140px; top: 342px; width: 116px; height: 22px;"/>
+        <input type="text" class="text" id="bk-flip" value="64" style="left: 264px; top: 344px; width: 56px; height: 20px;"/>
+        <div class="checkrow" style="left: 140px; top: 372px;" status="Lay the blocks down where they would stand, and stand them where they would lie."><input type="checkbox" class="checkbox" id="bk-reverse"/><span>Re<u>v</u>erse flip</span></div>
+        <div style="left: 18px; top: 402px;">Color<u>s</u>pace:</div>
+        <select id="bk-space" style="left: 140px; top: 398px; width: 116px;" status="Lab: separate blocks for lightness and the two colour axes. RGB: one set of blocks.">
+            <option value="0" selected="">Lab</option>
+            <option value="1">RGB</option>
+        </select>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 428px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 428px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 428px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 427px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Raindrops (Krita's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-raindrops" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Raindrops</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 300px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>D</u>rop size:</div>
+        <div class="trackbar" paint="trackbar" id="rd-size-t" orient="h" side="before" min="1" max="200" value="80" ticks="11" for="rd-size" style="left: 120px; top: 156px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="rd-size" value="80" style="left: 264px; top: 158px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>N</u>umber of drops:</div>
+        <div class="trackbar" paint="trackbar" id="rd-count-t" orient="h" side="before" min="1" max="500" value="80" ticks="11" for="rd-count" style="left: 120px; top: 192px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="rd-count" value="80" style="left: 264px; top: 194px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;"><u>F</u>ish eyes:</div>
+        <div class="trackbar" paint="trackbar" id="rd-fish-t" orient="h" side="before" min="1" max="100" value="30" ticks="11" for="rd-fish" style="left: 120px; top: 228px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="rd-fish" value="30" style="left: 264px; top: 230px; width: 50px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 266px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 266px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 266px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 265px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Blur > Pixelize (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-pixelize" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Pixelize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 300px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;">Pixel <u>w</u>idth:</div>
+        <div class="trackbar" paint="trackbar" id="px-w-t" orient="h" side="before" min="1" max="500" value="16" ticks="11" for="px-w" style="left: 106px; top: 156px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="px-w" value="16" style="left: 264px; top: 158px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;">Pixel <u>h</u>eight:</div>
+        <div class="trackbar" paint="trackbar" id="px-h-t" orient="h" side="before" min="1" max="500" value="16" ticks="11" for="px-h" style="left: 106px; top: 192px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="px-h" value="16" style="left: 264px; top: 194px; width: 50px; height: 20px;"/>
+        <div class="checkrow" style="left: 106px; top: 224px;" status="Keep the blocks square: one value sets both."><input type="checkbox" class="checkbox" id="px-link"/><span><u>L</u>ink</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 262px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 262px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 262px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 261px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > Artistic > Waterpixels (GIMP's) -->
 <div class="dialog active adj-dialog" id="dlg-fx-waterpixels" style="width: 342px;">
     <div class="caption"><div class="ctitle">Waterpixels</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>

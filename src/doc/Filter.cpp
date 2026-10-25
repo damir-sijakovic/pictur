@@ -7,6 +7,10 @@
 #include <cstdint>
 #include <thread>
 #include <queue>
+#include <random>
+#include <deque>
+#include <functional>
+#include <unordered_map>
 
 namespace pictur::doc {
 
@@ -790,6 +794,1035 @@ void Oilify(std::vector<Rgba>& px, int w, int h, int radius, int exponent, int i
         pool.emplace_back(rows, h * t / threads, h * (t + 1) / threads);
     for (std::thread& t : pool)
         t.join();
+}
+
+namespace {
+
+// sRGB (0..255) and CIE Lab (D65; L 0..100) both ways.
+std::array<double, 3> ToLab(const Rgba& p)
+{
+    auto lin = [](double c) {
+        c /= 255.0;
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    auto f = [](double t) { return t > 216.0 / 24389 ? std::cbrt(t) : (24389.0 / 27 * t + 16) / 116; };
+    const double r = lin(p.r), g = lin(p.g), b = lin(p.b);
+    const double fx = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), fy = f(0.2126 * r + 0.7152 * g + 0.0722 * b),
+                 fz = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return {116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)};
+}
+
+std::array<uint8_t, 3> FromLab(double l, double a, double b)
+{
+    const double fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+    auto inv = [](double t) { return t * t * t > 216.0 / 24389 ? t * t * t : (116 * t - 16) / (24389.0 / 27); };
+    const double x = inv(fx) * 0.95047, y = inv(fy), z = inv(fz) * 1.08883;
+    const double rgb[3] = {3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.2040 * y + 1.0570 * z};
+    std::array<uint8_t, 3> out;
+    for (int i = 0; i < 3; ++i) {
+        const double c = std::clamp(rgb[i], 0.0, 1.0);
+        out[size_t(i)] = uint8_t(std::lround(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * std::pow(c, 1 / 2.4) - 0.055)));
+    }
+    return out;
+}
+
+} // namespace
+
+void Blockism(std::vector<Rgba>& px, int w, int h, double relativeSize, double ratio, double variance, int relativeCount, double opacity,
+    int flipTolerance, bool reverseFlip, bool lab)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    // Block sizes: the width, the height (the ratio times it), and the largest of each with the variance.
+    const int xSize = std::max(1, int(std::clamp(relativeSize, 0.0, 20.0) / 100 * w));
+    const double r = std::clamp(ratio, 1.0, 10.0);
+    const int ySize = int(r * xSize);
+    const int maxX = int(xSize + int(std::clamp(variance, 0.0, 10.0) * xSize)), maxY = int(maxX * r);
+    const int blocks = int(std::clamp(relativeCount, 0, 500) / 100.0 * std::max(w, h));
+    const float alpha = float(std::clamp(opacity, 0.0, 1.0));
+    // The channels the blocks are drawn on: L, a and b each on its own; or red, green and blue together.
+    const int planes = lab ? 3 : 1, depth = lab ? 1 : 3;
+    std::vector<std::vector<float>> channel(3, std::vector<float>(size_t(w) * h));
+    for (size_t i = 0; i < px.size(); ++i) {
+        if (lab) {
+            const auto c = ToLab(px[i]);
+            for (int k = 0; k < 3; ++k)
+                channel[size_t(k)][i] = float(c[size_t(k)]);
+        } else {
+            channel[0][i] = px[i].r, channel[1][i] = px[i].g, channel[2][i] = px[i].b;
+        }
+    }
+    std::mt19937 random(20121007u);
+    std::uniform_real_distribution<double> unit(-1, 1);
+    for (int plane = 0; plane < planes; ++plane) {
+        // The colours come from the picture as it was, not from blocks already drawn.
+        std::vector<std::vector<float>> from;
+        for (int k = 0; k < depth; ++k)
+            from.push_back(channel[size_t(plane + k)]);
+        for (int n = 0; n < blocks; ++n) {
+            const int x = std::uniform_int_distribution<int>(0, w - 1)(random), y = std::uniform_int_distribution<int>(0, h - 1)(random);
+            const float value = from[0][size_t(y) * w + x];
+            int bw = int(std::abs(xSize + (maxX - xSize) * unit(random))), bh = int(std::abs(ySize + (maxY - ySize) * unit(random)));
+            // Upright above the tolerance (below it with Reverse flip), else lying down.
+            if (reverseFlip ? value >= flipTolerance : value <= flipTolerance)
+                std::swap(bw, bh);
+            const int x0 = x - bw / 2, y0 = y - bh / 2, x1 = x0 + bw, y1 = y0 + bh;
+            for (int yy = std::max(0, y0); yy <= std::min(h - 1, y1); ++yy)
+                for (int xx = std::max(0, x0); xx <= std::min(w - 1, x1); ++xx)
+                    for (int k = 0; k < depth; ++k) {
+                        float& c = channel[size_t(plane + k)][size_t(yy) * w + xx];
+                        c += (from[size_t(k)][size_t(y) * w + x] - c) * alpha;
+                    }
+        }
+    }
+    for (size_t i = 0; i < px.size(); ++i) {
+        if (lab) {
+            const auto c = FromLab(channel[0][i], channel[1][i], channel[2][i]);
+            px[i] = {c[0], c[1], c[2], px[i].a};
+        } else {
+            auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+            px[i] = {ch(channel[0][i]), ch(channel[1][i]), ch(channel[2][i]), px[i].a};
+        }
+    }
+}
+
+namespace {
+
+// Rows [0, h) in bands, one band to a thread.
+void ParallelRows(int h, const std::function<void(int, int)>& rows)
+{
+    const int threads = std::clamp(int(std::thread::hardware_concurrency()), 1, std::max(1, h / 8));
+    std::vector<std::thread> pool;
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back(rows, h * t / threads, h * (t + 1) / threads);
+    for (std::thread& t : pool)
+        t.join();
+}
+
+// A box of 'size' (centred, edges repeated) over float planes: the max, min or mean, separably.
+enum class BoxOp { Max, Min, Mean };
+void Box(std::vector<float>& plane, int w, int h, int size, BoxOp op)
+{
+    const int lo = -(size - 1) / 2, hi = size / 2;
+    std::vector<float> tmp(plane.size());
+    auto pass = [&](const std::vector<float>& in, std::vector<float>& out, bool across) {
+        ParallelRows(h, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y)
+                for (int x = 0; x < w; ++x) {
+                    float acc = op == BoxOp::Max ? -1e30f : op == BoxOp::Min ? 1e30f : 0.f;
+                    for (int k = lo; k <= hi; ++k) {
+                        const float v = across ? in[size_t(y) * w + std::clamp(x + k, 0, w - 1)] : in[size_t(std::clamp(y + k, 0, h - 1)) * w + x];
+                        acc = op == BoxOp::Max ? std::max(acc, v) : op == BoxOp::Min ? std::min(acc, v) : acc + v;
+                    }
+                    out[size_t(y) * w + x] = op == BoxOp::Mean ? acc / float(size) : acc;
+                }
+        });
+    };
+    pass(plane, tmp, true);
+    pass(tmp, plane, false);
+}
+
+} // namespace
+
+namespace {
+
+// The nearest of a set of points in three dimensions (colours: red, green, blue; or Lab), fast for large palettes:
+// a k-d tree.
+class NearestColor {
+public:
+    explicit NearestColor(const std::vector<Rgba>& colors)
+    {
+        for (const Rgba& c : colors)
+            points_.push_back({float(c.r), float(c.g), float(c.b)});
+        Build();
+    }
+    explicit NearestColor(std::vector<std::array<float, 3>> points) : points_(std::move(points)) { Build(); }
+    int Find(float a, float b, float c) const
+    {
+        int best = 0;
+        float bestD = 1e30f;
+        const float q[3] = {a, b, c};
+        Search(0, int(order_.size()), 0, q, best, bestD);
+        return best;
+    }
+    // The 'k' nearest (closest first; fewer when there are fewer points).
+    std::vector<int> FindNearest(float a, float b, float c, int k) const
+    {
+        std::vector<std::pair<float, int>> found; // a max-heap of the best so far
+        const float q[3] = {a, b, c};
+        SearchK(0, int(order_.size()), 0, q, size_t(std::max(1, k)), found);
+        std::sort_heap(found.begin(), found.end());
+        std::vector<int> out;
+        for (const auto& f : found)
+            out.push_back(f.second);
+        return out;
+    }
+
+private:
+    void Build()
+    {
+        order_.resize(points_.size());
+        for (size_t i = 0; i < order_.size(); ++i)
+            order_[i] = int(i);
+        Build(0, int(order_.size()), 0);
+    }
+    void Build(int lo, int hi, int axis)
+    {
+        if (hi - lo <= 1)
+            return;
+        const int mid = (lo + hi) / 2;
+        std::nth_element(order_.begin() + lo, order_.begin() + mid, order_.begin() + hi,
+            [&](int a, int b) { return points_[size_t(a)][size_t(axis)] < points_[size_t(b)][size_t(axis)]; });
+        Build(lo, mid, (axis + 1) % 3);
+        Build(mid + 1, hi, (axis + 1) % 3);
+    }
+    void Search(int lo, int hi, int axis, const float* q, int& best, float& bestD) const
+    {
+        if (lo >= hi)
+            return;
+        const int mid = (lo + hi) / 2;
+        const auto& p = points_[size_t(order_[size_t(mid)])];
+        const float d0 = q[0] - p[0], d1 = q[1] - p[1], d2 = q[2] - p[2], d = d0 * d0 + d1 * d1 + d2 * d2;
+        if (d < bestD)
+            bestD = d, best = order_[size_t(mid)];
+        const float diff = q[axis] - p[size_t(axis)];
+        const int next = (axis + 1) % 3;
+        if (diff < 0) {
+            Search(lo, mid, next, q, best, bestD);
+            if (diff * diff < bestD)
+                Search(mid + 1, hi, next, q, best, bestD);
+        } else {
+            Search(mid + 1, hi, next, q, best, bestD);
+            if (diff * diff < bestD)
+                Search(lo, mid, next, q, best, bestD);
+        }
+    }
+    void SearchK(int lo, int hi, int axis, const float* q, size_t k, std::vector<std::pair<float, int>>& found) const
+    {
+        if (lo >= hi)
+            return;
+        const int mid = (lo + hi) / 2;
+        const auto& p = points_[size_t(order_[size_t(mid)])];
+        const float d0 = q[0] - p[0], d1 = q[1] - p[1], d2 = q[2] - p[2], d = d0 * d0 + d1 * d1 + d2 * d2;
+        if (found.size() < k) {
+            found.push_back({d, order_[size_t(mid)]});
+            std::push_heap(found.begin(), found.end());
+        } else if (d < found.front().first) {
+            std::pop_heap(found.begin(), found.end());
+            found.back() = {d, order_[size_t(mid)]};
+            std::push_heap(found.begin(), found.end());
+        }
+        const float diff = q[axis] - p[size_t(axis)];
+        const int next = (axis + 1) % 3;
+        const bool left = diff < 0;
+        SearchK(left ? lo : mid + 1, left ? mid : hi, next, q, k, found);
+        if (found.size() < k || diff * diff < found.front().first)
+            SearchK(left ? mid + 1 : lo, left ? hi : mid, next, q, k, found);
+    }
+    std::vector<std::array<float, 3>> points_;
+    std::vector<int> order_;
+};
+
+// CIEDE2000: how different two Lab colours look.
+double DeltaE2000(const std::array<float, 3>& c1, const std::array<float, 3>& c2)
+{
+    constexpr double pi = std::numbers::pi, deg = pi / 180;
+    const double l1 = c1[0], a1 = c1[1], b1 = c1[2], l2 = c2[0], a2 = c2[1], b2 = c2[2];
+    const double cbar = (std::hypot(a1, b1) + std::hypot(a2, b2)) / 2, c7 = std::pow(cbar, 7);
+    const double g = 0.5 * (1 - std::sqrt(c7 / (c7 + std::pow(25.0, 7))));
+    const double ap1 = a1 * (1 + g), ap2 = a2 * (1 + g), cp1 = std::hypot(ap1, b1), cp2 = std::hypot(ap2, b2);
+    auto hue = [&](double b, double ap) {
+        if (b == 0 && ap == 0)
+            return 0.0;
+        const double h = std::atan2(b, ap);
+        return h < 0 ? h + 2 * pi : h;
+    };
+    const double hp1 = hue(b1, ap1), hp2 = hue(b2, ap2);
+    const double dl = l2 - l1, dc = cp2 - cp1;
+    double dh = 0;
+    if (cp1 * cp2 != 0) {
+        dh = hp2 - hp1;
+        if (dh > pi)
+            dh -= 2 * pi;
+        else if (dh < -pi)
+            dh += 2 * pi;
+    }
+    const double dH = 2 * std::sqrt(cp1 * cp2) * std::sin(dh / 2);
+    const double lbar = (l1 + l2) / 2, cpbar = (cp1 + cp2) / 2;
+    double hbar = hp1 + hp2;
+    if (cp1 * cp2 != 0) {
+        if (std::abs(hp1 - hp2) > pi)
+            hbar += hbar < 2 * pi ? 2 * pi : -2 * pi;
+        hbar /= 2;
+    }
+    const double t = 1 - 0.17 * std::cos(hbar - 30 * deg) + 0.24 * std::cos(2 * hbar) + 0.32 * std::cos(3 * hbar + 6 * deg) -
+                     0.20 * std::cos(4 * hbar - 63 * deg);
+    const double dtheta = 30 * deg * std::exp(-std::pow((hbar / deg - 275) / 25, 2));
+    const double cp7 = std::pow(cpbar, 7), rc = 2 * std::sqrt(cp7 / (cp7 + std::pow(25.0, 7)));
+    const double sl = 1 + 0.015 * (lbar - 50) * (lbar - 50) / std::sqrt(20 + (lbar - 50) * (lbar - 50));
+    const double sc = 1 + 0.045 * cpbar, sh = 1 + 0.015 * cpbar * t, rt = -std::sin(2 * dtheta) * rc;
+    const double x = dl / sl, y = dc / sc, z = dH / sh;
+    return std::sqrt(x * x + y * y + z * z + rt * y * z);
+}
+
+// The best one-to-one pairing of rows with columns (rows <= columns) for the least total cost (the Hungarian
+// algorithm, in its potentials form): each row's column.
+std::vector<int> AssignMinCost(const std::vector<std::vector<double>>& cost)
+{
+    const int rows = int(cost.size()), cols = rows ? int(cost[0].size()) : 0;
+    constexpr double inf = 1e300;
+    std::vector<double> u(size_t(rows) + 1), v(size_t(cols) + 1);
+    std::vector<int> p(size_t(cols) + 1), way(size_t(cols) + 1);
+    for (int i = 1; i <= rows; ++i) {
+        p[0] = i;
+        int j0 = 0;
+        std::vector<double> minv(size_t(cols) + 1, inf);
+        std::vector<uint8_t> used(size_t(cols) + 1, 0);
+        do {
+            used[size_t(j0)] = 1;
+            const int i0 = p[size_t(j0)];
+            double delta = inf;
+            int j1 = 0;
+            for (int j = 1; j <= cols; ++j)
+                if (!used[size_t(j)]) {
+                    const double cur = cost[size_t(i0 - 1)][size_t(j - 1)] - u[size_t(i0)] - v[size_t(j)];
+                    if (cur < minv[size_t(j)])
+                        minv[size_t(j)] = cur, way[size_t(j)] = j0;
+                    if (minv[size_t(j)] < delta)
+                        delta = minv[size_t(j)], j1 = j;
+                }
+            for (int j = 0; j <= cols; ++j)
+                if (used[size_t(j)])
+                    u[size_t(p[size_t(j)])] += delta, v[size_t(j)] -= delta;
+                else
+                    minv[size_t(j)] -= delta;
+            j0 = j1;
+        } while (p[size_t(j0)] != 0);
+        do {
+            const int j1 = way[size_t(j0)];
+            p[size_t(j0)] = p[size_t(j1)];
+            j0 = j1;
+        } while (j0);
+    }
+    std::vector<int> assign(size_t(rows), 0);
+    for (int j = 1; j <= cols; ++j)
+        if (p[size_t(j)] > 0)
+            assign[size_t(p[size_t(j)] - 1)] = j - 1;
+    return assign;
+}
+
+// Regions (4-connected runs of one index) of fewer than 'minArea' pixels take the indices around them, filled from
+// outside in. Indices below -1 are outside every region: never grouped, filled or filled from.
+void FillSmallRegions(std::vector<int>& index, int w, int h, int minArea)
+{
+    if (minArea <= 1)
+        return;
+    const size_t n = index.size();
+    std::vector<uint8_t> seen(n, 0);
+    std::vector<int> stack;
+    std::vector<size_t> members;
+    for (size_t s0 = 0; s0 < n; ++s0) {
+        if (seen[s0] || index[s0] < 0)
+            continue;
+        members.clear();
+        stack.push_back(int(s0));
+        seen[s0] = 1;
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            members.push_back(size_t(i));
+            const int x = i % w, y = i / w;
+            const int nb[4] = {x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < h ? i + w : -1};
+            for (int j : nb)
+                if (j >= 0 && !seen[size_t(j)] && index[size_t(j)] == index[s0]) {
+                    seen[size_t(j)] = 1;
+                    stack.push_back(j);
+                }
+        }
+        if (int(members.size()) < minArea)
+            for (size_t i : members)
+                index[i] = -1; // to fill
+    }
+    std::deque<int> front;
+    for (size_t i = 0; i < n; ++i)
+        if (index[i] >= 0)
+            front.push_back(int(i));
+    while (!front.empty()) {
+        const int i = front.front();
+        front.pop_front();
+        const int x = i % w, y = i / w;
+        const int nb[4] = {x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < h ? i + w : -1};
+        for (int j : nb)
+            if (j >= 0 && index[size_t(j)] == -1) {
+                index[size_t(j)] = index[size_t(i)];
+                front.push_back(j);
+            }
+    }
+}
+
+} // namespace
+
+void DitherToPalette(std::vector<Rgba>& px, int w, int h, const std::vector<Rgba>& palette, Dither dither, double strength, bool serpentine)
+{
+    if (w <= 0 || h <= 0 || palette.empty())
+        return;
+    const NearestColor nearest(palette);
+    const float amount = float(std::clamp(strength, 0.0, 100.0) / 100);
+    if (dither == Dither::None || dither == Dither::Bayer) {
+        // Ordered: a threshold pattern nudges each pixel by up to about the gap between the palette's colours.
+        static const int bayer[8][8] = {{0, 32, 8, 40, 2, 34, 10, 42}, {48, 16, 56, 24, 50, 18, 58, 26}, {12, 44, 4, 36, 14, 46, 6, 38},
+            {60, 28, 52, 20, 62, 30, 54, 22}, {3, 35, 11, 43, 1, 33, 9, 41}, {51, 19, 59, 27, 49, 17, 57, 25}, {15, 47, 7, 39, 13, 45, 5, 37},
+            {63, 31, 55, 23, 61, 29, 53, 21}};
+        const float spread = dither == Dither::Bayer ? 255.f / std::cbrt(float(palette.size())) * amount : 0.f;
+        ParallelRows(h, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y)
+                for (int x = 0; x < w; ++x) {
+                    Rgba& p = px[size_t(y) * w + x];
+                    if (p.a == 0)
+                        continue;
+                    const float t = (bayer[y & 7][x & 7] + 0.5f) / 64.f - 0.5f;
+                    const Rgba& c = palette[size_t(nearest.Find(p.r + t * spread, p.g + t * spread, p.b + t * spread))];
+                    p = {c.r, c.g, c.b, p.a};
+                }
+        });
+        return;
+    }
+    // Error diffusion: each pixel's difference from its colour passed on to the pixels not yet done.
+    struct Tap {
+        int dx, dy;
+        float weight;
+    };
+    std::vector<Tap> taps;
+    switch (dither) {
+    case Dither::FloydSteinberg: taps = {{1, 0, 7 / 16.f}, {-1, 1, 3 / 16.f}, {0, 1, 5 / 16.f}, {1, 1, 1 / 16.f}}; break;
+    case Dither::JarvisJudiceNinke:
+        taps = {{1, 0, 7 / 48.f}, {2, 0, 5 / 48.f}, {-2, 1, 3 / 48.f}, {-1, 1, 5 / 48.f}, {0, 1, 7 / 48.f}, {1, 1, 5 / 48.f}, {2, 1, 3 / 48.f},
+            {-2, 2, 1 / 48.f}, {-1, 2, 3 / 48.f}, {0, 2, 5 / 48.f}, {1, 2, 3 / 48.f}, {2, 2, 1 / 48.f}};
+        break;
+    case Dither::Stucki:
+        taps = {{1, 0, 8 / 42.f}, {2, 0, 4 / 42.f}, {-2, 1, 2 / 42.f}, {-1, 1, 4 / 42.f}, {0, 1, 8 / 42.f}, {1, 1, 4 / 42.f}, {2, 1, 2 / 42.f},
+            {-2, 2, 1 / 42.f}, {-1, 2, 2 / 42.f}, {0, 2, 4 / 42.f}, {1, 2, 2 / 42.f}, {2, 2, 1 / 42.f}};
+        break;
+    case Dither::Burkes:
+        taps = {{1, 0, 8 / 32.f}, {2, 0, 4 / 32.f}, {-2, 1, 2 / 32.f}, {-1, 1, 4 / 32.f}, {0, 1, 8 / 32.f}, {1, 1, 4 / 32.f}, {2, 1, 2 / 32.f}};
+        break;
+    case Dither::Sierra:
+        taps = {{1, 0, 5 / 32.f}, {2, 0, 3 / 32.f}, {-2, 1, 2 / 32.f}, {-1, 1, 4 / 32.f}, {0, 1, 5 / 32.f}, {1, 1, 4 / 32.f}, {2, 1, 2 / 32.f},
+            {-1, 2, 2 / 32.f}, {0, 2, 3 / 32.f}, {1, 2, 2 / 32.f}};
+        break;
+    case Dither::SierraLite: taps = {{1, 0, 2 / 4.f}, {-1, 1, 1 / 4.f}, {0, 1, 1 / 4.f}}; break;
+    default: // Atkinson: three quarters of the error passed on, for crisper results
+        taps = {{1, 0, 1 / 8.f}, {2, 0, 1 / 8.f}, {-1, 1, 1 / 8.f}, {0, 1, 1 / 8.f}, {1, 1, 1 / 8.f}, {0, 2, 1 / 8.f}};
+        break;
+    }
+    // Three rows of carried error (the kernels reach two rows down).
+    std::vector<std::array<float, 3>> carry(size_t(w) * 3, std::array<float, 3>{});
+    for (int y = 0; y < h; ++y) {
+        const bool back = serpentine && (y & 1);
+        auto row = [&](int dy) { return &carry[size_t((y + dy) % 3) * w]; };
+        for (int k = 0; k < w; ++k) {
+            const int x = back ? w - 1 - k : k;
+            Rgba& p = px[size_t(y) * w + x];
+            std::array<float, 3>& e = row(0)[x];
+            if (p.a != 0) {
+                const float r = std::clamp(p.r + e[0], 0.f, 255.f), g = std::clamp(p.g + e[1], 0.f, 255.f), b = std::clamp(p.b + e[2], 0.f, 255.f);
+                const Rgba& c = palette[size_t(nearest.Find(r, g, b))];
+                const float err[3] = {(r - c.r) * amount, (g - c.g) * amount, (b - c.b) * amount};
+                for (const Tap& t : taps) {
+                    const int nx = x + (back ? -t.dx : t.dx), ny = y + t.dy;
+                    if (nx < 0 || nx >= w || ny >= h)
+                        continue;
+                    auto& n = row(t.dy)[nx];
+                    n[0] += err[0] * t.weight, n[1] += err[1] * t.weight, n[2] += err[2] * t.weight;
+                }
+                p = {c.r, c.g, c.b, p.a};
+            }
+            e = {0, 0, 0};
+        }
+    }
+}
+
+void RecolorToPalette(std::vector<Rgba>& px, int w, int h, const std::vector<Rgba>& palette, Recolor method, double amount, int cleanUp)
+{
+    if (w <= 0 || h <= 0 || palette.empty())
+        return;
+    const size_t n = px.size(), colors = palette.size();
+    const double move = std::clamp(amount, 0.0, 100.0) / 100;
+    std::vector<std::array<float, 3>> paletteLab, lab(n);
+    for (const Rgba& c : palette) {
+        const auto l = ToLab(c);
+        paletteLab.push_back({float(l[0]), float(l[1]), float(l[2])});
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const auto l = ToLab(px[i]);
+        lab[i] = {float(l[0]), float(l[1]), float(l[2])};
+    }
+    auto visible = [&](size_t i) { return px[i].a != 0; };
+    auto everything = [](size_t) { return true; };
+    // Each pixel's palette entry (-2: transparent, left alone).
+    std::vector<int> index(n, -2);
+    // Average and spread of Lab, over the points 'use' takes.
+    auto stats = [](const std::vector<std::array<float, 3>>& points, const std::function<bool(size_t)>& use) {
+        std::array<double, 3> mean{}, sq{};
+        double count = 0;
+        for (size_t i = 0; i < points.size(); ++i)
+            if (use(i)) {
+                for (int c = 0; c < 3; ++c)
+                    mean[size_t(c)] += points[i][size_t(c)], sq[size_t(c)] += double(points[i][size_t(c)]) * points[i][size_t(c)];
+                ++count;
+            }
+        std::array<double, 3> sd{};
+        for (int c = 0; c < 3; ++c) {
+            mean[size_t(c)] /= std::max(1.0, count);
+            sd[size_t(c)] = std::sqrt(std::max(0.0, sq[size_t(c)] / std::max(1.0, count) - mean[size_t(c)] * mean[size_t(c)]));
+        }
+        return std::pair{mean, sd};
+    };
+    // Points moved ('amount' of the way) so their average and spread are the palette's.
+    auto matched = [&](std::vector<std::array<float, 3>> points, const std::function<bool(size_t)>& use) {
+        const auto [im, is] = stats(points, use);
+        const auto [pm, ps] = stats(paletteLab, everything);
+        for (auto& p : points)
+            for (int c = 0; c < 3; ++c) {
+                const double to = (p[size_t(c)] - im[size_t(c)]) * (is[size_t(c)] > 1e-6 ? ps[size_t(c)] / is[size_t(c)] : 1) + pm[size_t(c)];
+                p[size_t(c)] = float(p[size_t(c)] + (to - p[size_t(c)]) * move);
+            }
+        return points;
+    };
+    // Every visible pixel: the nearest of 'points' (the palette's entries, in its order) to its 'query' point.
+    auto nearestOf = [&](const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& query) {
+        const NearestColor nearest(points);
+        ParallelRows(h, [&](int y0, int y1) {
+            for (size_t i = size_t(y0) * w; i < size_t(y1) * w; ++i)
+                if (visible(i))
+                    index[i] = nearest.Find(query[i][0], query[i][1], query[i][2]);
+        });
+    };
+    // Each lightness level's place among the picture's pixels (0..1), and the palette dark to light.
+    auto lightnessRanks = [&]() {
+        long hist[256] = {}, count = 0;
+        for (size_t i = 0; i < n; ++i)
+            if (visible(i)) {
+                ++hist[std::clamp(int(lab[i][0] * 2.55f), 0, 255)];
+                ++count;
+            }
+        std::vector<double> rankOf(256);
+        long below = 0;
+        for (int v = 0; v < 256; ++v) {
+            rankOf[size_t(v)] = count ? (below + hist[v] / 2.0) / double(count) : v / 255.0;
+            below += hist[v];
+        }
+        return rankOf;
+    };
+    auto level = [&](size_t i) { return size_t(std::clamp(int(lab[i][0] * 2.55f), 0, 255)); };
+    std::vector<int> byLightness(colors);
+    for (size_t i = 0; i < colors; ++i)
+        byLightness[i] = int(i);
+    std::stable_sort(byLightness.begin(), byLightness.end(), [&](int a, int b) { return paletteLab[size_t(a)][0] < paletteLab[size_t(b)][0]; });
+
+    switch (method) {
+    case Recolor::Match: nearestOf(paletteLab, matched(lab, visible)); break;
+    case Recolor::Nearest: nearestOf(paletteLab, lab); break;
+    case Recolor::Histogram: {
+        // Each Lab channel's values moved to the same place in the palette's (all its colours counting alike).
+        std::vector<std::array<float, 3>> moved = lab;
+        for (int c = 0; c < 3; ++c) {
+            std::vector<float> mine, theirs;
+            for (size_t i = 0; i < n; ++i)
+                if (visible(i))
+                    mine.push_back(lab[i][size_t(c)]);
+            for (const auto& p : paletteLab)
+                theirs.push_back(p[size_t(c)]);
+            if (mine.empty())
+                break;
+            std::sort(mine.begin(), mine.end());
+            std::sort(theirs.begin(), theirs.end());
+            for (size_t i = 0; i < n; ++i)
+                if (visible(i)) {
+                    const double q = double(std::lower_bound(mine.begin(), mine.end(), lab[i][size_t(c)]) - mine.begin()) / double(mine.size());
+                    const double at = q * double(theirs.size() - 1);
+                    const size_t k = size_t(at);
+                    const double to = k + 1 < theirs.size() ? theirs[k] + (theirs[k + 1] - theirs[k]) * (at - double(k)) : theirs.back();
+                    moved[i][size_t(c)] = float(lab[i][size_t(c)] + (to - lab[i][size_t(c)]) * move);
+                }
+        }
+        nearestOf(paletteLab, moved);
+        break;
+    }
+    case Recolor::Lightness: {
+        const std::vector<double> rankOf = lightnessRanks();
+        for (size_t i = 0; i < n; ++i)
+            if (visible(i))
+                index[i] = byLightness[size_t(std::clamp(int(rankOf[level(i)] * double(colors)), 0, int(colors) - 1))];
+        break;
+    }
+    case Recolor::LightnessHue: {
+        // The lightness the gradient map would give, then of the colours near it the one nearest the pixel's hue
+        // (a and b), lightness counting double.
+        const std::vector<double> rankOf = lightnessRanks();
+        std::vector<std::array<float, 3>> points = paletteLab, query(n);
+        for (auto& p : points)
+            p[0] *= 2;
+        for (size_t i = 0; i < n; ++i)
+            if (visible(i)) {
+                const double at = rankOf[level(i)] * double(colors - 1);
+                const size_t k = std::min(size_t(at), colors - 1);
+                const float l0 = paletteLab[size_t(byLightness[k])][0];
+                const float l1 = k + 1 < colors ? paletteLab[size_t(byLightness[k + 1])][0] : l0;
+                query[i] = {2 * float(l0 + (l1 - l0) * (at - double(k))), lab[i][1], lab[i][2]};
+            }
+        nearestOf(points, query);
+        break;
+    }
+    case Recolor::HueFirst: {
+        // The nearest with lightness counting a quarter: hue and saturation first.
+        std::vector<std::array<float, 3>> points = paletteLab, query = lab;
+        for (auto& p : points)
+            p[0] *= 0.25f;
+        for (auto& q : query)
+            q[0] *= 0.25f;
+        nearestOf(points, query);
+        break;
+    }
+    case Recolor::Perceptual: {
+        // The CIEDE2000-nearest of the eight Lab-nearest, worked out once per distinct colour.
+        const NearestColor nearest(paletteLab);
+        std::unordered_map<uint32_t, int> cache;
+        for (size_t i = 0; i < n; ++i) {
+            if (!visible(i))
+                continue;
+            const uint32_t key = uint32_t(px[i].r) << 16 | uint32_t(px[i].g) << 8 | px[i].b;
+            if (const auto it = cache.find(key); it != cache.end()) {
+                index[i] = it->second;
+                continue;
+            }
+            int best = 0;
+            double bestD = 1e300;
+            for (int k : nearest.FindNearest(lab[i][0], lab[i][1], lab[i][2], 8))
+                if (const double d = DeltaE2000(lab[i], paletteLab[size_t(k)]); d < bestD)
+                    bestD = d, best = k;
+            cache[key] = index[i] = best;
+        }
+        break;
+    }
+    case Recolor::Groups: {
+        // The picture in as many colour groups as the palette has colours (up to 64; k-means in Lab over a sample),
+        // each group then given a palette colour of its own so that the groups, placed as the palette is (Match
+        // colors), are as near their colours as can be.
+        const int k = int(std::min<size_t>(colors, 64));
+        std::vector<size_t> sample;
+        for (size_t i = 0; i < n; i += std::max<size_t>(1, n / 40000))
+            if (visible(i))
+                sample.push_back(i);
+        if (sample.empty())
+            break;
+        std::mt19937 random(7u);
+        std::vector<std::array<float, 3>> centres;
+        centres.push_back(lab[sample[random() % sample.size()]]);
+        std::vector<double> d2(sample.size(), 1e300);
+        while (int(centres.size()) < k) {
+            // k-means++: each next centre likely far from those chosen.
+            double total = 0;
+            for (size_t s = 0; s < sample.size(); ++s) {
+                const auto& p = lab[sample[s]];
+                const auto& c = centres.back();
+                const double d = double(p[0] - c[0]) * (p[0] - c[0]) + double(p[1] - c[1]) * (p[1] - c[1]) + double(p[2] - c[2]) * (p[2] - c[2]);
+                d2[s] = std::min(d2[s], d);
+                total += d2[s];
+            }
+            if (total <= 0)
+                break;
+            double pick = std::uniform_real_distribution<double>(0, total)(random);
+            size_t s = 0;
+            for (; s + 1 < sample.size() && pick > d2[s]; ++s)
+                pick -= d2[s];
+            centres.push_back(lab[sample[s]]);
+        }
+        for (int it = 0; it < 12; ++it) {
+            const NearestColor nearest(centres);
+            std::vector<std::array<double, 4>> sum(centres.size(), std::array<double, 4>{});
+            for (size_t s : sample) {
+                auto& m = sum[size_t(nearest.Find(lab[s][0], lab[s][1], lab[s][2]))];
+                m[0] += lab[s][0], m[1] += lab[s][1], m[2] += lab[s][2], m[3] += 1;
+            }
+            for (size_t c = 0; c < centres.size(); ++c)
+                if (sum[c][3] > 0)
+                    centres[c] = {float(sum[c][0] / sum[c][3]), float(sum[c][1] / sum[c][3]), float(sum[c][2] / sum[c][3])};
+        }
+        const std::vector<std::array<float, 3>> placed = matched(centres, everything);
+        std::vector<std::vector<double>> cost(centres.size(), std::vector<double>(colors));
+        for (size_t c = 0; c < centres.size(); ++c)
+            for (size_t p = 0; p < colors; ++p) {
+                const auto& a = placed[c];
+                const auto& b = paletteLab[p];
+                cost[c][p] = double(a[0] - b[0]) * (a[0] - b[0]) + double(a[1] - b[1]) * (a[1] - b[1]) + double(a[2] - b[2]) * (a[2] - b[2]);
+            }
+        const std::vector<int> colourOf = AssignMinCost(cost);
+        const NearestColor group(centres);
+        ParallelRows(h, [&](int y0, int y1) {
+            for (size_t i = size_t(y0) * w; i < size_t(y1) * w; ++i)
+                if (visible(i))
+                    index[i] = colourOf[size_t(group.Find(lab[i][0], lab[i][1], lab[i][2]))];
+        });
+        break;
+    }
+    }
+    FillSmallRegions(index, w, h, std::clamp(cleanUp, 0, 64));
+    for (size_t i = 0; i < n; ++i)
+        if (index[i] >= 0) {
+            const Rgba& c = palette[size_t(index[i])];
+            px[i] = {c.r, c.g, c.b, px[i].a};
+        }
+}
+
+void Kuwahara(std::vector<Rgba>& px, int w, int h, int iterations, int radius)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const int size = std::clamp(radius, 1, 30), p = size / 2;
+    for (int it = 0; it < std::clamp(iterations, 1, 20); ++it) {
+        // Per channel: the square's highest, lowest and mean values.
+        std::vector<std::vector<float>> mean(4), hiv(4), lov(4);
+        for (int c = 0; c < 4; ++c) {
+            mean[size_t(c)].resize(px.size());
+            for (size_t i = 0; i < px.size(); ++i)
+                mean[size_t(c)][i] = float(c == 0 ? px[i].r : c == 1 ? px[i].g : c == 2 ? px[i].b : px[i].a);
+            hiv[size_t(c)] = lov[size_t(c)] = mean[size_t(c)];
+            Box(hiv[size_t(c)], w, h, size, BoxOp::Max);
+            Box(lov[size_t(c)], w, h, size, BoxOp::Min);
+            Box(mean[size_t(c)], w, h, size, BoxOp::Mean);
+        }
+        // How much a square varies: its smallest channel maximum less its largest channel minimum (G'MIC's measure).
+        std::vector<float> spread(px.size());
+        for (size_t i = 0; i < px.size(); ++i)
+            spread[i] = std::min({hiv[0][i], hiv[1][i], hiv[2][i]}) - std::max({lov[0][i], lov[1][i], lov[2][i]});
+        auto at = [&](int x, int y) { return size_t(std::clamp(y, 0, h - 1)) * w + std::clamp(x, 0, w - 1); };
+        ParallelRows(h, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y)
+                for (int x = 0; x < w; ++x) {
+                    // Of the four squares about the pixel, the calmest one's average.
+                    const size_t q[4] = {at(x - p, y - p), at(x + p, y - p), at(x - p, y + p), at(x + p, y + p)};
+                    size_t best = q[0];
+                    for (size_t k : q)
+                        if (spread[k] < spread[best])
+                            best = k;
+                    auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+                    px[size_t(y) * w + x] = {ch(mean[0][best]), ch(mean[1][best]), ch(mean[2][best]), ch(mean[3][best])};
+                }
+        });
+    }
+}
+
+void Posterize(std::vector<Rgba>& px, int w, int h, double smoothness, double edges, double paint, int colors, int minimalArea,
+    double outline, bool normalize)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const size_t n = px.size();
+    std::vector<std::array<float, 3>> img(n);
+    for (size_t i = 0; i < n; ++i)
+        img[i] = {float(px[i].r), float(px[i].g), float(px[i].b)};
+    auto at = [&](int x, int y) { return size_t(std::clamp(y, 0, h - 1)) * w + std::clamp(x, 0, w - 1); };
+
+    // 1. Smoothing along the edges, 50 at a time. The edges' directions come from the structure tensor (the picture
+    //    blurred by 'paint', its gradients' tensor blurred by twice that); the picture is averaged along them, less
+    //    where the edges are strong (the more so the higher 'edges').
+    const double p = std::clamp(paint, 0.0, 10.0), sharp = std::clamp(edges, 0.0, 100.0) / 100;
+    for (double amp = std::clamp(smoothness, 0.0, 800.0); amp > 0; amp -= 50) {
+        const double step = std::min(50.0, amp);
+        std::vector<float> lum(n);
+        for (size_t i = 0; i < n; ++i)
+            lum[i] = 0.299f * img[i][0] + 0.587f * img[i][1] + 0.114f * img[i][2];
+        BlurFloat(lum, w, h, p);
+        std::vector<float> gxx(n), gxy(n), gyy(n);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const float gx = (lum[at(x + 1, y)] - lum[at(x - 1, y)]) / 2, gy = (lum[at(x, y + 1)] - lum[at(x, y - 1)]) / 2;
+                const size_t i = size_t(y) * w + x;
+                gxx[i] = gx * gx, gxy[i] = gx * gy, gyy[i] = gy * gy;
+            }
+        BlurFloat(gxx, w, h, 2 * p), BlurFloat(gxy, w, h, 2 * p), BlurFloat(gyy, w, h, 2 * p);
+        // Diffusion over 'step' spreads like a Gaussian of sqrt(2 step).
+        const double sigma = std::sqrt(2 * step);
+        const int reach = int(std::ceil(sigma * 2.5));
+        std::vector<std::array<float, 3>> out(n);
+        ParallelRows(h, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y)
+                for (int x = 0; x < w; ++x) {
+                    const size_t i = size_t(y) * w + x;
+                    // The edge direction: the tensor's smaller eigenvector; its strength the eigenvalues' sum.
+                    const double a = gxx[i], b = gxy[i], c = gyy[i];
+                    const double sum = a + c, diff = std::sqrt((a - c) * (a - c) + 4 * b * b);
+                    const double l1 = (sum + diff) / 2;
+                    double vx = b, vy = l1 - a; // the larger eigenvector...
+                    if (std::abs(vx) + std::abs(vy) < 1e-9)
+                        vx = 1, vy = 0;
+                    const double len = std::hypot(vx, vy);
+                    const double ex = -vy / len, ey = vx / len; // ...turned: along the edge
+                    const double strength = std::pow(1 + sum / 64.0, -sharp);
+                    const double s = sigma * strength;
+                    if (s < 0.3) {
+                        out[i] = img[i];
+                        continue;
+                    }
+                    // Average along the edge's flow, following its direction as it turns.
+                    double acc[3] = {}, total = 0;
+                    for (int dir : {1, -1}) {
+                        double fx = x, fy = y, dx = ex * dir, dy = ey * dir;
+                        for (int k = dir == 1 ? 0 : 1; k <= reach; ++k) {
+                            if (k > 0) {
+                                fx += dx, fy += dy;
+                                const size_t j = at(int(std::lround(fx)), int(std::lround(fy)));
+                                double ja = gxx[j], jb = gxy[j], jc = gyy[j];
+                                const double jd = std::sqrt((ja - jc) * (ja - jc) + 4 * jb * jb), jl = (ja + jc + jd) / 2;
+                                double ux = jb, uy = jl - ja;
+                                if (std::abs(ux) + std::abs(uy) > 1e-9) {
+                                    const double ul = std::hypot(ux, uy);
+                                    double nx = -uy / ul, ny = ux / ul;
+                                    if (nx * dx + ny * dy < 0)
+                                        nx = -nx, ny = -ny;
+                                    dx = nx, dy = ny;
+                                }
+                            }
+                            const double wgt = std::exp(-k * k / (2 * s * s));
+                            const auto& v = img[at(int(std::lround(fx)), int(std::lround(fy)))];
+                            for (int q = 0; q < 3; ++q)
+                                acc[q] += wgt * v[size_t(q)];
+                            total += wgt;
+                        }
+                    }
+                    out[i] = {float(acc[0] / total), float(acc[1] / total), float(acc[2] / total)};
+                }
+        });
+        img.swap(out);
+    }
+
+    // 2. A bilateral filter (5 pixels across space, 10 levels across colour), as G'MIC's.
+    {
+        constexpr double ss = 5, sr = 10;
+        const int r = int(std::ceil(ss * 2));
+        std::vector<std::array<float, 3>> out(n);
+        ParallelRows(h, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y)
+                for (int x = 0; x < w; ++x) {
+                    const auto& c0 = img[size_t(y) * w + x];
+                    double acc[3] = {}, total = 0;
+                    for (int dy = -r; dy <= r; ++dy)
+                        for (int dx = -r; dx <= r; ++dx) {
+                            const auto& c = img[at(x + dx, y + dy)];
+                            const double d = (c[0] - c0[0]) * (c[0] - c0[0]) + (c[1] - c0[1]) * (c[1] - c0[1]) + (c[2] - c0[2]) * (c[2] - c0[2]);
+                            const double wgt = std::exp(-(dx * dx + dy * dy) / (2 * ss * ss) - d / (2 * sr * sr));
+                            for (int q = 0; q < 3; ++q)
+                                acc[q] += wgt * c[size_t(q)];
+                            total += wgt;
+                        }
+                    out[size_t(y) * w + x] = {float(acc[0] / total), float(acc[1] / total), float(acc[2] / total)};
+                }
+        });
+        img.swap(out);
+    }
+
+    // 3. The colours: 'colors' of them by median cut, in linear light; every pixel the nearest.
+    auto toLinear = [](float c) { c /= 255.f; return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    auto toSrgb = [](float c) { c = std::clamp(c, 0.f, 1.f); return 255.f * (c <= 0.0031308f ? 12.92f * c : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f); };
+    std::vector<std::array<float, 3>> lin(n);
+    for (size_t i = 0; i < n; ++i)
+        lin[i] = {toLinear(img[i][0]), toLinear(img[i][1]), toLinear(img[i][2])};
+    std::vector<std::array<float, 3>> palette;
+    {
+        // Over the picture's distinct colours (to 32 levels a channel), each counting once, so small areas of a
+        // colour of their own keep it rather than the large areas taking every entry.
+        std::vector<size_t> distinct;
+        std::vector<int> keyOf(n);
+        {
+            std::vector<uint8_t> seen(32 * 32 * 32, 0);
+            for (size_t i = 0; i < n; ++i) {
+                const int key = std::clamp((int(img[i][0]) >> 3 << 10) | (int(img[i][1]) >> 3 << 5) | (int(img[i][2]) >> 3), 0, 32767);
+                keyOf[i] = key;
+                if (!seen[size_t(key)]) {
+                    seen[size_t(key)] = 1;
+                    distinct.push_back(i);
+                }
+            }
+        }
+        std::vector<std::vector<size_t>> boxes(1, distinct);
+        while (int(boxes.size()) < std::clamp(colors, 2, 256)) {
+            // The box with the widest channel is cut at its median.
+            int pick = -1, axis = 0;
+            float widest = -1;
+            for (size_t b = 0; b < boxes.size(); ++b) {
+                if (boxes[b].size() < 2)
+                    continue;
+                for (int c = 0; c < 3; ++c) {
+                    float lo = 1e9f, hi = -1e9f;
+                    for (size_t i : boxes[b])
+                        lo = std::min(lo, lin[i][size_t(c)]), hi = std::max(hi, lin[i][size_t(c)]);
+                    if (hi - lo > widest)
+                        widest = hi - lo, pick = int(b), axis = c;
+                }
+            }
+            if (pick < 0 || widest <= 0)
+                break;
+            auto& box = boxes[size_t(pick)];
+            const auto mid = box.begin() + long(box.size() / 2);
+            std::nth_element(box.begin(), mid, box.end(), [&](size_t a, size_t b) { return lin[a][size_t(axis)] < lin[b][size_t(axis)]; });
+            std::vector<size_t> upper(mid, box.end());
+            box.erase(mid, box.end());
+            boxes.push_back(std::move(upper));
+        }
+        // Each box's colour: the mean of its colours, each weighed by the square root of how many pixels have it,
+        // between counting colours once (a few stray shades would pull it) and counting pixels (large areas would).
+        std::vector<int> boxOf(32 * 32 * 32, 0);
+        for (size_t b = 0; b < boxes.size(); ++b)
+            for (size_t i : boxes[b])
+                boxOf[size_t(keyOf[i])] = int(b);
+        std::vector<std::array<double, 4>> perKey(32 * 32 * 32, std::array<double, 4>{});
+        for (size_t i = 0; i < n; ++i) {
+            auto& m = perKey[size_t(keyOf[i])];
+            m[0] += lin[i][0], m[1] += lin[i][1], m[2] += lin[i][2], m[3] += 1;
+        }
+        std::vector<std::array<double, 4>> sums(boxes.size(), std::array<double, 4>{});
+        for (size_t k = 0; k < perKey.size(); ++k)
+            if (const auto& m = perKey[k]; m[3] > 0) {
+                const double wgt = std::sqrt(m[3]);
+                auto& b = sums[size_t(boxOf[k])];
+                b[0] += wgt * m[0] / m[3], b[1] += wgt * m[1] / m[3], b[2] += wgt * m[2] / m[3], b[3] += wgt;
+            }
+        for (const auto& m : sums)
+            if (m[3] > 0)
+                palette.push_back({float(m[0] / m[3]), float(m[1] / m[3]), float(m[2] / m[3])});
+    }
+    std::vector<int> index(n);
+    ParallelRows(h, [&](int y0, int y1) {
+        for (size_t i = size_t(y0) * w; i < size_t(y1) * w; ++i) {
+            int best = 0;
+            float bestD = 1e30f;
+            for (size_t k = 0; k < palette.size(); ++k) {
+                const float d0 = lin[i][0] - palette[k][0], d1 = lin[i][1] - palette[k][1], d2 = lin[i][2] - palette[k][2];
+                const float d = d0 * d0 + d1 * d1 + d2 * d2;
+                if (d < bestD)
+                    bestD = d, best = int(k);
+            }
+            index[i] = best;
+        }
+    });
+
+    // 4. Regions smaller than the minimal area: filled from the regions around them.
+    FillSmallRegions(index, w, h, minimalArea);
+    std::vector<std::array<float, 3>> result(n);
+    for (size_t i = 0; i < n; ++i) {
+        const auto& c = palette[size_t(std::max(0, index[i]))];
+        result[i] = {toSrgb(c[0]), toSrgb(c[1]), toSrgb(c[2])};
+    }
+
+    // 5. Outlines: black, at 'outline' opacity, on the darker side of borders between colours.
+    if (outline > 0) {
+        const float o = float(std::clamp(outline, 0.0, 100.0) / 100);
+        std::vector<std::array<float, 3>> drawn = result;
+        auto norm = [&](size_t i) { return result[i][0] * result[i][0] + result[i][1] * result[i][1] + result[i][2] * result[i][2]; };
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const size_t i = size_t(y) * w + x;
+                const float own = norm(i);
+                if (norm(at(x - 1, y)) > own || norm(at(x + 1, y)) > own || norm(at(x, y - 1)) > own || norm(at(x, y + 1)) > own)
+                    for (int c = 0; c < 3; ++c)
+                        drawn[i][size_t(c)] *= 1 - o;
+            }
+        result.swap(drawn);
+    }
+
+    // 6. Stretched to the full range over all three channels.
+    if (normalize) {
+        float lo = 1e30f, hi = -1e30f;
+        for (const auto& c : result)
+            for (float v : c)
+                lo = std::min(lo, v), hi = std::max(hi, v);
+        if (hi > lo)
+            for (auto& c : result)
+                for (float& v : c)
+                    v = (v - lo) * 255 / (hi - lo);
+    }
+    for (size_t i = 0; i < n; ++i) {
+        auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+        px[i] = {ch(result[i][0]), ch(result[i][1]), ch(result[i][2]), px[i].a};
+    }
+}
+
+void Raindrops(std::vector<Rgba>& px, int w, int h, int dropSize, int count, int fishEyes)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const int maxSize = std::clamp(dropSize, 1, 200), drops = std::clamp(count, 1, 500);
+    const double bulge = std::clamp(fishEyes, 1, 100) / 20.0;
+    const std::vector<Rgba> src = px;
+    std::vector<uint8_t> taken(size_t(w) * h, 0);
+    std::mt19937 random(20240611u);
+    auto sample = [&](double x, double y) { return src[size_t(std::clamp(int(std::lround(y)), 0, h - 1)) * w + std::clamp(int(std::lround(x)), 0, w - 1)]; };
+    auto ch = [](double v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+    for (int d = 0; d < drops; ++d) {
+        // A place and a size where no other drop is (a few tries, then the drop is left out).
+        double cx = 0, cy = 0, radius = 0;
+        bool found = false;
+        for (int attempt = 0; attempt < 30 && !found; ++attempt) {
+            radius = std::max(1.5, (maxSize / 2.0) * (0.35 + 0.65 * std::uniform_real_distribution<double>(0, 1)(random)));
+            cx = std::uniform_real_distribution<double>(0, w)(random);
+            cy = std::uniform_real_distribution<double>(0, h)(random);
+            found = true;
+            for (int y = int(cy - radius); y <= int(cy + radius) && found; ++y)
+                for (int x = int(cx - radius); x <= int(cx + radius); ++x)
+                    if (x >= 0 && y >= 0 && x < w && y < h && taken[size_t(y) * w + x] && std::hypot(x - cx, y - cy) <= radius + 1) {
+                        found = false;
+                        break;
+                    }
+        }
+        if (!found)
+            continue;
+        for (int y = std::max(0, int(cy - radius - 1)); y <= std::min(h - 1, int(cy + radius + 1)); ++y)
+            for (int x = std::max(0, int(cx - radius - 1)); x <= std::min(w - 1, int(cx + radius + 1)); ++x) {
+                const double dx = x - cx, dy = y - cy, r = std::hypot(dx, dy);
+                if (r > radius + 0.5)
+                    continue;
+                taken[size_t(y) * w + x] = 1;
+                // The lens: the middle magnified, as a fish eye (what lies at the rim stays at the rim).
+                const double u = std::min(1.0, r / radius);
+                const double s = radius * (std::exp(u * bulge) - 1) / (std::exp(bulge) - 1);
+                const double scale = r > 0 ? s / r : 0;
+                const Rgba p = sample(cx + dx * scale, cy + dy * scale);
+                // Light from the top left: the rim bright on that side, shaded on the other; a small glint.
+                const double toLight = r > 0 ? (-dx - dy) / (r * std::sqrt(2.0)) : 0; // 1 facing the light
+                double light = 0;
+                if (u > 0.8)
+                    light += (u - 0.8) / 0.2 * 70 * toLight;
+                const double gx = dx + radius * 0.35, gy = dy + radius * 0.35, glint = std::hypot(gx, gy) / (radius * 0.18);
+                if (glint < 1)
+                    light += 90 * (1 - glint * glint);
+                // Soft against the picture at the very edge.
+                const double edge = std::clamp(radius + 0.5 - r, 0.0, 1.0);
+                Rgba& o = px[size_t(y) * w + x];
+                o = {ch(o.r + (p.r + light - o.r) * edge), ch(o.g + (p.g + light - o.g) * edge), ch(o.b + (p.b + light - o.b) * edge), o.a};
+            }
+    }
+}
+
+void Pixelize(std::vector<Rgba>& px, int w, int h, int blockWidth, int blockHeight)
+{
+    const int bw = std::clamp(blockWidth, 1, 1000), bh = std::clamp(blockHeight, 1, 1000);
+    for (int y0 = 0; y0 < h; y0 += bh)
+        for (int x0 = 0; x0 < w; x0 += bw) {
+            const int x1 = std::min(w, x0 + bw), y1 = std::min(h, y0 + bh);
+            // The average, weighted by opacity (premultiplied), so see-through pixels do not darken it.
+            double r = 0, g = 0, b = 0, a = 0;
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x) {
+                    const Rgba& p = px[size_t(y) * w + x];
+                    r += p.r * p.a, g += p.g * p.a, b += p.b * p.a, a += p.a;
+                }
+            const double n = double(x1 - x0) * (y1 - y0);
+            const Rgba out = a > 0 ? Rgba{uint8_t(std::lround(r / a)), uint8_t(std::lround(g / a)), uint8_t(std::lround(b / a)), uint8_t(std::lround(a / n))}
+                                   : Rgba{0, 0, 0, 0};
+            for (int y = y0; y < y1; ++y)
+                std::fill_n(&px[size_t(y) * w + x0], x1 - x0, out);
+        }
 }
 
 void GlassTile(std::vector<Rgba>& px, int w, int h, int tileWidth, int tileHeight)

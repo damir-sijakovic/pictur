@@ -164,6 +164,7 @@
 </div>
 <div class="menu" id="m-fx-blur">
     <mi cmd="fx.blur.gaussian"><u>G</u>aussian Blur...</mi>
+    <mi cmd="fx.blur.pixelize" status="Turn the image into large blocks of colour, as GIMP's Pixelize."><u>P</u>ixelize...</mi>
 </div>
 <div class="menu" id="m-fx-sharpen">
     <mi cmd="fx.sharpen.unsharp"><u>U</u>nsharp Mask...</mi>
@@ -199,13 +200,17 @@
 <!-- Artistic: GIMP's filters (Filters > Artistic) -->
 <div class="menu" id="m-fx-artistic">
     <mi cmd="fx.art.canvas" status="Add a canvas texture to the image, as GIMP's Apply Canvas.">Apply <u>C</u>anvas...</mi>
+    <mi cmd="fx.art.blockism" status="Redraw the image in rectangles, as G'MIC's Blockism.">Bloc<u>k</u>ism...</mi>
     <mi cmd="fx.art.cartoon" status="Make the image look drawn in ink, as GIMP's Cartoon.">C<u>a</u>rtoon...</mi>
+    <mi cmd="fx.art.glasstile" status="Look at the image through glass blocks, as GIMP's Glass Tile.">G<u>l</u>ass Tile...</mi>
+    <mi cmd="fx.art.kuwahara" status="Smooth the image but keep its edges, an oil painting look, as G'MIC's Kuwahara.">K<u>u</u>wahara...</mi>
     <mi cmd="fx.art.oilify" status="Make the image look painted in oil, as GIMP's Oilify.">O<u>i</u>lify...</mi>
     <mi cmd="fx.art.photocopy" status="Make the image look photocopied, in black and white, as GIMP's Photocopy.">P<u>h</u>otocopy...</mi>
+    <mi cmd="fx.art.posterize" status="Fewer colours and a smooth, painted look, as G'MIC's Posterize.">P<u>o</u>sterize...</mi>
+    <mi cmd="fx.art.raindrops" status="Scatter water drops over the image, as Krita's Raindrops.">Rain<u>d</u>rops...</mi>
     <mi cmd="fx.art.slic" status="Divide the image into regions of like colour, as GIMP's Simple Linear Iterative Clustering.">Simple Linear Iterative Cl<u>u</u>stering...</mi>
     <mi cmd="fx.art.softglow" status="Make the bright parts of the image glow, as GIMP's Softglow.">Soft<u>g</u>low...</mi>
     <mi cmd="fx.art.waterpixels" status="Divide the image into regions along its edges, as GIMP's Waterpixels.">Water<u>p</u>ixels...</mi>
-    <mi cmd="fx.art.glasstile" status="Look at the image through glass blocks, as GIMP's Glass Tile.">G<u>l</u>ass Tile...</mi>
 </div>
 <div class="menu" id="m-fx-geometric">
     <mi cmd="fx.geo.circle"><u>C</u>ircle...</mi>
@@ -273,6 +278,8 @@
     <sep/>
     <mi cmd="col.count" icon="number-123">C<u>o</u>unt Colors Used</mi>
     <mi sub="m-col-decrease"><u>D</u>ecrease Color Depth</mi>
+    <mi cmd="col.recolor" icon="palette" status="Make the image use only the colours of a palette in resources/palettes, without dithering.">Rec<u>o</u>lor to Palette...</mi>
+    <mi cmd="col.dither" icon="grid-dots" status="Make the image use only the colours of a palette in resources/palettes, dithered.">Dit<u>h</u>er to Palette...</mi>
     <mi sub="m-col-increase">I<u>n</u>crease Color Depth</mi>
 </div>
 <div class="menu" id="m-col-adjust">

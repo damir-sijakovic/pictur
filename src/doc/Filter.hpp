@@ -119,6 +119,60 @@ void Softglow(std::vector<Rgba>& px, int width, int height, double radius, doubl
 // region is filled with its average colour, or a random one.
 void Waterpixels(std::vector<Rgba>& px, int width, int height, int size, double smoothness, int regularization, bool randomColors);
 
+// Colors > Dither to Palette: every pixel one of the palette's colours (the nearest), the difference spread so the
+// picture still looks right from a distance. Dithers: 0 none, error diffusion 1 Floyd-Steinberg, 2 Jarvis-Judice-
+// Ninke, 3 Stucki, 4 Burkes, 5 Sierra, 6 Sierra Lite, 7 Atkinson; 8 ordered (Bayer 8 x 8). 'strength' (0..100 %)
+// scales the dither; 'serpentine' runs error diffusion back and forth along the rows. Transparent pixels stay.
+enum class Dither { None, FloydSteinberg, JarvisJudiceNinke, Stucki, Burkes, Sierra, SierraLite, Atkinson, Bayer };
+void DitherToPalette(std::vector<Rgba>& px, int width, int height, const std::vector<Rgba>& palette, Dither dither, double strength,
+    bool serpentine);
+
+// Colors > Recolor to Palette: every pixel one of the palette's colours, without dithering. Methods:
+//   Match        the picture's colours (in Lab) moved so their average and spread are the palette's, then the nearest;
+//   Histogram    each Lab channel moved to the same place in the palette's spread, then the nearest;
+//   Groups       the picture in as many colour groups as the palette has colours (up to 64), each given a colour of
+//                its own (the best one-to-one pairing): a palette swap;
+//   Lightness    a gradient map: the palette dark to light, each pixel the colour of its lightness's rank;
+//   LightnessHue the gradient map's lightness, the colour of it nearest the pixel's hue;
+//   Nearest      the nearest in Lab; Perceptual the nearest by CIEDE2000; HueFirst the nearest with lightness
+//                counting least.
+// 'amount' (0..100 %) is how far Match and Histogram move the colours; 'cleanUp' (0..64) fills regions smaller than
+// that many pixels from around them. Transparent pixels stay.
+enum class Recolor { Match, Histogram, Groups, Lightness, LightnessHue, Nearest, Perceptual, HueFirst };
+void RecolorToPalette(std::vector<Rgba>& px, int width, int height, const std::vector<Rgba>& palette, Recolor method, double amount = 100,
+    int cleanUp = 0);
+
+// Effects > Artistic > Kuwahara, as G'MIC's: smoothing that keeps edges, an oil-painting look. Each pixel takes the
+// average colour of whichever of the four squares of 'radius' (1..30) around it varies least; 'iterations' (1..20)
+// times over.
+void Kuwahara(std::vector<Rgba>& px, int width, int height, int iterations, int radius);
+
+// Effects > Artistic > Posterize, as G'MIC's: fewer colours and a smooth, painted look. The picture is smoothed along
+// its edges ('smoothness' 0..800; 'edges' 0..100 % keeps edges sharper; 'paint' 0..10 smooths the edge directions
+// more), softened, reduced to 'colors' (2..256) colours; regions under 'minimalArea' pixels (0..64) are filled from
+// their neighbours, 'outline' (0..100 %) darkens region borders, and 'normalize' stretches the colours to the full
+// range. Transparency stays.
+void Posterize(std::vector<Rgba>& px, int width, int height, double smoothness, double edges, double paint, int colors, int minimalArea,
+    double outline, bool normalize);
+
+// Effects > Artistic > Blockism, as G'MIC's (Arto Huotari's): the picture redrawn in rectangles. Each is centred on
+// a random point and takes the colour there, at 'opacity' (0..1). Sizes: 'relativeSize' percent (0..20) of the width,
+// 'ratio' (1..10) times as tall, varying up to 'variance' (0..10) times the width more. 'relativeCount' (0..500)
+// percent of the longer side of them. A block stands up where the value at its point is above 'flipTolerance'
+// (0..255) and lies down elsewhere (the other way round with 'reverseFlip'). In Lab each of L, a and b gets its own
+// blocks (and its own value decides the flip); in RGB the red decides. The same blocks every time.
+void Blockism(std::vector<Rgba>& px, int width, int height, double relativeSize, double ratio, double variance, int relativeCount,
+    double opacity, int flipTolerance, bool reverseFlip, bool lab);
+
+// Effects > Artistic > Raindrops, as Krita's: water drops on the picture, each a round lens magnifying what is under
+// it (the more 'fishEyes', 1..100, the stronger), lit at the top left. Up to 'count' drops (1..500) of up to
+// 'dropSize' pixels across (1..200), not overlapping; the same drops every time (a fixed random sequence).
+void Raindrops(std::vector<Rgba>& px, int width, int height, int dropSize, int count, int fishEyes);
+
+// Effects > Blur > Pixelize, as GIMP's: the picture in blocks of blockWidth x blockHeight pixels (1..1000) from the
+// top-left corner, each its average colour (transparent pixels counting for nothing in the colour).
+void Pixelize(std::vector<Rgba>& px, int width, int height, int blockWidth, int blockHeight);
+
 // Effects > Artistic > Glass Tile, as GIMP's: the picture seen through glass blocks of tileWidth x tileHeight pixels
 // (10..500). In each block a pixel shows the picture twice as far from the block's centre, so every block holds a
 // smaller view of the picture around it.

@@ -5,6 +5,7 @@
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/Scheme.hpp"
+#include "ui/SwatchPalette.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/UiUtil.hpp"
 
@@ -170,7 +171,8 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.highpass", "dlg-fx-highpass"},
         {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"},
         {"fx.noise.cielch", "dlg-fx-cielch"}, {"fx.3d.shadow", "dlg-fx-shadow"},
-        {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.art.canvas", "dlg-fx-canvas"}, {"fx.art.cartoon", "dlg-fx-cartoon"}, {"fx.art.glasstile", "dlg-fx-glasstile"}, {"fx.art.oilify", "dlg-fx-oilify"}, {"fx.art.photocopy", "dlg-fx-photocopy"}, {"fx.art.slic", "dlg-fx-slic"}, {"fx.art.softglow", "dlg-fx-softglow"}, {"fx.art.waterpixels", "dlg-fx-waterpixels"}};
+        {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.art.canvas", "dlg-fx-canvas"}, {"fx.art.cartoon", "dlg-fx-cartoon"}, {"fx.art.glasstile", "dlg-fx-glasstile"}, {"fx.art.oilify", "dlg-fx-oilify"}, {"fx.art.photocopy", "dlg-fx-photocopy"}, {"fx.art.slic", "dlg-fx-slic"}, {"fx.art.softglow", "dlg-fx-softglow"}, {"fx.art.waterpixels", "dlg-fx-waterpixels"}, {"fx.blur.pixelize", "dlg-fx-pixelize"}, {"fx.art.raindrops", "dlg-fx-raindrops"}, {"fx.art.blockism", "dlg-fx-blockism"}, {"fx.art.kuwahara", "dlg-fx-kuwahara"},
+        {"fx.art.posterize", "dlg-fx-posterize"}, {"col.dither", "dlg-adj-dither"}, {"col.recolor", "dlg-adj-recolor"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -189,6 +191,10 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     imageH_ = d.Height();
     area_ = d.EditArea();
     previewSelection_.clear();
+    if (dialog == "dlg-adj-dither")
+        LoadPalettes("dt-palette");
+    if (dialog == "dlg-adj-recolor")
+        LoadPalettes("rc-palette");
     if (dialog == "dlg-fx-bevel") {
         // Opens on the settings last used.
         const std::string last = Db().Get(BevelLastKey(), "");
@@ -216,10 +222,11 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
         if (Rml::Element* shapes = doc_->GetElementById("ib-shapes"))
             shapes->SetClass("shown", false);
     }
-    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel") {
+    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" ||
+        dialog == "dlg-fx-blockism") {
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
-        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel")
+        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-blockism")
             area_ = d.Bounds();
         const float scale = std::min(1.f, std::min(126.f / float(area_.W()), 128.f / float(area_.H())));
         previewW_ = std::max(1, int(std::lround(float(area_.W()) * scale)));
@@ -259,6 +266,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     mixerShown_ = -1;
     gaussX_.clear();
     tileX_.clear();
+    pixelX_.clear();
     balanceShown_ = -1;
     levelsShown_ = -1;
     curvesShown_ = -1;
@@ -480,6 +488,67 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
             const std::vector<uint8_t> shape = selection.size() == size_t(w) * h ? selection : std::vector<uint8_t>(size_t(w) * h, 255);
             doc::Cutout(px, w, h, shape, s);
         };
+        return true;
+    }
+    if (dialog == "dlg-adj-dither") {
+        auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dt-palette"));
+        const int index = list ? std::atoi(list->GetValue().c_str()) : -1;
+        if (index < 0 || index >= int(palettes_.size()))
+            return false;
+        const std::vector<doc::Rgba> palette = palettes_[size_t(index)].second;
+        if (Rml::Element* count = doc_->GetElementById("dt-count"))
+            count->SetInnerRML(std::format("{} colors", palette.size()));
+        const auto dither = doc::Dither(std::clamp(Selected("dt-dither"), 0, 8));
+        const double strength = box("dt-strength", 0, 100, 100);
+        const bool serpentine = Checked("dt-serpentine");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::DitherToPalette(px, w, h, palette, dither, strength, serpentine); };
+        return true;
+    }
+    if (dialog == "dlg-adj-recolor") {
+        auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("rc-palette"));
+        const int index = list ? std::atoi(list->GetValue().c_str()) : -1;
+        if (index < 0 || index >= int(palettes_.size()))
+            return false;
+        const std::vector<doc::Rgba> palette = palettes_[size_t(index)].second;
+        if (Rml::Element* count = doc_->GetElementById("rc-count"))
+            count->SetInnerRML(std::format("{} colors", palette.size()));
+        const auto method = doc::Recolor(std::clamp(Selected("rc-method"), 0, 7));
+        const double amount = box("rc-amount", 0, 100, 100);
+        const int clean = int(std::lround(box("rc-clean", 0, 64, 0)));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::RecolorToPalette(px, w, h, palette, method, amount, clean); };
+        return true;
+    }
+    if (dialog == "dlg-fx-kuwahara") {
+        const int iterations = int(std::lround(box("ku-iter", 1, 20, 2))), radius = int(std::lround(box("ku-radius", 1, 30, 5)));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Kuwahara(px, w, h, iterations, radius); };
+        return true;
+    }
+    if (dialog == "dlg-fx-posterize") {
+        const double smooth = box("po-smooth", 0, 800, 150), edges = box("po-edges", 0, 100, 30), paint = box("po-paint", 0, 10, 1);
+        const int colors = int(std::lround(box("po-colors", 2, 256, 12))), area = int(std::lround(box("po-area", 0, 64, 0)));
+        const double outline = box("po-outline", 0, 100, 0);
+        const bool normalize = Checked("po-normalize");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Posterize(px, w, h, smooth, edges, paint, colors, area, outline, normalize); };
+        return true;
+    }
+    if (dialog == "dlg-fx-blockism") {
+        // Sizes and count are relative to the picture, so the scaled-down previews show the same blocks, smaller.
+        const double size = box("bk-size", 0, 20, 3), ratio = box("bk-ratio", 1, 10, 1.6), variance = box("bk-var", 0, 10, 0.5);
+        const int count = int(std::lround(box("bk-count", 0, 500, 50))), flip = int(std::lround(box("bk-flip", 0, 255, 64)));
+        const double opacity = box("bk-op", 0, 1, 0.5);
+        const bool reverse = Checked("bk-reverse"), lab = Selected("bk-space") == 0;
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Blockism(px, w, h, size, ratio, variance, count, opacity, flip, reverse, lab); };
+        return true;
+    }
+    if (dialog == "dlg-fx-raindrops") {
+        const int size = int(std::lround(box("rd-size", 1, 200, 80))), count = int(std::lround(box("rd-count", 1, 500, 80)));
+        const int fish = int(std::lround(box("rd-fish", 1, 100, 30)));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Raindrops(px, w, h, size, count, fish); };
+        return true;
+    }
+    if (dialog == "dlg-fx-pixelize") {
+        const int bw = int(std::lround(box("px-w", 1, 1000, 16))), bh = int(std::lround(box("px-h", 1, 1000, 16)));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Pixelize(px, w, h, bw, bh); };
         return true;
     }
     if (dialog == "dlg-fx-waterpixels") {
@@ -1003,6 +1072,41 @@ bool ReadBevelPreset(const std::string& path, std::string& name, doc::BevelSetti
 
 } // namespace
 
+void AdjustDialogs::LoadPalettes(const char* selectId)
+{
+    // Once: every palette with 16 colours or more, by name.
+    if (palettes_.empty()) {
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(paletteDir_, ec)) {
+            if (e.path().extension() != ".gpl")
+                continue;
+            std::vector<doc::Rgba> colors;
+            for (const auto& swatch : SwatchPalette::ReadGpl(e.path().string()))
+                colors.push_back(swatch.color);
+            if (colors.size() >= 16)
+                palettes_.emplace_back(e.path().stem().string(), std::move(colors));
+        }
+        std::sort(palettes_.begin(), palettes_.end(), [](const auto& a, const auto& b) {
+            return std::lexicographical_compare(a.first.begin(), a.first.end(), b.first.begin(), b.first.end(),
+                [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) < std::tolower(static_cast<unsigned char>(y)); });
+        });
+    }
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(selectId));
+    if (!list || list->GetNumOptions() == int(palettes_.size()))
+        return;
+    list->RemoveAll();
+    for (size_t i = 0; i < palettes_.size(); ++i)
+        list->Add(Escape(palettes_[i].first), std::to_string(i));
+    // The last palette chosen.
+    const std::string last = Db().Get("dither.palette", "");
+    int pick = 0;
+    for (size_t i = 0; i < palettes_.size(); ++i)
+        if (palettes_[i].first == last)
+            pick = int(i);
+    if (!palettes_.empty())
+        list->SetSelection(pick);
+}
+
 void AdjustDialogs::SetBevelOuter(bool outer)
 {
     bevelOuter_ = outer;
@@ -1276,16 +1380,21 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             dialog == "dlg-fx-gradient" || dialog == "dlg-fx-cielch" || dialog == "dlg-fx-shadow" || dialog == "dlg-fx-cartoon" ||
             dialog == "dlg-fx-glasstile" || dialog == "dlg-fx-oilify" || dialog == "dlg-fx-photocopy" ||
             dialog == "dlg-fx-slic" || dialog == "dlg-fx-softglow" ||
-            dialog == "dlg-fx-waterpixels") {
+            dialog == "dlg-fx-waterpixels" || dialog == "dlg-fx-pixelize" ||
+            dialog == "dlg-fx-raindrops" || dialog == "dlg-fx-blockism" || dialog == "dlg-fx-kuwahara" || dialog == "dlg-fx-posterize" ||
+            dialog == "dlg-adj-recolor") {
             static const std::pair<const char*, const char*> defaults[] = {{"um-radius", "3.00"}, {"um-amount", "0.500"},
                 {"um-threshold", "0.000"}, {"hp-stddev", "4.00"}, {"hp-contrast", "1.000"}, {"nl-alpha", "0.30"}, {"nl-radius", "0.33"},
                 {"dog-r1", "1.00"}, {"dog-r2", "2.00"}, {"ed-amount", "2.000"}, {"cn-dull", "2"}, {"cn-light", "40.00"},
                 {"cn-chroma", "40.00"}, {"cn-hue", "3.00"}, {"cn-seed", "0"}, {"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"ct-radius", "7.000"}, {"ct-black", "0.200"}, {"gt-w", "25"}, {"gt-h", "25"}, {"oi-radius", "4"}, {"oi-exp", "8"}, {"oi-bins", "128"}, {"pc-radius", "10.000"}, {"pc-sharp", "0.500"}, {"pc-black", "0.200"},
                 {"pc-white", "0.200"}, {"sl-size", "32"}, {"sl-comp", "20"}, {"sl-iter", "1"}, {"sg-radius", "10.000"}, {"sg-bright", "0.300"},
-                {"sg-sharp", "0.850"}, {"wp-size", "32"}, {"wp-smooth", "1.000"}, {"wp-reg", "0"}};
+                {"sg-sharp", "0.850"}, {"wp-size", "32"}, {"wp-smooth", "1.000"}, {"wp-reg", "0"}, {"px-w", "16"}, {"px-h", "16"}, {"rd-size", "80"}, {"rd-count", "80"}, {"rd-fish", "30"}, {"bk-size", "3.00"}, {"bk-ratio", "1.60"}, {"bk-var", "0.50"},
+                {"bk-count", "50"}, {"bk-op", "0.50"}, {"bk-flip", "64"}, {"ku-iter", "2"}, {"ku-radius", "5"}, {"po-smooth", "150.0"},
+                {"po-edges", "30.0"}, {"po-paint", "1.00"}, {"po-colors", "12"}, {"po-area", "0"}, {"po-outline", "0.0"}, {"rc-amount", "100"},
+                {"rc-clean", "0"}};
             if (dialog == "dlg-fx-shadow")
                 SetShadowColor(0x000000);
-            for (const char* id : {"ed-alg", "ed-border", "ig-mode", "wp-color"})
+            for (const char* id : {"ed-alg", "ed-border", "ig-mode", "wp-color", "bk-space", "rc-method"})
                 if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id)))
                     select->SetSelection(0);
             for (const auto& [id, value] : defaults)
@@ -1315,6 +1424,17 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             check("gt-link", true);
         if (dialog == "dlg-fx-oilify")
             check("oi-intensity", true);
+        if (dialog == "dlg-fx-blockism")
+            check("bk-reverse", false);
+        if (dialog == "dlg-fx-posterize")
+            check("po-normalize", false);
+        if (dialog == "dlg-adj-dither") {
+            if (auto* d = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("dt-dither")))
+                d->SetSelection(1);
+            if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("dt-strength")))
+                b->SetValue("100");
+            check("dt-serpentine", true);
+        }
         if (dialog == "dlg-fx-cutout") {
             SetBoxColor("co-shadow", 0x000000);
             SetBoxColor("co-interior", 0xFFFFFF);
@@ -1390,12 +1510,16 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
         {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-highpass", "High Pass"}, {"dlg-fx-nl", "NL Filter"},
         {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"},
-        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-canvas", "Apply Canvas"}, {"dlg-fx-cartoon", "Cartoon"}, {"dlg-fx-glasstile", "Glass Tile"}, {"dlg-fx-oilify", "Oilify"}, {"dlg-fx-photocopy", "Photocopy"}, {"dlg-fx-slic", "Simple Linear Iterative Clustering"}, {"dlg-fx-softglow", "Softglow"}, {"dlg-fx-waterpixels", "Waterpixels"}};
+        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-canvas", "Apply Canvas"}, {"dlg-fx-cartoon", "Cartoon"}, {"dlg-fx-glasstile", "Glass Tile"}, {"dlg-fx-oilify", "Oilify"}, {"dlg-fx-photocopy", "Photocopy"}, {"dlg-fx-slic", "Simple Linear Iterative Clustering"}, {"dlg-fx-softglow", "Softglow"}, {"dlg-fx-waterpixels", "Waterpixels"}, {"dlg-fx-pixelize", "Pixelize"}, {"dlg-fx-raindrops", "Raindrops"}, {"dlg-fx-blockism", "Blockism"}, {"dlg-fx-kuwahara", "Kuwahara"}, {"dlg-fx-posterize", "Posterize"}, {"dlg-adj-dither", "Dither to Palette"}, {"dlg-adj-recolor", "Recolor to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
     if (dialog == "dlg-fx-bevel")
         Db().Set(BevelLastKey(), BevelText(BevelSettings(), ';'));
+    if (dialog == "dlg-adj-dither" || dialog == "dlg-adj-recolor")
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(dialog == "dlg-adj-dither" ? "dt-palette" : "rc-palette")))
+            if (const int i = std::atoi(list->GetValue().c_str()); i >= 0 && i < int(palettes_.size()))
+                Db().Set("dither.palette", palettes_[size_t(i)].first);
     target_ = nullptr;
     return name;
 }
@@ -1807,6 +1931,8 @@ void AdjustDialogs::Update(const std::string& dialog)
         SyncLinked("gb-x", "gb-y", "gb-link", gaussX_, gaussY_);
     if (dialog == "dlg-fx-glasstile")
         SyncLinked("gt-w", "gt-h", "gt-link", tileX_, tileY_);
+    if (dialog == "dlg-fx-pixelize")
+        SyncLinked("px-w", "px-h", "px-link", pixelX_, pixelY_);
     if (dialog == "dlg-fx-bevel") {
         // A preset chosen: its settings.
         if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
