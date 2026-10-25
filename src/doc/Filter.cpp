@@ -1162,6 +1162,264 @@ void FillSmallRegions(std::vector<int>& index, int w, int h, int minArea)
 
 } // namespace
 
+IRect Inpaint(std::vector<Rgba>& px, int width, int height, const std::vector<uint8_t>& mask, int patchRadius, int accuracy)
+{
+    if (width <= 0 || height <= 0 || mask.size() != px.size())
+        return {};
+    // The hole and the picture around it (a margin of a few times its size, so there is enough to copy from).
+    IRect hole;
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            if (mask[size_t(y) * width + x])
+                hole = hole.Union({x, y, x + 1, y + 1});
+    if (hole.Empty())
+        return {};
+    const int r = std::clamp(patchRadius, 2, 16);
+    const int margin = std::max({4 * r, 48, std::max(hole.W(), hole.H())});
+    const IRect area = IRect{hole.x0 - margin, hole.y0 - margin, hole.x1 + margin, hole.y1 + margin}.Intersect({0, 0, width, height});
+    const int acc = std::clamp(accuracy, 0, 100);
+    const int emRounds = 1 + acc / 30, pmRounds = 2 + acc / 20;
+
+    using Color = std::array<float, 4>;
+    struct Level {
+        int w = 0, h = 0;
+        std::vector<Color> c;
+        std::vector<uint8_t> hole;
+    };
+    std::vector<Level> levels(1);
+    levels[0].w = area.W();
+    levels[0].h = area.H();
+    levels[0].c.resize(size_t(area.W()) * area.H());
+    levels[0].hole.resize(levels[0].c.size());
+    for (int y = 0; y < area.H(); ++y)
+        for (int x = 0; x < area.W(); ++x) {
+            const size_t from = size_t(y + area.y0) * width + (x + area.x0), to = size_t(y) * area.W() + x;
+            const Rgba& p = px[from];
+            levels[0].c[to] = {float(p.r), float(p.g), float(p.b), float(p.a)};
+            levels[0].hole[to] = mask[from] ? 1 : 0;
+        }
+    // Smaller copies, halving until small: a 2x2 block is the mean of its known pixels, a hole where any is unknown.
+    while (levels.size() < 8 && std::max(levels.back().w, levels.back().h) > 48 && std::min(levels.back().w, levels.back().h) > 4 * r) {
+        const Level& f = levels.back();
+        Level c;
+        c.w = (f.w + 1) / 2;
+        c.h = (f.h + 1) / 2;
+        c.c.resize(size_t(c.w) * c.h);
+        c.hole.resize(c.c.size());
+        for (int y = 0; y < c.h; ++y)
+            for (int x = 0; x < c.w; ++x) {
+                Color sum{};
+                int known = 0, cells = 0;
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx) {
+                        const int fx = std::min(f.w - 1, 2 * x + dx), fy = std::min(f.h - 1, 2 * y + dy);
+                        const size_t i = size_t(fy) * f.w + fx;
+                        ++cells;
+                        if (!f.hole[i]) {
+                            for (int k = 0; k < 4; ++k)
+                                sum[size_t(k)] += f.c[i][size_t(k)];
+                            ++known;
+                        }
+                    }
+                const size_t i = size_t(y) * c.w + x;
+                c.hole[i] = known < cells;
+                for (int k = 0; k < 4; ++k)
+                    c.c[i][size_t(k)] = known ? sum[size_t(k)] / float(known) : 0;
+            }
+        levels.push_back(std::move(c));
+    }
+    // The coarsest hole first filled from its edges inward (each pixel the mean of its known neighbours).
+    {
+        Level& L = levels.back();
+        std::vector<uint8_t> known(L.hole.size());
+        for (size_t i = 0; i < known.size(); ++i)
+            known[i] = !L.hole[i];
+        bool any = true;
+        while (any) {
+            any = false;
+            std::vector<uint8_t> next = known;
+            for (int y = 0; y < L.h; ++y)
+                for (int x = 0; x < L.w; ++x) {
+                    const size_t i = size_t(y) * L.w + x;
+                    if (known[i])
+                        continue;
+                    Color sum{};
+                    int n = 0;
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int nx = x + dx, ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h || !known[size_t(ny) * L.w + nx])
+                                continue;
+                            for (int k = 0; k < 4; ++k)
+                                sum[size_t(k)] += L.c[size_t(ny) * L.w + nx][size_t(k)];
+                            ++n;
+                        }
+                    if (n) {
+                        for (int k = 0; k < 4; ++k)
+                            L.c[i][size_t(k)] = sum[size_t(k)] / float(n);
+                        next[i] = 1;
+                        any = true;
+                    }
+                }
+            known.swap(next);
+        }
+    }
+
+    std::mt19937 random(12345u);
+    std::vector<int> nnf; // per pixel of the level: its source patch's centre (y * w + x), or -1
+    int prevW = 0;
+    for (int li = int(levels.size()) - 1; li >= 0; --li) {
+        Level& L = levels[size_t(li)];
+        const int w = L.w, h = L.h;
+        const int pr = std::min(r, std::max(1, std::min(w, h) / 4)); // smaller patches on tiny levels
+        // Sources: centres whose whole patch is inside and clear of the hole.
+        std::vector<uint8_t> nearHole(size_t(w) * h, 0);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                if (L.hole[size_t(y) * w + x])
+                    for (int dy = -pr; dy <= pr; ++dy)
+                        for (int dx = -pr; dx <= pr; ++dx) {
+                            const int nx = x + dx, ny = y + dy;
+                            if (nx >= 0 && ny >= 0 && nx < w && ny < h)
+                                nearHole[size_t(ny) * w + nx] = 1;
+                        }
+        std::vector<int> sources;
+        std::vector<uint8_t> valid(size_t(w) * h, 0);
+        for (int y = pr; y < h - pr; ++y)
+            for (int x = pr; x < w - pr; ++x)
+                if (!nearHole[size_t(y) * w + x]) {
+                    // nearHole marks pixels within pr of the hole: their patches touch it.
+                    valid[size_t(y) * w + x] = 1;
+                    sources.push_back(y * w + x);
+                }
+        if (sources.empty())
+            continue; // nothing to copy from at this size: keep what the coarser level gave
+        // Targets: the patches that overlap the hole (their centres within pr of it).
+        std::vector<int> targets;
+        for (size_t i = 0; i < nearHole.size(); ++i)
+            if (nearHole[i])
+                targets.push_back(int(i));
+        auto distance = [&](int t, int s, float limit) {
+            const int tx = t % w, ty = t / w, sx = s % w, sy = s / w;
+            float d = 0;
+            for (int dy = -pr; dy <= pr; ++dy) {
+                const int y1 = ty + dy, y2 = sy + dy;
+                if (y1 < 0 || y1 >= h)
+                    continue;
+                for (int dx = -pr; dx <= pr; ++dx) {
+                    const int x1 = tx + dx;
+                    if (x1 < 0 || x1 >= w)
+                        continue;
+                    const Color& a = L.c[size_t(y1) * w + x1];
+                    const Color& b = L.c[size_t(y2) * w + sx + dx];
+                    for (int k = 0; k < 4; ++k)
+                        d += (a[size_t(k)] - b[size_t(k)]) * (a[size_t(k)] - b[size_t(k)]);
+                }
+                if (d >= limit)
+                    return d;
+            }
+            return d;
+        };
+        // The matches: from the coarser level's (twice as far, same place in the patch), else at random.
+        std::vector<int> match(size_t(w) * h, -1);
+        std::vector<float> dist(size_t(w) * h, 1e30f);
+        auto randomSource = [&]() { return sources[random() % sources.size()]; };
+        for (int t : targets) {
+            int s = -1;
+            if (!nnf.empty()) {
+                const int tx = t % w, ty = t / w, cx = std::min(tx / 2, prevW - 1), cy = ty / 2;
+                const int prev = nnf[size_t(cy) * prevW + cx];
+                if (prev >= 0) {
+                    const int sx = std::clamp(2 * (prev % prevW) + (tx - 2 * cx), 0, w - 1), sy = std::clamp(2 * (prev / prevW) + (ty - 2 * cy), 0, h - 1);
+                    if (valid[size_t(sy) * w + sx])
+                        s = sy * w + sx;
+                }
+            }
+            match[size_t(t)] = s >= 0 ? s : randomSource();
+        }
+        // The finer hole starts from the coarser level's result.
+        if (li + 1 < int(levels.size())) {
+            const Level& C = levels[size_t(li) + 1];
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                    if (L.hole[size_t(y) * w + x])
+                        L.c[size_t(y) * w + x] = C.c[size_t(std::min(y / 2, C.h - 1)) * C.w + std::min(x / 2, C.w - 1)];
+        }
+        const int rounds = emRounds + (li == int(levels.size()) - 1 ? 2 : 0);
+        for (int em = 0; em < rounds; ++em) {
+            for (int t : targets)
+                dist[size_t(t)] = distance(t, match[size_t(t)], 1e30f);
+            // PatchMatch: a neighbour's match moved along, then random tries ever closer to the best.
+            for (int it = 0; it < pmRounds; ++it) {
+                const bool forward = (it & 1) == 0;
+                for (size_t k = 0; k < targets.size(); ++k) {
+                    const int t = targets[forward ? k : targets.size() - 1 - k];
+                    const int tx = t % w, ty = t / w, step = forward ? -1 : 1;
+                    auto tryMatch = [&](int s) {
+                        if (s < 0 || !valid[size_t(s)] || s == match[size_t(t)])
+                            return;
+                        const float d = distance(t, s, dist[size_t(t)]);
+                        if (d < dist[size_t(t)])
+                            dist[size_t(t)] = d, match[size_t(t)] = s;
+                    };
+                    for (const auto& [nx, ny] : {std::pair{tx + step, ty}, std::pair{tx, ty + step}})
+                        if (nx >= 0 && ny >= 0 && nx < w && ny < h)
+                            if (const int ns = match[size_t(ny) * w + nx]; ns >= 0) {
+                                const int sx = ns % w - (nx - tx), sy = ns / w - (ny - ty);
+                                if (sx >= 0 && sy >= 0 && sx < w && sy < h)
+                                    tryMatch(sy * w + sx);
+                            }
+                    const int bx = match[size_t(t)] % w, by = match[size_t(t)] / w;
+                    for (int span = std::max(w, h); span >= 1; span /= 2) {
+                        const int sx = std::clamp(bx + int(random() % (2 * span + 1)) - span, 0, w - 1);
+                        const int sy = std::clamp(by + int(random() % (2 * span + 1)) - span, 0, h - 1);
+                        tryMatch(sy * w + sx);
+                    }
+                }
+            }
+            // Blending: every hole pixel the weighted mean of what the patches over it say, closer matches more.
+            std::vector<float> sorted;
+            for (int t : targets)
+                sorted.push_back(dist[size_t(t)]);
+            std::nth_element(sorted.begin(), sorted.begin() + long(sorted.size() * 3 / 4), sorted.end());
+            const float sigma2 = std::max(1.f, sorted[sorted.size() * 3 / 4]);
+            std::vector<Color> sum(size_t(w) * h, Color{});
+            std::vector<float> weight(size_t(w) * h, 0);
+            for (int t : targets) {
+                const float wt = std::exp(-dist[size_t(t)] / (2 * sigma2)) + 1e-6f;
+                const int tx = t % w, ty = t / w, sx = match[size_t(t)] % w, sy = match[size_t(t)] / w;
+                for (int dy = -pr; dy <= pr; ++dy)
+                    for (int dx = -pr; dx <= pr; ++dx) {
+                        const int qx = tx + dx, qy = ty + dy;
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h || !L.hole[size_t(qy) * w + qx])
+                            continue;
+                        const Color& c = L.c[size_t(sy + dy) * w + sx + dx];
+                        Color& acc = sum[size_t(qy) * w + qx];
+                        for (int k = 0; k < 4; ++k)
+                            acc[size_t(k)] += wt * c[size_t(k)];
+                        weight[size_t(qy) * w + qx] += wt;
+                    }
+            }
+            for (size_t i = 0; i < L.c.size(); ++i)
+                if (L.hole[i] && weight[i] > 0)
+                    for (int k = 0; k < 4; ++k)
+                        L.c[i][size_t(k)] = sum[i][size_t(k)] / weight[i];
+        }
+        nnf = match;
+        prevW = w;
+    }
+    // The hole, filled, back into the picture.
+    const Level& L = levels[0];
+    for (int y = 0; y < L.h; ++y)
+        for (int x = 0; x < L.w; ++x)
+            if (L.hole[size_t(y) * L.w + x]) {
+                const Color& c = L.c[size_t(y) * L.w + x];
+                auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+                px[size_t(y + area.y0) * width + (x + area.x0)] = {ch(c[0]), ch(c[1]), ch(c[2]), ch(c[3])};
+            }
+    return hole;
+}
+
 void DitherToPalette(std::vector<Rgba>& px, int w, int h, const std::vector<Rgba>& palette, Dither dither, double strength, bool serpentine)
 {
     if (w <= 0 || h <= 0 || palette.empty())

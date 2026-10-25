@@ -119,6 +119,12 @@ void Softglow(std::vector<Rgba>& px, int width, int height, double radius, doubl
 // region is filled with its average colour, or a random one.
 void Waterpixels(std::vector<Rgba>& px, int width, int height, int size, double smoothness, int regularization, bool randomColors);
 
+// The Smart Patch tool, as Krita's: the masked pixels (mask non-zero) filled with the picture around them, by
+// multi-scale PatchMatch inpainting: patches of (2 'patchRadius' + 1) pixels across (2..16) around the hole are
+// matched with like patches elsewhere, which are then blended in, coarse to fine. 'accuracy' (0..100) is how many
+// rounds of matching and blending: slower and better. Returns the area changed.
+IRect Inpaint(std::vector<Rgba>& px, int width, int height, const std::vector<uint8_t>& mask, int patchRadius, int accuracy);
+
 // Colors > Dither to Palette: every pixel one of the palette's colours (the nearest), the difference spread so the
 // picture still looks right from a distance. Dithers: 0 none, error diffusion 1 Floyd-Steinberg, 2 Jarvis-Judice-
 // Ninke, 3 Stucki, 4 Burkes, 5 Sierra, 6 Sierra Lite, 7 Atkinson; 8 ordered (Bayer 8 x 8). 'strength' (0..100 %)

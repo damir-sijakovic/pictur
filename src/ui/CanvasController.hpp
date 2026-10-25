@@ -127,7 +127,12 @@ public:
 
 private:
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide,
+        Patch };
+    // Smart Patch: the stroke painted over the flaw (image points), filled in when the mouse is let go.
+    std::vector<doc::PointF> patchPoints_;
+    WindowManager::Image* patchImage_ = nullptr;
+    void FinishPatch();
 
     // Object Selector: choose the object under the mouse (the current vector layer first, then the others from the
     // top), then move it or, by a handle, resize it.

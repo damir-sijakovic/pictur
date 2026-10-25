@@ -80,7 +80,9 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"clone", "Clone Brush", "rubber-stamp", "Right click to set the source, then paint with the left button.", ToolKind::Brush},
         {"replacer", "Color Replacer", "replace", "Replace the background color with the foreground color.", ToolKind::Brush},
         {"retouch", "Retouch", "hand-finger", "Retouch the image: lighten, darken, soften, sharpen, smudge...", ToolKind::Retouch},
-        {"scratch", "Scratch Remover", "bandage", "Click and drag over a scratch to remove it.", ToolKind::Brush},
+        // Krita's Smart Patch: paint over the flaw; when the mouse is let go it is filled in from around it.
+        {"scratch", "Scratch Remover", "bandage", "Paint over a scratch or flaw; when you let go, it is filled in from the picture around it.",
+            ToolKind::SmartPatch},
         {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
         {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
@@ -343,6 +345,18 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             extra = R"(<div style="height: 30px;"/><div class="optrow" style="justify-content: center;">)" + Num("opt-tolerance", "Tolerance:", 20, 0, 200) + "</div>";
         break;
     }
+    case ToolKind::SmartPatch:
+        // As Krita's: the brush's size, then how hard to look for the best patches (Accuracy) and their size.
+        page = Row(Num("opt-size", "Size:", 32, 1, 500) +
+                   R"(<div class="optcell" style="width: 96px;"><div class="optlabel">Patch radius:</div>)"
+                   R"(<div class="numedit" id="opt-patch" value="4" min="2" max="16" status="The size of the patches compared and copied, in pixels."/></div>)") +
+            Row(R"(<div class="optcell" style="width: 96px;"><div class="optlabel">Opacity:</div>)"
+                R"(<div class="numedit" id="opt-opacity" value="100" min="1" max="100" status="How much the patch covers: lower keeps more of the old pixels below it."/></div>)") +
+            Row(R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Accuracy:</div>)"
+                R"(<div class="numedit" id="opt-accuracy" value="50" min="0" max="100" style="width: 166px;" )"
+                R"(status="How hard to look for the best patches: higher is slower and better."/>)"
+                R"(<div style="display: flex; flex-direction: row; justify-content: space-between;"><span>low/fast</span><span>high/slow</span></div></div>)");
+        break;
     case ToolKind::Retouch: {
         // As in PSP: the brush, then Build up (always off for retouching) beside the retouch mode.
         std::string modes = R"(<div class="optcell wide" style="width: 120px;"><select id="opt-retouch">)";

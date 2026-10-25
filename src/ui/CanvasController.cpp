@@ -4,6 +4,7 @@
 #include "gfx/SvgDraw.hpp"
 #include "gfx/SvgTree.hpp"
 #include "app/Config.hpp"
+#include "doc/Filter.hpp"
 
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
@@ -177,8 +178,35 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         nvgFill(vg);
         DrawAntsPolygon(vg, r, image->zoom, box, true);
     }
-    if (doc_->GetContext()->GetHoverElement() == el)
+    // Smart Patch: the stroke being painted, a see-through red.
+    if (patchImage_ == image && !patchPoints_.empty()) {
+        const float width = float(std::max(1, ReadNum("opt-size", 32))) * image->zoom;
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, r.x + patchPoints_[0].x * image->zoom, r.y + patchPoints_[0].y * image->zoom);
+        for (const doc::PointF& p : patchPoints_)
+            nvgLineTo(vg, r.x + p.x * image->zoom, r.y + p.y * image->zoom);
+        if (patchPoints_.size() == 1) // a click: a round dab
+            nvgLineTo(vg, r.x + patchPoints_[0].x * image->zoom + 0.01f, r.y + patchPoints_[0].y * image->zoom);
+        nvgLineCap(vg, NVG_ROUND);
+        nvgLineJoin(vg, NVG_ROUND);
+        nvgStrokeWidth(vg, width);
+        nvgStrokeColor(vg, nvgRGBA(255, 40, 40, 120));
+        nvgStroke(vg);
+    }
+    if (doc_->GetContext()->GetHoverElement() == el) {
         DrawCursor(vg, image, r);
+        // Smart Patch: the brush's size around the mouse.
+        if (tools_.Current().kind == ToolKind::SmartPatch) {
+            const float radius = float(std::max(1, ReadNum("opt-size", 32))) * image->zoom / 2;
+            for (const NVGcolor c : {nvgRGBA(0, 0, 0, 160), nvgRGBA(255, 255, 255, 200)}) {
+                nvgBeginPath(vg);
+                nvgCircle(vg, mouse_.x, mouse_.y, radius + (c.r > 0.5f ? 0.f : 1.f));
+                nvgStrokeColor(vg, c);
+                nvgStrokeWidth(vg, 1);
+                nvgStroke(vg);
+            }
+        }
+    }
     nvgRestore(vg);
     // Deform handles may lie outside the image (still inside the window).
     if (deform_.image == image)
@@ -729,6 +757,13 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             return true;
         return StartDraw(image, startImage_, shift);
     }
+    if (tool.kind == ToolKind::SmartPatch && target->IsClassSet("canvas")) {
+        // Smart Patch: paint over the flaw; it is filled in when the mouse is let go.
+        patchImage_ = image;
+        patchPoints_ = {{startImage_.x, startImage_.y}};
+        action_ = Action::Patch;
+        return true;
+    }
     if (id == "shapes") {
         // Preset Shapes: drag a box from corner to corner (Shift keeps it square).
         shapeEnd_ = {startImage_.x, startImage_.y};
@@ -1050,6 +1085,10 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         if (std::hypot(ip.x - points_.back().x, ip.y - points_.back().y) * target_->zoom >= 2)
             points_.push_back({ip.x, ip.y});
         break;
+    case Action::Patch:
+        if (std::hypot(ip.x - patchPoints_.back().x, ip.y - patchPoints_.back().y) * target_->zoom >= 1)
+            patchPoints_.push_back({ip.x, ip.y});
+        break;
     case Action::Move: {
         const int dx = int(std::lround(ip.x - startImage_.x)), dy = int(std::lround(ip.y - startImage_.y));
         const int ldx = int(std::lround(lastImage_.x - startImage_.x)), ldy = int(std::lround(lastImage_.y - startImage_.y));
@@ -1121,6 +1160,57 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     lastImage_ = ip;
 }
 
+void CanvasController::FinishPatch()
+{
+    WindowManager::Image* image = patchImage_;
+    std::vector<doc::PointF> points = std::move(patchPoints_);
+    patchPoints_.clear();
+    patchImage_ = nullptr;
+    if (!image || points.empty())
+        return;
+    doc::Document& d = *image->doc;
+    const int w = d.Width(), h = d.Height();
+    // The stroke as a mask: discs of the brush's size along it (only what is selected, when there is a selection).
+    const float radius = float(std::max(1, ReadNum("opt-size", 32))) / 2;
+    std::vector<uint8_t> mask(size_t(w) * h, 0);
+    auto dab = [&](float cx, float cy) {
+        for (int y = std::max(0, int(cy - radius)); y <= std::min(h - 1, int(cy + radius)); ++y)
+            for (int x = std::max(0, int(cx - radius)); x <= std::min(w - 1, int(cx + radius)); ++x)
+                if (std::hypot(x + 0.5f - cx, y + 0.5f - cy) <= radius)
+                    mask[size_t(y) * w + x] = 255;
+    };
+    dab(points[0].x, points[0].y);
+    for (size_t i = 1; i < points.size(); ++i) {
+        const float len = std::hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+        const int steps = std::max(1, int(std::ceil(len / std::max(1.f, radius / 2))));
+        for (int k = 1; k <= steps; ++k)
+            dab(points[i - 1].x + (points[i].x - points[i - 1].x) * k / steps, points[i - 1].y + (points[i].y - points[i - 1].y) * k / steps);
+    }
+    if (d.HasSelection())
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                if (d.SelectionAt(x, y) == 0)
+                    mask[size_t(y) * w + x] = 0;
+    d.BeginEdit();
+    std::vector<doc::Rgba>& px = d.Current().px;
+    const std::vector<doc::Rgba> before = px;
+    const doc::IRect changed = doc::Inpaint(px, w, h, mask, ReadNum("opt-patch", 4), ReadNum("opt-accuracy", 50));
+    // Below full opacity the old pixels show through the patch.
+    if (const int opacity = std::clamp(ReadNum("opt-opacity", 100), 1, 100); opacity < 100)
+        for (int y = changed.y0; y < changed.y1; ++y)
+            for (int x = changed.x0; x < changed.x1; ++x) {
+                const size_t i = size_t(y) * w + x;
+                if (!mask[i])
+                    continue;
+                const doc::Rgba o = before[i], n = px[i];
+                auto mix = [&](uint8_t a, uint8_t b) { return uint8_t((a * (100 - opacity) + b * opacity + 50) / 100); };
+                px[i] = {mix(o.r, n.r), mix(o.g, n.g), mix(o.b, n.b), mix(o.a, n.a)};
+            }
+    d.Invalidate(changed);
+    d.EndEdit("Smart Patch", changed);
+    host_.documentChanged();
+}
+
 void CanvasController::OnMouseUp()
 {
     if ((stroke_ || retouch_ || tube_) && target_) {
@@ -1156,6 +1246,8 @@ void CanvasController::OnMouseUp()
     }
     if (action_ == Action::Shape && target_)
         CommitShape();
+    if (action_ == Action::Patch)
+        FinishPatch();
     if (action_ == Action::Draw)
         EndDrag();
     if (action_ == Action::Guide && target_) {
