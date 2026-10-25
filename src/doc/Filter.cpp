@@ -1,6 +1,7 @@
 #include "doc/Filter.hpp"
 
 #include <algorithm>
+#include <numbers>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -431,6 +432,451 @@ IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn
             auto mix = [k](uint8_t from, uint8_t to) { return uint8_t((from * (255 - k) + to * k + 127) / 255); };
             layer.px[i] = {mix(o.r, n.r), mix(o.g, n.g), mix(o.b, n.b), mix(o.a, na)};
         }
+    doc.Invalidate(area);
+    return area;
+}
+
+void Buttonize(std::vector<Rgba>& px, int w, int h, const IRect& area, const ButtonizeSettings& s)
+{
+    const IRect r = area.Intersect({0, 0, w, h});
+    if (r.Empty())
+        return;
+    const int bw = std::clamp(s.width, 0, r.W() / 2), bh = std::clamp(s.height, 0, r.H() / 2);
+    // PSP's opacity steps: percent to 0..255.
+    const float a = float(std::clamp(s.opacity, 0, 100) * 255 / 100) / 255.f;
+    const float color[3] = {float(s.color.r), float(s.color.g), float(s.color.b)};
+    // A band's value for one channel: t runs from the outer edge (0) to the inner (1).
+    auto light = [&](float c, float p, float t) {
+        return s.transparent ? c / 2 * (1 + t) * (1 - t) + p * t : c / 2 * (1 - t) + c * t;
+    };
+    auto dark = [&](float c, float p, float t) { return s.transparent ? c / 2 * t * (1 - t) + p * t : c / 2 * t; };
+    for (int y = r.y0; y < r.y1; ++y)
+        for (int x = r.x0; x < r.x1; ++x) {
+            // Each band's place across it (0 at the outer edge); the nearest band, relative to its size, shades the
+            // pixel, and two at the same place share it (the corner diagonals).
+            struct Band {
+                float t;
+                bool light;
+            };
+            Band bands[4];
+            int n = 0;
+            const int left = x - r.x0, right = r.x1 - 1 - x, top = y - r.y0, bottom = r.y1 - 1 - y;
+            if (left < bw)
+                bands[n++] = {float(left) / float(bw), true};
+            if (top < bh)
+                bands[n++] = {float(top) / float(bh), true};
+            if (right < bw)
+                bands[n++] = {float(right + 1) / float(bw), false};
+            if (bottom < bh)
+                bands[n++] = {float(bottom + 1) / float(bh), false};
+            if (n == 0)
+                continue;
+            int best = 0;
+            for (int i = 1; i < n; ++i)
+                if (bands[i].t < bands[best].t)
+                    best = i;
+            Rgba& p = px[size_t(y) * w + x];
+            float in[3] = {float(p.r), float(p.g), float(p.b)};
+            float out[3];
+            for (int c = 0; c < 3; ++c) {
+                float v = 0;
+                int shared = 0;
+                for (int i = 0; i < n; ++i)
+                    if (std::abs(bands[i].t - bands[best].t) < 1e-4f) {
+                        v += bands[i].light ? light(color[c], in[c], bands[i].t) : dark(color[c], in[c], bands[i].t);
+                        ++shared;
+                    }
+                v /= float(shared);
+                out[c] = in[c] * (1 - a) + v * a;
+            }
+            p.r = uint8_t(std::clamp(std::lround(out[0]), 0L, 255L));
+            p.g = uint8_t(std::clamp(std::lround(out[1]), 0L, 255L));
+            p.b = uint8_t(std::clamp(std::lround(out[2]), 0L, 255L));
+        }
+}
+
+void Chisel(std::vector<Rgba>& px, int w, int h, const std::vector<uint8_t>& mask, const ChiselSettings& s)
+{
+    if (w <= 0 || h <= 0 || mask.size() != size_t(w) * h || s.size <= 0)
+        return;
+    // Heights: 255 in the shape, one step (255 / size) less for each ring of neighbours outward (8-connected), for
+    // 'size' rings; 0 beyond.
+    const int step = std::max(1, 255 / s.size);
+    std::vector<uint8_t> height(size_t(w) * h, 0);
+    std::vector<int> ring(size_t(w) * h, -1);
+    std::vector<int> frontier, next;
+    for (int i = 0; i < w * h; ++i)
+        if (mask[size_t(i)]) {
+            height[size_t(i)] = 255;
+            ring[size_t(i)] = 0;
+            frontier.push_back(i);
+        }
+    for (int r = 1; r <= s.size && !frontier.empty(); ++r) {
+        next.clear();
+        for (int i : frontier) {
+            const int x = i % w, y = i / w;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h)
+                        continue;
+                    const int j = ny * w + nx;
+                    if (ring[size_t(j)] >= 0)
+                        continue;
+                    ring[size_t(j)] = r;
+                    height[size_t(j)] = uint8_t(std::max(0, 255 - r * step));
+                    next.push_back(j);
+                }
+        }
+        frontier.swap(next);
+    }
+    // The ring's shade from its slope (3x3 differences across and down), lit from the top left.
+    auto at = [&](int x, int y) { return int(height[size_t(std::clamp(y, 0, h - 1)) * w + std::clamp(x, 0, w - 1)]); };
+    const std::vector<Rgba> source = px;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const int v = height[size_t(y) * w + x];
+            if (v == 0 || v == 255)
+                continue;
+            const int gx = at(x - 1, y - 1) + at(x - 1, y) + at(x - 1, y + 1) - at(x + 1, y - 1) - at(x + 1, y) - at(x + 1, y + 1);
+            const int gy = at(x - 1, y - 1) + at(x, y - 1) + at(x + 1, y - 1) - at(x - 1, y + 1) - at(x, y + 1) - at(x + 1, y + 1);
+            int shade;
+            if (gx == 0 && gy == 0)
+                shade = 251;
+            else if (8534 - 31 * (gx + gy) < 0)
+                shade = 0;
+            else
+                shade = std::min(255, int((8534 - 31 * (gx + gy)) / std::sqrt(double(gx * gx + gy * gy + 34 * 34))));
+            const Rgba o = source[size_t(y) * w + x];
+            Rgba& p = px[size_t(y) * w + x];
+            if (s.transparent)
+                p = {uint8_t(o.r * shade >> 8), uint8_t(o.g * shade >> 8), uint8_t(o.b * shade >> 8), o.a};
+            else
+                p = {uint8_t(s.color.r * shade >> 8), uint8_t(s.color.g * shade >> 8), uint8_t(s.color.b * shade >> 8), 255};
+        }
+}
+
+std::vector<uint8_t> ChiselShape(const Document& doc, int size)
+{
+    const int w = doc.Width(), h = doc.Height();
+    std::vector<uint8_t> shape(size_t(w) * h, 0);
+    if (doc.HasSelection()) {
+        const std::vector<uint8_t>& mask = doc.SelectionMask();
+        for (size_t i = 0; i < shape.size(); ++i)
+            shape[i] = mask[i] ? 255 : 0;
+    } else {
+        for (int y = size; y < h - size; ++y)
+            std::fill_n(&shape[size_t(y) * w + size], std::max(0, w - 2 * size), uint8_t(255));
+    }
+    return shape;
+}
+
+IRect ChiselLayer(Document& doc, const std::vector<Rgba>& original, const ChiselSettings& s)
+{
+    std::vector<Rgba> result = original;
+    Chisel(result, doc.Width(), doc.Height(), ChiselShape(doc, s.size), s);
+    Layer& layer = doc.Current();
+    // The Background layer stays opaque.
+    if (layer.background)
+        for (size_t i = 0; i < result.size(); ++i)
+            result[i].a = original[i].a;
+    layer.px = std::move(result);
+    const IRect area = doc.HasSelection() ? IRect{doc.SelectionBounds().x0 - s.size, doc.SelectionBounds().y0 - s.size,
+                                                  doc.SelectionBounds().x1 + s.size, doc.SelectionBounds().y1 + s.size}
+                                                  .Intersect(doc.Bounds())
+                                            : doc.Bounds();
+    doc.Invalidate(area);
+    return area;
+}
+
+double BevelProfile(int shape, double t)
+{
+    t = std::clamp(t, 0.0, 1.0);
+    auto round = [](double f) { return std::sqrt(std::max(0.0, 1 - f * f)); };
+    switch (shape) {
+    default:
+    case 0: return t; // straight
+    case 1: return round(1 - t); // rounded
+    case 2: // a low step, then a rounded rise
+        return t == 0 ? 0 : t < 0.4 ? 0.4 : round(1 - (t - 0.4) / 0.6) * 0.6 + 0.4;
+    case 3: // a low step, a rounded rise, a high step
+        return t == 0 ? 0 : t < 0.3 ? 0.2 : t > 0.7 ? 1 : round(1 - (t - 0.3) / 0.4) * 0.6 + 0.2;
+    case 4: // a soft rise from a low step near the edge
+        return t == 0 ? 0 : t > 0.2 ? 1 : 0.2 + 0.8 * (0.5 - 0.5 * std::cos(std::numbers::pi * t / 0.2));
+    case 5: // a rounded rise, a ridge, a lower shelf
+        return t == 0 ? 0 : t < 0.2 ? 0.2 : t > 0.8 ? 0.6 : t > 0.6 ? 1 : round(1 - (t - 0.2) / 0.4) * 0.4 + 0.2;
+    case 6: { // two rounded ridges (bead)
+        const double u = std::abs(2 * t - 1);
+        return std::sqrt(std::sin(u * std::numbers::pi / 2)) * 0.7 + 0.3;
+    }
+    case 7: return std::abs(2 * t - 1); // a V groove
+    case 8: { // a low step, then a hollow rise
+        if (t == 0)
+            return 0;
+        if (t < 0.2)
+            return 0.2;
+        if (t > 0.8)
+            return 1;
+        const double f = (t - 0.2) / 0.6;
+        return f * f * 0.8 + 0.2;
+    }
+    case 9: // high at the edge, rounding down inward
+        return t < 0.3 ? 0.2 : round((t - 0.3) / 0.7) * 0.8 + 0.2;
+    case 10: // its mirror: rounding up to the inside
+        return 1 - t < 0.3 ? 0.2 : round((1 - t - 0.3) / 0.7) * 0.8 + 0.2;
+    case 11: // half-height ramps on both sides of a flat top
+        return t < 0.3 ? t / 0.3 * 0.5 : 1 - t < 0.3 ? (1 - t) / 0.3 * 0.5 : 1;
+    }
+}
+
+namespace {
+
+// Squared distance of every pixel to the nearest pixel outside the shape, the image's edges counting as outside;
+// or (toShape) to the nearest pixel inside it (Felzenszwalb and Huttenlocher's exact transform, a column pass then
+// a row pass).
+std::vector<float> DistanceSquared(const std::vector<uint8_t>& mask, int w, int h, bool toShape = false)
+{
+    constexpr float kFar = 1e20f;
+    // Padded by one pixel all round: outside the shape (a target, unless measuring to the shape).
+    const int pw = w + 2, ph = h + 2;
+    std::vector<float> f(size_t(pw) * ph, toShape ? kFar : 0);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            f[size_t(y + 1) * pw + x + 1] = (mask[size_t(y) * w + x] != 0) != toShape ? kFar : 0;
+    auto pass = [](const float* in, float* out, int n, std::vector<int>& v, std::vector<float>& z) {
+        int k = 0;
+        v[0] = 0;
+        z[0] = -kFar;
+        z[1] = kFar;
+        for (int q = 1; q < n; ++q) {
+            float sq;
+            while (true) {
+                sq = ((in[q] + float(q) * float(q)) - (in[v[size_t(k)]] + float(v[size_t(k)]) * float(v[size_t(k)]))) / float(2 * q - 2 * v[size_t(k)]);
+                if (sq > z[size_t(k)] || k == 0)
+                    break;
+                --k;
+            }
+            if (sq <= z[size_t(k)] && k == 0) {
+                v[0] = q;
+                z[0] = -kFar;
+                z[1] = kFar;
+                continue;
+            }
+            ++k;
+            v[size_t(k)] = q;
+            z[size_t(k)] = sq;
+            z[size_t(k) + 1] = kFar;
+        }
+        k = 0;
+        for (int q = 0; q < n; ++q) {
+            while (z[size_t(k) + 1] < float(q))
+                ++k;
+            const float d = float(q - v[size_t(k)]);
+            out[q] = d * d + in[v[size_t(k)]];
+        }
+    };
+    const int n = std::max(pw, ph);
+    const size_t len = static_cast<size_t>(n);
+    std::vector<int> v(len);
+    std::vector<float> z(len + 1), in(len), out(len);
+    for (int x = 0; x < pw; ++x) {
+        for (int y = 0; y < ph; ++y)
+            in[size_t(y)] = f[size_t(y) * pw + x];
+        pass(in.data(), out.data(), ph, v, z);
+        for (int y = 0; y < ph; ++y)
+            f[size_t(y) * pw + x] = out[size_t(y)];
+    }
+    for (int y = 0; y < ph; ++y)
+        pass(&f[size_t(y) * pw], out.data(), pw, v, z), std::copy_n(out.data(), pw, &f[size_t(y) * pw]);
+    std::vector<float> d(size_t(w) * h);
+    for (int y = 0; y < h; ++y)
+        std::copy_n(&f[size_t(y + 1) * pw + 1], w, &d[size_t(y) * w]);
+    return d;
+}
+
+// An 8-bit map blurred (kept in the alpha of a picture, as the blur works on pictures).
+void BlurMap(std::vector<uint8_t>& map, int w, int h, double sigma)
+{
+    if (sigma <= 0)
+        return;
+    std::vector<Rgba> tmp(map.size());
+    for (size_t i = 0; i < map.size(); ++i)
+        tmp[i] = {0, 0, 0, map[i]};
+    GaussianBlur(tmp, w, h, sigma, sigma, GaussFilter::Auto, Abyss::Clamp, false);
+    for (size_t i = 0; i < map.size(); ++i)
+        map[i] = tmp[i].a;
+}
+
+} // namespace
+
+// The bevel's lighting over its heights, mixed with the picture by 'weight' (0: unchanged).
+void ShadeBevel(std::vector<Rgba>& px, int w, int h, const std::vector<uint8_t>& height, const std::vector<uint8_t>& weight,
+    const BevelSettings& s);
+
+void InnerBevel(std::vector<Rgba>& px, int w, int h, const std::vector<uint8_t>& mask, const BevelSettings& s)
+{
+    if (w <= 0 || h <= 0 || mask.size() != size_t(w) * h)
+        return;
+    const int width = std::max(1, s.width);
+    // Distance into the shape, 255 at 'width' and beyond, softened a little; then the bevel's heights.
+    const std::vector<float> d2 = DistanceSquared(mask, w, h);
+    std::vector<uint8_t> height(size_t(w) * h, 0);
+    for (size_t i = 0; i < height.size(); ++i)
+        if (mask[i])
+            height[i] = uint8_t(std::min(255.0, std::sqrt(double(d2[i])) * 255.0 / width));
+    BlurMap(height, w, h, 1.0);
+    uint8_t profile[256];
+    profile[0] = 0;
+    for (int v = 1; v < 256; ++v)
+        profile[v] = uint8_t(std::clamp(BevelProfile(s.shape, v / 255.0) * 255.9, 0.0, 255.0));
+    for (size_t i = 0; i < height.size(); ++i)
+        height[i] = mask[i] ? profile[height[i]] : 0;
+    BlurMap(height, w, h, std::clamp(s.smoothness, 0, 100) * 0.1);
+    ShadeBevel(px, w, h, height, mask, s);
+}
+
+void ShadeBevel(std::vector<Rgba>& px, int w, int h, const std::vector<uint8_t>& height, const std::vector<uint8_t>& weight,
+    const BevelSettings& s)
+{
+    // The light: towards it (x right, y up, z out of the picture), its strength and colour.
+    const double az = std::clamp(s.angle, 0, 359) * std::numbers::pi / 180, el = std::clamp(s.elevation, 1, 90) * std::numbers::pi / 180;
+    const double lx = std::sin(az) * std::cos(el), ly = std::cos(az) * std::cos(el), lz = std::sin(el);
+    const double strength = (std::clamp(s.intensity, 1, 100) - 1) / 99.0 * 1.03 * 4;
+    const double light[3] = {s.light.r / 255.0 * strength, s.light.g / 255.0 * strength, s.light.b / 255.0 * strength};
+    const double ambience = (std::clamp(s.ambience, -100, 100) + 100) / 100.0;
+    const double nz = 1530.0 / std::clamp(s.depth, 1, 100);
+    // Highlights: towards the half-way direction between the light and the viewer.
+    const double hx = lx, hy = ly, hz = lz + 1, hl = std::sqrt(hx * hx + hy * hy + hz * hz);
+    const double shine = std::clamp(s.shininess, 0, 100) / 100.0, power = 2 + s.shininess / 2.0;
+    auto at = [&](int x, int y) { return int(height[size_t(std::clamp(y, 0, h - 1)) * w + std::clamp(x, 0, w - 1)]); };
+    auto ch = [](double v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const size_t i = size_t(y) * w + x;
+            if (!weight[i])
+                continue;
+            // The slope: across (left minus right) and up (below minus above).
+            const int gx = at(x - 1, y - 1) + at(x - 1, y) + at(x - 1, y + 1) - at(x + 1, y - 1) - at(x + 1, y) - at(x + 1, y + 1);
+            const int gy = at(x - 1, y + 1) + at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - at(x, y - 1) - at(x + 1, y - 1);
+            const double nl = std::sqrt(double(gx) * gx + double(gy) * gy + nz * nz);
+            const double dot = (gx * lx + gy * ly + nz * lz) / nl;
+            double diffuse = 0, spec = 0;
+            if (dot > 0) {
+                diffuse = dot;
+                if (shine > 0)
+                    spec = std::pow(std::max(0.0, (gx * hx + gy * hy + nz * hz) / (nl * hl)), power) * shine * 255;
+            }
+            const Rgba o = px[i];
+            const double c[3] = {double(o.r), double(o.g), double(o.b)};
+            double out[3];
+            for (int k = 0; k < 3; ++k)
+                out[k] = dot > 0 ? c[k] * ambience * diffuse * light[k] + spec * light[k] : 0;
+            // Soft edges (of the selection, or of the outer bevel) mix with the picture.
+            const double m = weight[i] / 255.0;
+            px[i] = {ch(out[0] * m + c[0] * (1 - m)), ch(out[1] * m + c[1] * (1 - m)), ch(out[2] * m + c[2] * (1 - m)), o.a};
+        }
+}
+
+void OuterBevel(std::vector<Rgba>& px, int w, int h, const std::vector<uint8_t>& mask, const BevelSettings& s)
+{
+    if (w <= 0 || h <= 0 || mask.size() != size_t(w) * h)
+        return;
+    const int width = std::max(1, s.width);
+    // Nearness to the shape: 255 in it, falling to 0 'width' pixels out. It is also how much of the lit bevel
+    // shows over the picture.
+    const std::vector<float> d2 = DistanceSquared(mask, w, h, true);
+    std::vector<uint8_t> nearness(size_t(w) * h, 0);
+    for (size_t i = 0; i < nearness.size(); ++i) {
+        if (mask[i]) {
+            nearness[i] = 255;
+            continue;
+        }
+        const double d = std::sqrt(double(d2[i]));
+        if (d <= width)
+            nearness[i] = uint8_t(std::clamp(255.0 - d * 255.0 / width, 0.0, 255.0));
+    }
+    uint8_t profile[256];
+    profile[0] = 0;
+    for (int v = 1; v < 256; ++v)
+        profile[v] = uint8_t(std::clamp(BevelProfile(s.shape, v / 255.0) * 255.9, 0.0, 255.0));
+    std::vector<uint8_t> height(nearness.size());
+    for (size_t i = 0; i < height.size(); ++i)
+        height[i] = profile[nearness[i]];
+    BlurMap(height, w, h, std::clamp(s.smoothness, 0, 100) * 0.1);
+    ShadeBevel(px, w, h, height, nearness, s);
+}
+
+IRect OuterBevelLayer(Document& doc, const std::vector<Rgba>& original, const BevelSettings& s)
+{
+    std::vector<Rgba> result = original;
+    const std::vector<uint8_t> mask = doc.HasSelection() ? doc.SelectionMask() : std::vector<uint8_t>(size_t(doc.Width()) * doc.Height(), 255);
+    OuterBevel(result, doc.Width(), doc.Height(), mask, s);
+    doc.Current().px = std::move(result);
+    const IRect sel = doc.HasSelection() ? doc.SelectionBounds() : doc.Bounds();
+    const IRect area = IRect{sel.x0 - s.width, sel.y0 - s.width, sel.x1 + s.width, sel.y1 + s.width}.Intersect(doc.Bounds());
+    doc.Invalidate(area);
+    return area;
+}
+
+IRect InnerBevelLayer(Document& doc, const std::vector<Rgba>& original, const BevelSettings& s)
+{
+    std::vector<Rgba> result = original;
+    const std::vector<uint8_t> mask = doc.HasSelection() ? doc.SelectionMask() : std::vector<uint8_t>(size_t(doc.Width()) * doc.Height(), 255);
+    InnerBevel(result, doc.Width(), doc.Height(), mask, s);
+    doc.Current().px = std::move(result);
+    const IRect area = doc.EditArea();
+    doc.Invalidate(area);
+    return area;
+}
+
+void Cutout(std::vector<Rgba>& px, int w, int h, const std::vector<uint8_t>& mask, const CutoutSettings& s)
+{
+    if (w <= 0 || h <= 0 || mask.size() != size_t(w) * h)
+        return;
+    // The shape moved by the offset (nothing comes in from outside the image), blurred as Drop Shadow's.
+    std::vector<Rgba> moved(size_t(w) * h, Rgba{0, 0, 0, 0});
+    for (int y = 0; y < h; ++y) {
+        const int sy = y - s.vertical;
+        if (sy < 0 || sy >= h)
+            continue;
+        for (int x = 0; x < w; ++x) {
+            const int sx = x - s.horizontal;
+            if (sx >= 0 && sx < w)
+                moved[size_t(y) * w + x].a = mask[size_t(sy) * w + sx];
+        }
+    }
+    // PSP's blur: a standard deviation of a third of the blur.
+    if (s.blur > 0)
+        GaussianBlur(moved, w, h, s.blur / 3, s.blur / 3, GaussFilter::Auto, Abyss::None, false);
+    const float opacity = float(std::clamp(s.opacity, 0, 100)) / 100.f;
+    auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+    for (size_t i = 0; i < px.size(); ++i) {
+        const float inside = float(mask[i]) / 255.f;
+        if (inside <= 0)
+            continue;
+        // Where the moved shape leaves the hole uncovered: the shadow.
+        const float shadow = (1 - float(moved[i].a) / 255.f) * opacity;
+        Rgba& p = px[i];
+        const Rgba base = s.fill ? s.interior : p;
+        auto mix = [&](uint8_t b, uint8_t sc, uint8_t o) { return ch((b * (1 - shadow) + sc * shadow) * inside + o * (1 - inside)); };
+        // A filled interior is opaque; over a see-through picture the shadow is as opaque as it is strong.
+        const float a = s.fill ? 1.f : std::max(p.a / 255.f, shadow);
+        p = {mix(base.r, s.shadow.r, p.r), mix(base.g, s.shadow.g, p.g), mix(base.b, s.shadow.b, p.b), ch((a * inside + p.a / 255.f * (1 - inside)) * 255)};
+    }
+}
+
+IRect CutoutLayer(Document& doc, const std::vector<Rgba>& original, const CutoutSettings& s)
+{
+    std::vector<Rgba> result = original;
+    std::vector<uint8_t> mask = doc.HasSelection() ? doc.SelectionMask() : std::vector<uint8_t>(size_t(doc.Width()) * doc.Height(), 255);
+    Cutout(result, doc.Width(), doc.Height(), mask, s);
+    Layer& layer = doc.Current();
+    // The Background layer stays opaque.
+    if (layer.background)
+        for (size_t i = 0; i < result.size(); ++i)
+            result[i].a = original[i].a;
+    layer.px = std::move(result);
+    const IRect area = doc.EditArea();
     doc.Invalidate(area);
     return area;
 }

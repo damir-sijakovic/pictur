@@ -757,3 +757,14 @@ textarea selection { color: $textseltext; background-color: $textsel; }
 .ap-row.sel .ap-name { background-color: $selected; color: $selectedtext; }
 .ap-slot { width: 40px; height: 18px; bevel: sunken; margin-left: 6px; flex-shrink: 0; }
 .ap-gap { width: 40px; height: 18px; margin-left: 6px; flex-shrink: 0; }
+
+/* ---- Inner Bevel / Outer Bevel ----------------------------------------------------- */
+.bevel-cell { position: absolute; width: 42px; height: 42px; background-color: #ffffff; }
+.ib-shape-box { width: 82px; height: 66px; bevel: sunken; background-color: $face; }
+.ib-shape-box .bevel-cell { width: 60px; height: 60px; }
+.ib-drop { position: absolute; left: 64px; top: 2px; width: 14px; height: 60px; bevel: raised; background-color: $face; color: $text; icon: filled/caret-down; icon-size: 8; }
+.ib-drop:active { bevel: pressed; }
+.ib-shapes { display: none; left: 16px; top: 262px; width: 190px; height: 144px; bevel: frame; background-color: $window; z-index: 10; }
+.ib-shapes.shown { display: block; }
+.ib-shapes .bevel-cell:hover { border: 1px $selected; }
+.ib-shapes .bevel-cell.sel { border: 2px $selected; }

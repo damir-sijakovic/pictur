@@ -58,6 +58,28 @@ public:
     void Cancel();
     // Drop Shadow's colour (its colour box opens the Color dialog).
     unsigned ShadowColor() const { return shadowColor_; }
+    // Colour boxes of the effect dialogs (Cutout's co-shadow and co-interior): the colour, and setting it.
+    bool IsColorBox(const std::string& id) const { return id == "co-shadow" || id == "co-interior" || id == "ib-light"; }
+    unsigned BoxColor(const std::string& id) const
+    {
+        return id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : cutoutInterior_;
+    }
+    // Bevel presets: Pictur's (builtin) and the user's folders; Save As (false and why when the name cannot be
+    // used), Delete (only the user's).
+    void SetPresetDirs(std::string builtin, std::string user)
+    {
+        presetDir_ = std::move(builtin);
+        userPresetDir_ = std::move(user);
+    }
+    // The bevel dialog does Outer Bevel (else Inner Bevel); set before Prepare.
+    void SetBevelOuter(bool outer);
+    bool SaveBevelPreset(const std::string& name, std::string& error);
+    bool CanDeleteBevelPreset() const;
+    std::string BevelPresetName() const;
+    void DeleteBevelPreset();
+    void SetBoxColor(const std::string& id, unsigned rgb);
+    // Buttonize's edge colour (the background colour); set before Prepare.
+    void SetBackgroundColor(unsigned rgb) { backgroundColor_ = rgb & 0xFFFFFF; }
     void SetShadowColor(unsigned rgb);
 
 private:
@@ -67,6 +89,27 @@ private:
     bool Effect(const std::string& dialog, doc::AreaFn& fn) const;
     doc::DropShadowSettings ShadowSettings() const;
     unsigned shadowColor_ = 0x000000;
+    unsigned backgroundColor_ = 0xFFFFFF;
+    // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.
+    int imageW_ = 0, imageH_ = 0;
+    doc::IRect area_;
+    doc::ButtonizeSettings ButtonizeSettings() const;
+    doc::ChiselSettings ChiselSettings() const;
+    doc::CutoutSettings CutoutSettings() const;
+    doc::BevelSettings BevelSettings() const;
+    void ShowBevel(const doc::BevelSettings& s); // into the dialog's controls
+    void LoadBevelPresets(const std::string& select);
+    void SetDialAngle(float x, float y);
+    int bevelShape_ = 0;
+    bool bevelOuter_ = false;
+    std::string BevelLastKey() const { return bevelOuter_ ? "bevel.last.outer" : "bevel.last"; }
+    unsigned bevelLight_ = 0xFFFFFF;
+    std::string presetDir_, userPresetDir_;
+    std::string presetShown_;      // the preset list's value last seen
+    bool presetApplied_ = false;   // the values just changed by a preset (it stays chosen)
+    bool dialDrag_ = false;
+    unsigned cutoutShadow_ = 0x000000, cutoutInterior_ = 0xFFFFFF;
+    std::vector<uint8_t> previewSelection_; // Chisel: the selection scaled as the preview (empty: no selection)
     void SyncGaussian();
     // Channel Mixer: the fields show one output channel's settings (or the monochrome ones).
     void SyncMixer();

@@ -1,7 +1,10 @@
 #include "ui/AdjustDialogs.hpp"
 
+#include "app/SettingsDb.hpp"
+
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
+#include "gfx/Scheme.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/UiUtil.hpp"
 
@@ -11,10 +14,13 @@
 #include <nanovgx.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <numbers>
 #include <random>
 #include <sstream>
@@ -163,7 +169,8 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
         {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.highpass", "dlg-fx-highpass"},
         {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"},
-        {"fx.noise.cielch", "dlg-fx-cielch"}, {"fx.3d.shadow", "dlg-fx-shadow"}};
+        {"fx.noise.cielch", "dlg-fx-cielch"}, {"fx.3d.shadow", "dlg-fx-shadow"},
+        {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -178,6 +185,74 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     preview_.resize(size_t(previewW_) * previewH_);
     for (int y = 0; y < previewH_; ++y)
         std::copy_n(&px[size_t(y0 + y) * d.Width() + x0], previewW_, &preview_[size_t(y) * previewW_]);
+    imageW_ = d.Width();
+    imageH_ = d.Height();
+    area_ = d.EditArea();
+    previewSelection_.clear();
+    if (dialog == "dlg-fx-bevel") {
+        // Opens on the settings last used.
+        const std::string last = Db().Get(BevelLastKey(), "");
+        LoadBevelPresets(last.empty() ? "" : "@last");
+        if (!last.empty()) {
+            doc::BevelSettings s;
+            std::istringstream in(last);
+            for (std::string pair; std::getline(in, pair, ';');)
+                if (const size_t eq = pair.find('='); eq != std::string::npos) {
+                    const std::string k = pair.substr(0, eq);
+                    const int v = std::atoi(pair.c_str() + eq + 1);
+                    if (k == "shape") s.shape = v;
+                    else if (k == "width") s.width = v;
+                    else if (k == "smoothness") s.smoothness = v;
+                    else if (k == "depth") s.depth = v;
+                    else if (k == "ambience") s.ambience = v;
+                    else if (k == "shininess") s.shininess = v;
+                    else if (k == "light") s.light = doc::Rgba::FromRgb(unsigned(std::strtoul(pair.c_str() + eq + 1, nullptr, 16)));
+                    else if (k == "angle") s.angle = v;
+                    else if (k == "intensity") s.intensity = v;
+                    else if (k == "elevation") s.elevation = v;
+                }
+            ShowBevel(s);
+        }
+        if (Rml::Element* shapes = doc_->GetElementById("ib-shapes"))
+            shapes->SetClass("shown", false);
+    }
+    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel") {
+        // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
+        // preview (each preview pixel the average of the pixels it covers).
+        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel")
+            area_ = d.Bounds();
+        const float scale = std::min(1.f, std::min(126.f / float(area_.W()), 128.f / float(area_.H())));
+        previewW_ = std::max(1, int(std::lround(float(area_.W()) * scale)));
+        previewH_ = std::max(1, int(std::lround(float(area_.H()) * scale)));
+        preview_.assign(size_t(previewW_) * previewH_, doc::Rgba{});
+        for (int py = 0; py < previewH_; ++py)
+            for (int pxl = 0; pxl < previewW_; ++pxl) {
+                const int sx0 = area_.x0 + pxl * area_.W() / previewW_, sx1 = std::max(sx0 + 1, area_.x0 + (pxl + 1) * area_.W() / previewW_);
+                const int sy0 = area_.y0 + py * area_.H() / previewH_, sy1 = std::max(sy0 + 1, area_.y0 + (py + 1) * area_.H() / previewH_);
+                unsigned sum[4] = {};
+                for (int y = sy0; y < sy1; ++y)
+                    for (int x = sx0; x < sx1; ++x) {
+                        const doc::Rgba c = px[size_t(y) * d.Width() + x];
+                        sum[0] += c.r, sum[1] += c.g, sum[2] += c.b, sum[3] += c.a;
+                    }
+                const unsigned n = unsigned((sx1 - sx0) * (sy1 - sy0));
+                preview_[size_t(py) * previewW_ + pxl] = {uint8_t(sum[0] / n), uint8_t(sum[1] / n), uint8_t(sum[2] / n), uint8_t(sum[3] / n)};
+            }
+        if ((dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel") && d.HasSelection()) {
+            previewSelection_.assign(size_t(previewW_) * previewH_, 0);
+            for (int py = 0; py < previewH_; ++py)
+                for (int pxl = 0; pxl < previewW_; ++pxl)
+                    previewSelection_[size_t(py) * previewW_ + pxl] =
+                        d.SelectionAt(pxl * d.Width() / previewW_ + d.Width() / previewW_ / 2, py * d.Height() / previewH_ + d.Height() / previewH_ / 2)
+                            ? 255
+                            : 0;
+        }
+        // The bands reach at most half way across.
+        if (Rml::Element* t = doc_->GetElementById("bz-h-t"))
+            t->SetAttribute("max", std::to_string(std::max(1, area_.H() / 2)));
+        if (Rml::Element* t = doc_->GetElementById("bz-w-t"))
+            t->SetAttribute("max", std::to_string(std::max(1, area_.W() / 2)));
+    }
     previewDirty_ = true;
     target_ = &d;
     original_.clear();
@@ -335,6 +410,75 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         // The previews show the shadow of the picture's own shape (the selection's is used on the image).
         const doc::DropShadowSettings s = ShadowSettings();
         fn = [s](std::vector<doc::Rgba>& px, int w, int h) { doc::DropShadow(px, w, h, s); };
+        return true;
+    }
+    if (dialog == "dlg-fx-buttonize") {
+        // On the image, the edit area; on the preview (the area scaled down), all of it with the bands scaled too.
+        const doc::ButtonizeSettings s = ButtonizeSettings();
+        const doc::IRect area = area_;
+        const int imageW = imageW_, imageH = imageH_;
+        fn = [s, area, imageW, imageH](std::vector<doc::Rgba>& px, int w, int h) {
+            if (w == imageW && h == imageH) {
+                doc::Buttonize(px, w, h, area, s);
+                return;
+            }
+            doc::ButtonizeSettings scaled = s;
+            scaled.width = std::max(s.width > 0 ? 1 : 0, int(std::lround(float(s.width) * float(w) / float(area.W()))));
+            scaled.height = std::max(s.height > 0 ? 1 : 0, int(std::lround(float(s.height) * float(h) / float(area.H()))));
+            doc::Buttonize(px, w, h, {0, 0, w, h}, scaled);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-chisel") {
+        // The previews (the image scaled down): the selection scaled with it, the size too. The image itself goes
+        // through ChiselLayer.
+        doc::ChiselSettings s = ChiselSettings();
+        const std::vector<uint8_t> selection = previewSelection_;
+        const int imageW = imageW_;
+        fn = [s, selection, imageW](std::vector<doc::Rgba>& px, int w, int h) mutable {
+            s.size = std::max(1, int(std::lround(float(s.size) * float(w) / float(std::max(1, imageW)))));
+            std::vector<uint8_t> shape = selection;
+            if (shape.size() != size_t(w) * h) {
+                shape.assign(size_t(w) * h, 0);
+                for (int y = s.size; y < h - s.size; ++y)
+                    std::fill_n(&shape[size_t(y) * w + s.size], std::max(0, w - 2 * s.size), uint8_t(255));
+            }
+            doc::Chisel(px, w, h, shape, s);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-bevel") {
+        // The previews (the image scaled down): the selection (or all of it), the bevel's width and smoothness
+        // scaled with it. The image itself goes through InnerBevelLayer or OuterBevelLayer.
+        doc::BevelSettings s = BevelSettings();
+        const bool outer = bevelOuter_;
+        const std::vector<uint8_t> selection = previewSelection_;
+        const int imageW = imageW_;
+        fn = [s, selection, imageW, outer](std::vector<doc::Rgba>& px, int w, int h) mutable {
+            const float k = float(w) / float(std::max(1, imageW));
+            s.width = std::max(1, int(std::lround(float(s.width) * k)));
+            s.smoothness = int(std::lround(float(s.smoothness) * k));
+            const std::vector<uint8_t> shape = selection.size() == size_t(w) * h ? selection : std::vector<uint8_t>(size_t(w) * h, 255);
+            if (outer)
+                doc::OuterBevel(px, w, h, shape, s);
+            else
+                doc::InnerBevel(px, w, h, shape, s);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-cutout") {
+        // The previews (the image scaled down): the selection (or all of it), offsets and blur scaled with it.
+        doc::CutoutSettings s = CutoutSettings();
+        const std::vector<uint8_t> selection = previewSelection_;
+        const int imageW = imageW_;
+        fn = [s, selection, imageW](std::vector<doc::Rgba>& px, int w, int h) mutable {
+            const float k = float(w) / float(std::max(1, imageW));
+            s.vertical = int(std::lround(float(s.vertical) * k));
+            s.horizontal = int(std::lround(float(s.horizontal) * k));
+            s.blur *= k;
+            const std::vector<uint8_t> shape = selection.size() == size_t(w) * h ? selection : std::vector<uint8_t>(size_t(w) * h, 255);
+            doc::Cutout(px, w, h, shape, s);
+        };
         return true;
     }
     if (dialog == "dlg-fx-gradient") {
@@ -674,6 +818,267 @@ void AdjustDialogs::SyncMixer()
         label->SetClass("off", mono);
 }
 
+doc::ButtonizeSettings AdjustDialogs::ButtonizeSettings() const
+{
+    auto box = [&](const char* id, int lo, int hi, int fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atoi(v.c_str()), lo, hi);
+    };
+    doc::ButtonizeSettings s;
+    s.height = box("bz-h", 1, std::max(1, area_.H() / 2), 20);
+    s.width = box("bz-w", 1, std::max(1, area_.W() / 2), 20);
+    s.opacity = box("bz-op", 1, 100, 75);
+    s.transparent = !Checked("bz-solid");
+    s.color = doc::Rgba::FromRgb(backgroundColor_);
+    return s;
+}
+
+doc::ChiselSettings AdjustDialogs::ChiselSettings() const
+{
+    auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ch-size"));
+    const std::string v = b ? b->GetValue() : std::string();
+    doc::ChiselSettings s;
+    s.size = v.empty() ? 10 : std::clamp(std::atoi(v.c_str()), 1, 100);
+    s.transparent = Checked("ch-transparent");
+    s.color = doc::Rgba::FromRgb(backgroundColor_);
+    return s;
+}
+
+doc::CutoutSettings AdjustDialogs::CutoutSettings() const
+{
+    auto box = [&](const char* id, double lo, double hi, double fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atof(v.c_str()), lo, hi);
+    };
+    doc::CutoutSettings s;
+    s.vertical = int(std::lround(box("co-v", -100, 100, 10)));
+    s.horizontal = int(std::lround(box("co-h", -100, 100, 10)));
+    s.opacity = int(std::lround(box("co-op", 1, 100, 50)));
+    s.blur = box("co-blur", 0, 100, 5);
+    s.shadow = doc::Rgba::FromRgb(cutoutShadow_);
+    s.fill = Checked("co-fill");
+    s.interior = doc::Rgba::FromRgb(cutoutInterior_);
+    return s;
+}
+
+doc::BevelSettings AdjustDialogs::BevelSettings() const
+{
+    auto box = [&](const char* id, int lo, int hi, int fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atoi(v.c_str()), lo, hi);
+    };
+    doc::BevelSettings s;
+    s.shape = std::clamp(bevelShape_, 0, doc::kBevelShapes - 1);
+    s.width = box("ib-width", 1, 100, 8);
+    s.smoothness = box("ib-smooth", 0, 100, 0);
+    s.depth = box("ib-depth", 1, 100, 20);
+    s.ambience = box("ib-amb", -100, 100, 0);
+    s.shininess = box("ib-shine", 0, 100, 0);
+    s.light = doc::Rgba::FromRgb(bevelLight_);
+    s.angle = ((box("ib-angle", -100000, 100000, 315) % 360) + 360) % 360;
+    s.intensity = box("ib-int", 1, 100, 50);
+    s.elevation = box("ib-elev", 1, 90, 30);
+    return s;
+}
+
+void AdjustDialogs::ShowBevel(const doc::BevelSettings& s)
+{
+    bevelShape_ = std::clamp(s.shape, 0, doc::kBevelShapes - 1);
+    if (Rml::Element* shape = doc_->GetElementById("ib-shape"))
+        shape->SetAttribute("shape", bevelShape_);
+    SetBoxColor("ib-light", s.light.Rgb());
+    const std::pair<const char*, int> values[] = {{"ib-width", s.width}, {"ib-smooth", s.smoothness}, {"ib-depth", s.depth},
+        {"ib-amb", s.ambience}, {"ib-shine", s.shininess}, {"ib-angle", s.angle}, {"ib-int", s.intensity}, {"ib-elev", s.elevation}};
+    for (const auto& [id, v] : values) {
+        // The box, and the slider (the slider leads: it is what the box follows).
+        if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id)))
+            b->SetValue(std::to_string(v));
+        if (Rml::Element* t = doc_->GetElementById(std::string(id) + "-t"))
+            t->SetAttribute("value", std::to_string(v));
+    }
+    presetApplied_ = true;
+}
+
+namespace {
+
+std::string BevelText(const doc::BevelSettings& s, char sep)
+{
+    std::string out;
+    auto put = [&](const char* k, const std::string& v) { out += std::string(k) + (sep == '\n' ? " = " : "=") + v + sep; };
+    put("shape", std::to_string(s.shape));
+    put("width", std::to_string(s.width));
+    put("smoothness", std::to_string(s.smoothness));
+    put("depth", std::to_string(s.depth));
+    put("ambience", std::to_string(s.ambience));
+    put("shininess", std::to_string(s.shininess));
+    put("light", std::format("{}{:06x}", sep == '\n' ? "#" : "", s.light.Rgb()));
+    put("angle", std::to_string(s.angle));
+    put("intensity", std::to_string(s.intensity));
+    put("elevation", std::to_string(s.elevation));
+    return out;
+}
+
+// A preset file: its name and settings (false when it cannot be read).
+bool ReadBevelPreset(const std::string& path, std::string& name, doc::BevelSettings& s)
+{
+    std::ifstream in(path);
+    if (!in)
+        return false;
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        const size_t eq = line.find('=');
+        if (line.empty() || line[0] == ';' || eq == std::string::npos)
+            continue;
+        auto trim = [](std::string t) {
+            const size_t a = t.find_first_not_of(" \t"), z = t.find_last_not_of(" \t");
+            return a == std::string::npos ? std::string() : t.substr(a, z - a + 1);
+        };
+        const std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
+        const int n = std::atoi(v.c_str());
+        if (k == "name") name = v;
+        else if (k == "shape") s.shape = n;
+        else if (k == "width") s.width = n;
+        else if (k == "smoothness") s.smoothness = n;
+        else if (k == "depth") s.depth = n;
+        else if (k == "ambience") s.ambience = n;
+        else if (k == "shininess") s.shininess = n;
+        else if (k == "light") s.light = doc::Rgba::FromRgb(unsigned(std::strtoul(v.c_str() + (v.starts_with("#") ? 1 : 0), nullptr, 16)));
+        else if (k == "angle") s.angle = n;
+        else if (k == "intensity") s.intensity = n;
+        else if (k == "elevation") s.elevation = n;
+    }
+    return true;
+}
+
+} // namespace
+
+void AdjustDialogs::SetBevelOuter(bool outer)
+{
+    bevelOuter_ = outer;
+    if (Rml::Element* title = doc_->GetElementById("ib-title"))
+        title->SetInnerRML(outer ? "Outer Bevel" : "Inner Bevel");
+}
+
+void AdjustDialogs::LoadBevelPresets(const std::string& select)
+{
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
+    if (!list)
+        return;
+    list->RemoveAll();
+    list->Add("Custom", "");
+    if (Db().Get(BevelLastKey()))
+        list->Add("Last used", "@last");
+    // Pictur's, then the user's, each by name.
+    for (const std::string& dir : {presetDir_, userPresetDir_}) {
+        std::vector<std::pair<std::string, std::string>> found;
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+            std::string name;
+            doc::BevelSettings s;
+            if (e.path().extension() == ".conf" && ReadBevelPreset(e.path().string(), name, s))
+                found.emplace_back(name.empty() ? e.path().stem().string() : name, e.path().string());
+        }
+        std::sort(found.begin(), found.end());
+        for (const auto& [name, path] : found)
+            list->Add(Escape(name), path);
+    }
+    list->SetValue(select);
+    presetShown_ = select;
+    if (Rml::Element* del = doc_->GetElementById("ib-delete")) {
+        if (CanDeleteBevelPreset())
+            del->RemoveAttribute("disabled");
+        else
+            del->SetAttribute("disabled", "");
+    }
+}
+
+std::string AdjustDialogs::BevelPresetName() const
+{
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
+    if (!list || list->GetSelection() < 0)
+        return {};
+    const std::string v = list->GetValue();
+    if (v.empty() || v == "@last")
+        return {};
+    std::string name;
+    doc::BevelSettings s;
+    ReadBevelPreset(v, name, s);
+    return name;
+}
+
+bool AdjustDialogs::CanDeleteBevelPreset() const
+{
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
+    return list && !userPresetDir_.empty() && list->GetValue().starts_with(userPresetDir_);
+}
+
+bool AdjustDialogs::SaveBevelPreset(const std::string& name, std::string& error)
+{
+    if (name.empty()) {
+        error = "Please enter a name for the preset.";
+        return false;
+    }
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(presetDir_, ec)) {
+        std::string builtin;
+        doc::BevelSettings s;
+        if (ReadBevelPreset(e.path().string(), builtin, s) && builtin == name) {
+            error = std::format("\"{}\" is one of Pictur's presets. Please choose another name.", name);
+            return false;
+        }
+    }
+    std::filesystem::create_directories(userPresetDir_, ec);
+    std::string file;
+    for (char c : name)
+        file += std::isalnum(static_cast<unsigned char>(c)) ? char(std::tolower(static_cast<unsigned char>(c))) : '-';
+    const std::string path = (std::filesystem::path(userPresetDir_) / (file + ".conf")).string();
+    std::ofstream out(path);
+    if (!out) {
+        error = std::format("Unable to save the preset in {}.", userPresetDir_);
+        return false;
+    }
+    out << "; Pictur bevel preset (Effects > 3D Effects > Inner Bevel / Outer Bevel)\nname = " << name << "\n" << BevelText(BevelSettings(), '\n');
+    out.close();
+    LoadBevelPresets(path);
+    return true;
+}
+
+void AdjustDialogs::DeleteBevelPreset()
+{
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
+    if (!list || !CanDeleteBevelPreset())
+        return;
+    std::error_code ec;
+    std::filesystem::remove(list->GetValue(), ec);
+    LoadBevelPresets("");
+}
+
+void AdjustDialogs::SetDialAngle(float x, float y)
+{
+    Rml::Element* dial = doc_->GetElementById("ib-dial");
+    if (!dial)
+        return;
+    const Rml::Vector2f p = Pos(dial), s = Size(dial);
+    const float dx = x - (p.x + s.x / 2), dy = y - (p.y + s.y / 2);
+    if (dx == 0 && dy == 0)
+        return;
+    // Degrees clockwise from the top.
+    const int angle = (int(std::lround(std::atan2(dx, -dy) * 180 / std::numbers::pi)) + 360) % 360;
+    if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ib-angle")))
+        b->SetValue(std::to_string(angle));
+}
+
+void AdjustDialogs::SetBoxColor(const std::string& id, unsigned rgb)
+{
+    (id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : cutoutInterior_) = rgb & 0xFFFFFF;
+    if (Rml::Element* swatch = doc_->GetElementById(id))
+        swatch->SetProperty("background-color", std::format("#{:06x}", rgb & 0xFFFFFF));
+}
+
 void AdjustDialogs::SetShadowColor(unsigned rgb)
 {
     shadowColor_ = rgb & 0xFFFFFF;
@@ -700,7 +1105,10 @@ doc::DropShadowSettings AdjustDialogs::ShadowSettings() const
 std::string AdjustDialogs::Values(const std::string& dialog) const
 {
     // Every field's value in the dialog, in order (and the shadow colour).
-    std::string out = dialog == "dlg-fx-shadow" ? std::format("{:06x};", shadowColor_) : std::string();
+    std::string out = dialog == "dlg-fx-shadow"   ? std::format("{:06x};", shadowColor_)
+                    : dialog == "dlg-fx-cutout" ? std::format("{:06x};{:06x};", cutoutShadow_, cutoutInterior_)
+                    : dialog == "dlg-fx-bevel" ? std::format("{};{:06x};", bevelShape_, bevelLight_)
+                                                : std::string();
     Rml::Element* root = doc_->GetElementById(dialog);
     if (!root)
         return out;
@@ -714,7 +1122,9 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
             out += input->GetValue() + (el->HasAttribute("checked") ? "*" : "") + ";";
     root->GetElementsByTagName(list, "select");
     for (Rml::Element* el : list)
-        if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
+        if (el->GetId() == "ib-preset") // the preset chooses the values; it is not one
+            continue;
+        else if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
             out += select->GetValue() + ";";
     if (dialog == "dlg-adj-mixer") // all channels' settings, not just the ones shown
         for (const doc::MixerChannel& m : {mixer_[0], mixer_[1], mixer_[2], mono_})
@@ -746,6 +1156,12 @@ void AdjustDialogs::ShowProof(const std::string& dialog)
         original_ = target_->Current().px;
     if (dialog == "dlg-fx-shadow")
         doc::DropShadowLayer(*target_, original_, ShadowSettings()); // outside the selection too
+    else if (dialog == "dlg-fx-chisel")
+        doc::ChiselLayer(*target_, original_, ChiselSettings()); // around the selection
+    else if (dialog == "dlg-fx-cutout")
+        doc::CutoutLayer(*target_, original_, CutoutSettings());
+    else if (dialog == "dlg-fx-bevel")
+        bevelOuter_ ? doc::OuterBevelLayer(*target_, original_, BevelSettings()) : doc::InnerBevelLayer(*target_, original_, BevelSettings());
     else
         doc::FilterLayer(*target_, original_, fn);
 }
@@ -837,6 +1253,26 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
                 select->SetSelection(1);
             check("gb-link", true);
         }
+        if (dialog == "dlg-fx-bevel") {
+            ShowBevel(doc::BevelSettings{});
+            presetApplied_ = false;
+        }
+        if (dialog == "dlg-fx-cutout") {
+            SetBoxColor("co-shadow", 0x000000);
+            SetBoxColor("co-interior", 0xFFFFFF);
+            check("co-fill", true);
+            for (const auto& [id, value] : {std::pair{"co-v", "10"}, {"co-h", "10"}, {"co-op", "50"}, {"co-blur", "5.0"}})
+                if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id)))
+                    b->SetValue(value);
+        }
+        if (dialog == "dlg-fx-chisel") {
+            check("ch-transparent", false);
+            check("ch-background", true);
+        }
+        if (dialog == "dlg-fx-buttonize") {
+            check("bz-solid", false);
+            check("bz-transparent", true);
+        }
         if (dialog == "dlg-adj-hms") {
             check("hm-linear", true);
             check("hm-dynamic", false);
@@ -883,7 +1319,12 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
     RestoreImage();
     const std::vector<doc::Rgba> before = target_->Current().px;
     target_->BeginEdit();
-    const doc::IRect changed = dialog == "dlg-fx-shadow" ? doc::DropShadowLayer(*target_, before, ShadowSettings()) : doc::FilterLayer(*target_, before, fn);
+    const doc::IRect changed = dialog == "dlg-fx-shadow" ? doc::DropShadowLayer(*target_, before, ShadowSettings())
+                             : dialog == "dlg-fx-chisel" ? doc::ChiselLayer(*target_, before, ChiselSettings())
+                             : dialog == "dlg-fx-cutout" ? doc::CutoutLayer(*target_, before, CutoutSettings())
+                             : dialog == "dlg-fx-bevel" ? (bevelOuter_ ? doc::OuterBevelLayer(*target_, before, BevelSettings())
+                                                                       : doc::InnerBevelLayer(*target_, before, BevelSettings()))
+                                                         : doc::FilterLayer(*target_, before, fn);
     static const std::map<std::string, std::string> names{{"dlg-adj-brightness", "Brightness/Contrast"},
         {"dlg-adj-mixer", "Channel Mixer"}, {"dlg-adj-balance", "Color Balance"}, {"dlg-adj-curves", "Curves"}, {"dlg-adj-gamma", "Gamma Correction"},
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
@@ -891,10 +1332,12 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
         {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-highpass", "High Pass"}, {"dlg-fx-nl", "NL Filter"},
         {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"},
-        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}};
+        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}};
     const auto it = names.find(dialog);
-    const std::string name = it == names.end() ? "Adjust" : it->second;
+    const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
+    if (dialog == "dlg-fx-bevel")
+        Db().Set(BevelLastKey(), BevelText(BevelSettings(), ';'));
     target_ = nullptr;
     return name;
 }
@@ -935,6 +1378,47 @@ void AdjustDialogs::DrawPreview(NVGcontext* vg, Rml::Element* el, const Rect& r)
 void AdjustDialogs::RegisterPainters(NvgRenderer& renderer)
 {
     renderer.SetPainter("adj-preview", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) { DrawPreview(vg, el, r); });
+    // A bevel shape: its profile in black on white, the edge at the left and the inside to the right.
+    renderer.SetPainter("bevel-shape", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const int shape = el->GetAttribute<int>("shape", 0);
+        const float m = std::round(r.w * 0.12f), x0 = std::round(r.x) + m, y0 = std::round(r.y) + m;
+        const float w = std::round(r.w) - 2 * m, h = std::round(r.h) - 2 * m;
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, x0, y0 + h);
+        for (int i = 0; i <= 64; ++i) {
+            const double t = i / 64.0;
+            nvgLineTo(vg, x0 + float(t) * w, y0 + h - float(doc::BevelProfile(shape, t)) * h);
+        }
+        nvgLineTo(vg, x0 + w, y0 + h);
+        nvgClosePath(vg);
+        nvgFillColor(vg, nvgRGB(0, 0, 0));
+        nvgFill(vg);
+    });
+    // The light's angle: a sunken dial with a hand towards the light (degrees clockwise from the top).
+    renderer.SetPainter("bevel-dial", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const float cx = std::round(r.x + r.w / 2) + 0.5f, cy = std::round(r.y + r.h / 2) + 0.5f, rad = std::min(r.w, r.h) / 2 - 2;
+        auto rgb = [](unsigned c) { return nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)); };
+        nvgBeginPath(vg);
+        nvgArc(vg, cx, cy, rad, std::numbers::pi_v<float> * 0.75f, std::numbers::pi_v<float> * 1.75f, NVG_CW);
+        nvgStrokeColor(vg, rgb(NvgRenderer::kShadow));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        nvgBeginPath(vg);
+        nvgArc(vg, cx, cy, rad, std::numbers::pi_v<float> * 1.75f, std::numbers::pi_v<float> * 2.75f, NVG_CW);
+        nvgStrokeColor(vg, rgb(NvgRenderer::kHighlight));
+        nvgStroke(vg);
+        const float a = float(std::atof(el->GetAttribute<Rml::String>("angle", "315").c_str())) * std::numbers::pi_v<float> / 180;
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, cx, cy);
+        nvgLineTo(vg, cx + std::sin(a) * (rad - 4), cy - std::cos(a) * (rad - 4));
+        nvgStrokeColor(vg, rgb(scheme::Color("text")));
+        nvgStrokeWidth(vg, 2);
+        nvgStroke(vg);
+        nvgBeginPath(vg);
+        nvgCircle(vg, cx + std::sin(a) * (rad - 4), cy - std::cos(a) * (rad - 4), 3);
+        nvgFillColor(vg, rgb(scheme::Color("text")));
+        nvgFill(vg);
+    });
 
     // Trackbar: ticks on one side (attr ticks = how many, side = "before"/"after"), the channel and the thumb.
     renderer.SetPainter("trackbar", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
@@ -1094,6 +1578,30 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
     mouseX_ = x;
     mouseY_ = y;
     Rml::Element* target = event.GetTargetElement();
+    // Inner Bevel: the shape picker, its cells, the light's dial.
+    if (Rml::Element* shapes = doc_->GetElementById("ib-shapes"); shapes && IsInside(target, doc_->GetElementById("dlg-fx-bevel"))) {
+        if (target->GetId() == "ib-shape" || target->GetId() == "ib-shape-drop") {
+            shapes->SetClass("shown", !shapes->IsClassSet("shown"));
+            Rml::ElementList cells;
+            shapes->GetElementsByClassName(cells, "bevel-cell");
+            for (Rml::Element* c : cells)
+                c->SetClass("sel", c->GetAttribute<int>("shape", -1) == bevelShape_);
+            return true;
+        }
+        if (target->IsClassSet("bevel-cell") && IsInside(target, shapes)) {
+            bevelShape_ = target->GetAttribute<int>("shape", 0);
+            if (Rml::Element* shape = doc_->GetElementById("ib-shape"))
+                shape->SetAttribute("shape", bevelShape_);
+            shapes->SetClass("shown", false);
+            return true;
+        }
+        shapes->SetClass("shown", false);
+        if (target->GetId() == "ib-dial") {
+            dialDrag_ = true;
+            SetDialAngle(x, y);
+            return true;
+        }
+    }
     // Levels markers: the nearest one follows the mouse.
     if (target->GetAttribute<Rml::String>("paint", "") == "levels-bar" && levelsShown_ >= 0) {
         const float x0 = Pos(target).x + 5, x1 = Pos(target).x + Size(target).x - 6;
@@ -1144,6 +1652,8 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
 
 void AdjustDialogs::OnMouseMove(float x, float y)
 {
+    if (dialDrag_)
+        SetDialAngle(x, y);
     mouseX_ = x;
     mouseY_ = y;
     if (drag_)
@@ -1156,6 +1666,7 @@ void AdjustDialogs::OnMouseMove(float x, float y)
 
 void AdjustDialogs::OnMouseUp()
 {
+    dialDrag_ = false;
     drag_ = nullptr;
     levelsDrag_ = nullptr;
     if (curveDrag_)
@@ -1236,8 +1747,46 @@ void AdjustDialogs::Update(const std::string& dialog)
         SyncHueMap();
     if (dialog == "dlg-fx-gaussian")
         SyncGaussian();
+    if (dialog == "dlg-fx-bevel") {
+        // A preset chosen: its settings.
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
+            list && list->GetValue() != presetShown_) {
+            presetShown_ = list->GetValue();
+            if (presetShown_ == "@last") {
+                const std::string keep = presetShown_;
+                Prepare(dialog, *target_); // reloads the last used settings
+                presetShown_ = keep;
+            } else if (!presetShown_.empty()) {
+                std::string name;
+                doc::BevelSettings s;
+                if (ReadBevelPreset(presetShown_, name, s))
+                    ShowBevel(s);
+            }
+            if (Rml::Element* del = doc_->GetElementById("ib-delete")) {
+                if (CanDeleteBevelPreset())
+                    del->RemoveAttribute("disabled");
+                else
+                    del->SetAttribute("disabled", "");
+            }
+        }
+        // The dial shows the angle box's angle.
+        if (Rml::Element* dial = doc_->GetElementById("ib-dial"))
+            if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ib-angle")))
+                if (dial->GetAttribute<Rml::String>("angle", "") != b->GetValue())
+                    dial->SetAttribute("angle", b->GetValue());
+    }
     // The result preview (and the image, with auto proof) follow the values.
     if (const std::string values = Values(dialog); values != values_) {
+        // Settings changed by hand make the preset Custom.
+        if (dialog == "dlg-fx-bevel" && !values_.empty() && !presetApplied_)
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
+                list && !list->GetValue().empty()) {
+                list->SetValue("");
+                presetShown_.clear();
+                if (Rml::Element* del = doc_->GetElementById("ib-delete"))
+                    del->SetAttribute("disabled", "");
+            }
+        presetApplied_ = false;
         values_ = values;
         doc::AreaFn fn;
         if (Effect(dialog, fn)) {

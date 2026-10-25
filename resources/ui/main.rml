@@ -402,6 +402,10 @@
         <div class="gg-swatch" id="pr-color2" style="left: 150px; top: 142px; width: 68px; height: 68px;" tip="Click to choose the second color"/>
         <div style="left: 392px; top: 30px;">Preview:</div>
         <div class="pr-preview" paint="checker-preview" style="left: 340px; top: 50px; width: 160px; height: 120px;"/>
+        <div style="left: 284px; top: 200px;">Outside wire pattern opacity:</div>
+        <div style="left: 456px; top: 195px;"><div class="numedit" id="pr-wire" value="50" min="0" max="100" style="width: 58px;"
+            status="How much the wire pattern shows around images, over the color scheme's ruler background (0 to 100%)."/></div>
+        <div style="left: 518px; top: 200px;">%</div>
         <div class="button default" cmd="dialog.ok" style="left: 218px; top: 254px; width: 92px; height: 26px;">OK</div>
         <div class="button" cmd="dialog.cancel" style="left: 322px; top: 254px; width: 92px; height: 26px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 426px; top: 254px; width: 92px; height: 26px;">Help</div>
@@ -1335,6 +1339,140 @@
         <div class="button" cmd="dialog.cancel" style="left: 148px; top: 318px; width: 75px; height: 21px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 234px; top: 318px; width: 75px; height: 21px;">Help</div>
         <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 320px; top: 317px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > 3D Effects > Inner Bevel and Outer Bevel: before and after of the whole image, presets, the bevel, the image's
+     material, the light -->
+<div class="dialog active adj-dialog" id="dlg-fx-bevel" style="width: 500px;">
+    <div class="caption"><div class="ctitle" id="ib-title">Inner Bevel</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 486px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 8px; top: 8px; width: 140px; height: 140px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 350px; top: 8px; width: 140px; height: 140px;"/>
+        <div style="left: 158px; top: 10px;"><u>P</u>resets:</div>
+        <select id="ib-preset" style="left: 158px; top: 28px; width: 184px;" status="Settings saved under a name: Pictur's, or your own."></select>
+        <div class="button" cmd="adj.bevel.saveas" style="left: 158px; top: 56px; width: 88px; height: 22px;" status="Save these settings as a preset of your own.">Save As...</div>
+        <div class="button" cmd="adj.bevel.delete" id="ib-delete" style="left: 254px; top: 56px; width: 88px; height: 22px;" status="Delete this preset (only presets you saved).">Delete</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 220px; top: 112px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 240px; top: 112px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 6px; top: 160px; width: 110px; height: 278px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Bevel</div></fieldset>
+        <div style="left: 16px; top: 176px;"><u>B</u>evel:</div>
+        <div class="ib-shape-box" style="left: 16px; top: 194px;">
+            <div id="ib-shape" class="bevel-cell" shape="0" paint="bevel-shape" style="left: 2px; top: 2px;" tip="The bevel's shape"/>
+            <div id="ib-shape-drop" class="ib-drop" tip="Choose the bevel's shape"/>
+        </div>
+        <div style="left: 16px; top: 296px;"><u>W</u>idth:</div>
+        <div class="trackbar" paint="trackbar" id="ib-width-t" orient="h" side="before" min="1" max="100" value="8" ticks="11" for="ib-width" style="left: 12px; top: 314px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-width" value="8" style="left: 28px; top: 342px; width: 46px; height: 20px;"/>
+        <fieldset style="left: 124px; top: 160px; width: 176px; height: 278px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image</div></fieldset>
+        <div style="left: 136px; top: 176px;"><u>S</u>moothness:</div>
+        <div class="trackbar" paint="trackbar" id="ib-smooth-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="ib-smooth" style="left: 132px; top: 192px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-smooth" value="0" style="left: 236px; top: 194px; width: 46px; height: 20px;"/>
+        <div style="left: 136px; top: 230px;"><u>D</u>epth:</div>
+        <div class="trackbar" paint="trackbar" id="ib-depth-t" orient="h" side="before" min="1" max="100" value="20" ticks="11" for="ib-depth" style="left: 132px; top: 246px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-depth" value="20" style="left: 236px; top: 248px; width: 46px; height: 20px;"/>
+        <div style="left: 136px; top: 284px;">A<u>m</u>bience:</div>
+        <div class="trackbar" paint="trackbar" id="ib-amb-t" orient="h" side="before" min="-100" max="100" value="0" ticks="11" for="ib-amb" style="left: 132px; top: 300px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-amb" value="0" style="left: 236px; top: 302px; width: 46px; height: 20px;"/>
+        <div style="left: 136px; top: 338px;">S<u>h</u>ininess:</div>
+        <div class="trackbar" paint="trackbar" id="ib-shine-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="ib-shine" style="left: 132px; top: 354px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-shine" value="0" style="left: 236px; top: 356px; width: 46px; height: 20px;"/>
+        <fieldset style="left: 308px; top: 160px; width: 184px; height: 278px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Light</div></fieldset>
+        <div style="left: 320px; top: 186px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="ib-light" style="left: 372px; top: 178px; width: 64px; height: 28px; background-color: #ffffff;" tip="Click to choose the light's color"/>
+        <div style="left: 320px; top: 226px;">A<u>n</u>gle:</div>
+        <input type="text" class="text" id="ib-angle" value="315" style="left: 320px; top: 246px; width: 46px; height: 20px;"/>
+        <div id="ib-dial" paint="bevel-dial" angle="315" style="left: 400px; top: 214px; width: 64px; height: 64px;" status="Click or drag to aim the light."/>
+        <div style="left: 320px; top: 296px;"><u>I</u>ntensity:</div>
+        <div class="trackbar" paint="trackbar" id="ib-int-t" orient="h" side="before" min="1" max="100" value="50" ticks="11" for="ib-int" style="left: 316px; top: 314px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-int" value="50" style="left: 420px; top: 316px; width: 46px; height: 20px;"/>
+        <div style="left: 320px; top: 350px;"><u>E</u>levation:</div>
+        <div class="trackbar" paint="trackbar" id="ib-elev-t" orient="h" side="before" min="1" max="90" value="30" ticks="11" for="ib-elev" style="left: 316px; top: 368px; width: 96px; height: 22px;"/>
+        <input type="text" class="text" id="ib-elev" value="30" style="left: 420px; top: 370px; width: 46px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 66px; top: 452px; width: 88px; height: 24px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 164px; top: 452px; width: 88px; height: 24px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 262px; top: 452px; width: 88px; height: 24px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 362px; top: 452px; width: 24px; height: 24px; icon-size: 16;"/>
+        <div id="ib-shapes" class="ib-shapes"><div class="bevel-cell" shape="0" paint="bevel-shape" style="left: 4px; top: 4px;"/><div class="bevel-cell" shape="1" paint="bevel-shape" style="left: 50px; top: 4px;"/><div class="bevel-cell" shape="2" paint="bevel-shape" style="left: 96px; top: 4px;"/><div class="bevel-cell" shape="3" paint="bevel-shape" style="left: 142px; top: 4px;"/><div class="bevel-cell" shape="4" paint="bevel-shape" style="left: 4px; top: 50px;"/><div class="bevel-cell" shape="5" paint="bevel-shape" style="left: 50px; top: 50px;"/><div class="bevel-cell" shape="6" paint="bevel-shape" style="left: 96px; top: 50px;"/><div class="bevel-cell" shape="7" paint="bevel-shape" style="left: 142px; top: 50px;"/><div class="bevel-cell" shape="8" paint="bevel-shape" style="left: 4px; top: 96px;"/><div class="bevel-cell" shape="9" paint="bevel-shape" style="left: 50px; top: 96px;"/><div class="bevel-cell" shape="10" paint="bevel-shape" style="left: 96px; top: 96px;"/><div class="bevel-cell" shape="11" paint="bevel-shape" style="left: 142px; top: 96px;"/></div>
+    </div>
+</div>
+
+<!-- Effects > 3D Effects > Cutout: before and after, of the whole image -->
+<div class="dialog active adj-dialog" id="dlg-fx-cutout" style="width: 390px;">
+    <div class="caption"><div class="ctitle">Cutout</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 362px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 250px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 168px; top: 64px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 188px; top: 64px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 152px; width: 180px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Offset</div></fieldset>
+        <div style="left: 20px; top: 166px;"><u>V</u>ertical:</div>
+        <div class="trackbar" paint="trackbar" id="co-v-t" orient="h" side="before" min="-100" max="100" value="10" ticks="11" for="co-v" style="left: 16px; top: 182px; width: 108px; height: 22px;"/>
+        <input type="text" class="text" id="co-v" value="10" style="left: 132px; top: 184px; width: 44px; height: 20px;"/>
+        <div style="left: 20px; top: 212px;"><u>H</u>orizontal:</div>
+        <div class="trackbar" paint="trackbar" id="co-h-t" orient="h" side="before" min="-100" max="100" value="10" ticks="11" for="co-h" style="left: 16px; top: 228px; width: 108px; height: 22px;"/>
+        <input type="text" class="text" id="co-h" value="10" style="left: 132px; top: 230px; width: 44px; height: 20px;"/>
+        <fieldset style="left: 200px; top: 152px; width: 180px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Attributes</div></fieldset>
+        <div style="left: 212px; top: 166px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="co-op-t" orient="h" side="before" min="1" max="100" value="50" ticks="11" for="co-op" style="left: 208px; top: 182px; width: 108px; height: 22px;"/>
+        <input type="text" class="text" id="co-op" value="50" style="left: 324px; top: 184px; width: 44px; height: 20px;"/>
+        <div style="left: 212px; top: 212px;"><u>B</u>lur:</div>
+        <div class="trackbar" paint="trackbar" id="co-blur-t" orient="h" side="before" min="0" max="1000" value="50" ticks="11" for="co-blur" div="10" decimals="1" style="left: 208px; top: 228px; width: 108px; height: 22px;"/>
+        <input type="text" class="text" id="co-blur" value="5.0" style="left: 324px; top: 230px; width: 44px; height: 20px;"/>
+        <fieldset style="left: 8px; top: 276px; width: 372px; height: 46px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Color</div></fieldset>
+        <div style="left: 20px; top: 294px;">Shadow <u>c</u>olor:</div>
+        <div class="gg-swatch" id="co-shadow" style="left: 108px; top: 288px; width: 56px; height: 24px; background-color: #000000;" tip="Click to choose the shadow's color"/>
+        <div class="checkrow" style="left: 184px; top: 291px;"><input type="checkbox" class="checkbox" id="co-fill" checked=""/><span><u>F</u>ill interior with color:</span></div>
+        <div class="gg-swatch" id="co-interior" style="left: 320px; top: 288px; width: 52px; height: 24px; background-color: #ffffff;" tip="Click to choose the interior's color"/>
+        <div class="button default" cmd="dialog.ok" style="left: 40px; top: 332px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 124px; top: 332px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 208px; top: 332px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 296px; top: 331px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > 3D Effects > Chisel: before and after, of the whole image -->
+<div class="dialog active adj-dialog" id="dlg-fx-chisel" style="width: 366px;">
+    <div class="caption"><div class="ctitle">Chisel</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 250px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 8px; top: 8px; width: 122px; height: 124px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 234px; top: 8px; width: 122px; height: 124px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 160px; top: 60px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 180px; top: 60px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 34px; top: 148px;"><u>S</u>ize:</div>
+        <div class="trackbar" paint="trackbar" id="ch-size-t" orient="h" side="before" min="1" max="100" value="10" ticks="11" for="ch-size" style="left: 26px; top: 164px; width: 106px; height: 22px;"/>
+        <input type="text" class="text" id="ch-size" value="10" style="left: 146px; top: 166px; width: 42px; height: 20px;"/>
+        <div class="checkrow" style="left: 234px; top: 154px;" status="The chisel darkens the picture around the selection."><input type="radio" class="radio" paint="radio" name="ch-fill" value="transparent" id="ch-transparent"/><span><u>T</u>ransparent</span></div>
+        <div class="checkrow" style="left: 234px; top: 176px;" status="The chisel is filled with the background color."><input type="radio" class="radio" paint="radio" name="ch-fill" value="background" id="ch-background" checked=""/><span><u>B</u>ackground color</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 218px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 128px; top: 218px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 218px; top: 218px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 306px; top: 217px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > 3D Effects > Buttonize: one preview of the whole area, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-buttonize" style="width: 346px;">
+    <div class="caption"><div class="ctitle">Buttonize</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 270px; padding: 0;">
+        <div style="left: 14px; top: 12px;">H<u>e</u>ight:</div>
+        <div class="trackbar" paint="trackbar" id="bz-h-t" orient="h" side="before" min="1" max="100" value="20" ticks="11" for="bz-h" style="left: 12px; top: 30px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="bz-h" value="20" style="left: 130px; top: 34px; width: 42px; height: 20px;"/>
+        <div style="left: 14px; top: 84px;"><u>W</u>idth:</div>
+        <div class="trackbar" paint="trackbar" id="bz-w-t" orient="h" side="before" min="1" max="100" value="20" ticks="11" for="bz-w" style="left: 12px; top: 102px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="bz-w" value="20" style="left: 130px; top: 106px; width: 42px; height: 20px;"/>
+        <div style="left: 14px; top: 156px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="bz-op-t" orient="h" side="before" min="1" max="100" value="75" ticks="11" for="bz-op" style="left: 12px; top: 172px; width: 112px; height: 22px;"/>
+        <input type="text" class="text" id="bz-op" value="75" style="left: 130px; top: 176px; width: 42px; height: 20px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 200px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 236px; top: 152px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 256px; top: 152px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div class="checkrow" style="left: 202px; top: 182px;" status="The edges are shaded with the background color."><input type="radio" class="radio" paint="radio" name="bz-edge" value="solid" id="bz-solid"/><span><u>S</u>olid Edge</span></div>
+        <div class="checkrow" style="left: 202px; top: 202px;" status="The edges are shaded over the picture, which shows through them."><input type="radio" class="radio" paint="radio" name="bz-edge" value="transparent" id="bz-transparent" checked=""/><span><u>T</u>ransparent Edge</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 36px; top: 236px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 118px; top: 236px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 200px; top: 236px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 235px; width: 22px; height: 22px; icon-size: 16;"/>
     </div>
 </div>
 

@@ -1,6 +1,7 @@
 #include "gfx/NvgRenderer.hpp"
 
 #include "gfx/NvgFontEngine.hpp"
+#include "gfx/Painters.hpp"
 #include "gfx/SvgIcons.hpp"
 #include "gfx/Scheme.hpp"
 #include "gfx/Syntax.hpp"
@@ -289,6 +290,11 @@ void NvgRenderer::DrawBox(Rml::Element* el, const Rect& b, float alpha)
         nvgBeginPath(vg_);
         nvgRect(vg_, inner.x, inner.y, inner.w, inner.h);
         nvgFillPaint(vg_, nvgImagePattern(vg_, std::round(inner.x), std::round(inner.y), 8, 8, 0, texture, alpha));
+        nvgFill(vg_);
+        // Tinted with the colour scheme's ruler background: the wire shows as much as Preferences > Transparency says.
+        nvgBeginPath(vg_);
+        nvgRect(vg_, inner.x, inner.y, inner.w, inner.h);
+        nvgFillColor(vg_, Rgb(scheme::Color("ruler"), alpha * (1 - float(std::clamp(Checker().wireOpacity, 0, 100)) / 100)));
         nvgFill(vg_);
     } else if (pattern != PatternNone) {
         const Rect inner{b.x + bl, b.y + bt, b.w - bl - br, b.h - bt - bb};

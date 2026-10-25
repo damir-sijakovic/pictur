@@ -211,6 +211,14 @@ void WindowManager::Restack()
 
 void WindowManager::Activate(Image* image)
 {
+    // Another image while one is maximized: it takes the maximized one's place, which goes back to its own size (as
+    // Windows' MDI does). Command("win.max") activates as it goes, with nothing maximized left to swap.
+    if (image && active_ && image != active_ && active_->maximized && !image->maximized) {
+        Command("win.max", active_->el);
+        if (image->minimized)
+            Command("win.max", image->el); // restore first
+        Command("win.max", image->el);
+    }
     if (image) {
         auto it = std::find_if(images_.begin(), images_.end(), [&](const auto& p) { return p.get() == image; });
         if (it != images_.end() && it + 1 != images_.end()) {

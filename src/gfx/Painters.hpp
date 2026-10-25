@@ -21,6 +21,8 @@ void DrawRuler(NVGcontext* vg, const Rect& r, bool horizontal, float offset, flo
 struct CheckerSettings {
     int size = 8;
     unsigned light = 0xFFFFFF, dark = 0xC0C0C0;
+    // How much the wire pattern around images shows through the colour scheme's ruler background, 0..100.
+    int wireOpacity = 50;
 };
 CheckerSettings& Checker();
 void CheckerChanged();

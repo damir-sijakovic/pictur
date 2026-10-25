@@ -196,6 +196,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     imageDialogs_ = std::make_unique<ImageDialogs>(doc_);
     adjust_ = std::make_unique<AdjustDialogs>(doc_);
     adjust_->RegisterPainters(renderer);
+    adjust_->SetPresetDirs(resourceDir + "/presets/bevel", (fs::path(Db().Path()).parent_path() / "presets" / "bevel").string());
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
     // Colour schemes: Pictur's own, and the user's beside pictur.db.
@@ -691,6 +692,7 @@ void App::LoadSettings()
         Checker().size = std::clamp(std::atoi(size->c_str()), 1, 64);
     Checker().light = color("transparency.light", Checker().light);
     Checker().dark = color("transparency.dark", Checker().dark);
+    Checker().wireOpacity = std::clamp(std::atoi(db.Get("transparency.wire", "50").c_str()), 0, 100);
     bg_ = color("colors.bg", bg_);
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
@@ -746,6 +748,7 @@ void App::SaveSettings() const
     db.Set("transparency.size", std::to_string(Checker().size));
     db.Set("transparency.light", std::format("{:06x}", Checker().light & 0xFFFFFF));
     db.Set("transparency.dark", std::format("{:06x}", Checker().dark & 0xFFFFFF));
+    db.Set("transparency.wire", std::to_string(Checker().wireOpacity));
     {
         const CanvasController::GridGuides& g = canvas_->Grid();
         db.Set("grid.show", g.showGrid ? "1" : "0");
@@ -1168,13 +1171,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") ||
-               cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow") {
+               cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1185,6 +1188,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
         if (!d)
             return;
+        adjust_->SetBackgroundColor(bg_);
+        adjust_->SetBevelOuter(cmd == "fx.3d.outer");
         adjust_->Prepare(dialog, *d);
         ShowDialog(dialog);
     } else if (cmd == "image.info") {
@@ -1238,6 +1243,19 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         SyncGridMenu();
     } else if (cmd == "prefs.transparency") {
         ShowTransparencyPrefs();
+    } else if (cmd == "adj.bevel.saveas") {
+        AskName("Save Preset As", "Save these settings as:", adjust_->BevelPresetName(), [this](const std::string& name) {
+            std::string error;
+            if (!adjust_->SaveBevelPreset(name, error))
+                MessageBox("Save Preset As", Escape(error), "error", {"OK"}, {});
+        });
+    } else if (cmd == "adj.bevel.delete") {
+        if (adjust_->CanDeleteBevelPreset())
+            MessageBox("Delete Preset", std::format("Delete the preset \"{}\"?", Escape(adjust_->BevelPresetName())), "question", {"Yes", "No"},
+                [this](int button) {
+                    if (button == 0)
+                        adjust_->DeleteBevelPreset();
+                });
     } else if (cmd == "prefs.colorscheme") {
         colorScheme_->Prepare();
         ShowDialog("dlg-colorscheme");
@@ -1901,6 +1919,7 @@ void App::ShowTransparencyPrefs()
         sel->SetValue(std::to_string(best));
     }
     ShowPrefsColors();
+    ToolOptions::SetNumEditValue(doc_->GetElementById("pr-wire"), c.wireOpacity);
     ShowDialog("dlg-prefs");
 }
 
@@ -1911,6 +1930,7 @@ void App::AcceptTransparencyPrefs()
         c.size = std::clamp(std::atoi(sel->GetValue().c_str()), 1, 64);
     c.light = prefsLight_;
     c.dark = prefsDark_;
+    c.wireOpacity = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("pr-wire")), 0, 100);
     CheckerChanged();
     SaveSettings();
 }
@@ -2720,6 +2740,14 @@ void App::OnClick(Rml::Event& event)
         return;
     }
     if (TopDialog() == "dlg-color" && colors_->OnClick(event)) {
+        event.StopPropagation();
+        return;
+    }
+    // Effect dialogs' colour boxes (Cutout's shadow and interior).
+    if (AdjustDialogs::Handles(TopDialog()) && adjust_->IsColorBox(target->GetId())) {
+        const std::string id = target->GetId();
+        colors_->Prepare("Color", adjust_->BoxColor(id), [this, id](unsigned rgb) { adjust_->SetBoxColor(id, rgb); });
+        ShowDialog("dlg-color");
         event.StopPropagation();
         return;
     }

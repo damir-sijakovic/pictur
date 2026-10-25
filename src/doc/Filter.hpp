@@ -59,6 +59,77 @@ void CieLchNoise(std::vector<Rgba>& px, int width, int height, int dulling, doub
 // Returns the area written.
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);
 
+// Effects > 3D Effects > Buttonize, as in PSP: the edges of the area shaded as a raised button, lit from the top left.
+// Width is the left and right bands', height the top and bottom bands' (each at most half the area). The edge colour
+// (the background colour) at half strength meets the outer edge; the light bands (left, top) rise to the full colour
+// inside, the dark ones (right, bottom) fall to black outside. Transparent Edge fades the bands into the picture
+// instead of filling them. Opacity mixes the bands over the picture. Corners split along the diagonal.
+struct ButtonizeSettings {
+    int height = 20, width = 20; // pixels
+    int opacity = 75;            // percent
+    bool transparent = true;     // Transparent Edge (else Solid Edge)
+    Rgba color{255, 255, 255, 255};
+};
+void Buttonize(std::vector<Rgba>& px, int width, int height, const IRect& area, const ButtonizeSettings& s);
+
+// Effects > 3D Effects > Chisel, as in PSP: a chiselled ring of 'size' pixels around the shape (mask 255 inside),
+// lit from the top left. Heights fall from the shape outward in 'size' steps; their slope shades the ring, filled
+// with the colour (the background colour) or, transparent, darkening the picture under it.
+struct ChiselSettings {
+    int size = 10;           // pixels
+    bool transparent = false; // Transparent (else Background color)
+    Rgba color{255, 255, 255, 255};
+};
+void Chisel(std::vector<Rgba>& px, int width, int height, const std::vector<uint8_t>& mask, const ChiselSettings& s);
+// The chisel on the current layer around the selection (around the image's inside edge when there is none);
+// returns the area changed.
+IRect ChiselLayer(Document& doc, const std::vector<Rgba>& original, const ChiselSettings& s);
+// The shape Chisel goes around: the selection, or the image less 'size' pixels on each side.
+std::vector<uint8_t> ChiselShape(const Document& doc, int size);
+
+// Effects > 3D Effects > Inner Bevel, as in PSP: the shape's edge raised as a bevel 'width' pixels deep, lit.
+// Heights come from each pixel's distance to the edge through one of 12 bevel shapes (profiles), softened by the
+// smoothness. A light at an angle (degrees clockwise from the top) and elevation (degrees above the picture), of a
+// colour and intensity, shades the picture by the slope; depth is how steep the slopes look, ambience brightens or
+// darkens the whole, shininess adds highlights. Only the inside of the shape (mask) changes.
+struct BevelSettings {
+    int shape = 0;      // 0..11, as the Bevel picker
+    int width = 8;      // pixels
+    int smoothness = 0; // 0..100
+    int depth = 20;     // 1..100
+    int ambience = 0;   // -100..100
+    int shininess = 0;  // 0..100
+    Rgba light{255, 255, 255, 255};
+    int angle = 315;    // 0..359
+    int intensity = 50; // 1..100
+    int elevation = 30; // 1..90
+};
+constexpr int kBevelShapes = 12;
+// A bevel shape's height (0..1) at t, the way across the bevel from the edge (0) inward (1).
+double BevelProfile(int shape, double t);
+void InnerBevel(std::vector<Rgba>& px, int width, int height, const std::vector<uint8_t>& mask, const BevelSettings& s);
+// The inner bevel on the current layer, inside the selection (the whole image when there is none).
+IRect InnerBevelLayer(Document& doc, const std::vector<Rgba>& original, const BevelSettings& s);
+// Effects > 3D Effects > Outer Bevel, as in PSP: the bevel outside the shape, rising over 'width' pixels from the
+// picture around it up to the shape, fading out towards its outer edge; the shape itself lit flat.
+void OuterBevel(std::vector<Rgba>& px, int width, int height, const std::vector<uint8_t>& mask, const BevelSettings& s);
+IRect OuterBevelLayer(Document& doc, const std::vector<Rgba>& original, const BevelSettings& s);
+
+// Effects > 3D Effects > Cutout, as in PSP: the selection as a hole, its rim's shadow falling inside. The shape
+// (mask) is moved by the offset and blurred; inside the shape, where the moved shape does not cover, the shadow
+// colour lies over the picture, or over the interior colour when the interior is filled.
+struct CutoutSettings {
+    int vertical = 10, horizontal = 10; // pixels, down and right
+    int opacity = 50;                   // percent
+    double blur = 5;                    // the soft edge's width, pixels
+    Rgba shadow{0, 0, 0, 255};
+    bool fill = true;
+    Rgba interior{255, 255, 255, 255};
+};
+void Cutout(std::vector<Rgba>& px, int width, int height, const std::vector<uint8_t>& mask, const CutoutSettings& s);
+// The cutout of the selection (the whole image when there is none) on the current layer; returns the area changed.
+IRect CutoutLayer(Document& doc, const std::vector<Rgba>& original, const CutoutSettings& s);
+
 // Effects > 3D Effects > Drop Shadow, as in PSP: a shape moved by the offset, blurred and coloured. Without a mask the
 // shape is the pixels' own (their alpha) and the shadow goes beneath them; with a mask (the selection) the shape is
 // the mask's, and the shadow falls on the pixels around it.
