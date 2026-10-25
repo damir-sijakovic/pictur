@@ -5,6 +5,7 @@
 #include "gfx/FontLibrary.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
+#include "gfx/Scheme.hpp"
 #include "gfx/SvgDraw.hpp"
 #include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
@@ -27,6 +28,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <sstream>
 
 namespace fs = std::filesystem;
 
@@ -71,7 +73,24 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     // Text's fonts: pictur.conf's font_dir and Pictur's own, scanned while the window opens.
     Fonts().AddFolder(resourceDir + "/fonts");
     Fonts().ScanSoon();
-    doc_ = context_->LoadDocument(resourceDir + "/ui/main.rml");
+    // The colour scheme chosen in Preferences > Color Scheme (Standard when none), before anything is laid out.
+    if (auto colors = Db().Get("colorscheme.colors"))
+        scheme::SetCurrent(scheme::Deserialize(Db().Get("colorscheme.name", "Standard"), *colors));
+    // main.rml with the stylesheet in it, its $colours filled in (ApplyScheme replaces it when the scheme changes).
+    {
+        auto read = [](const std::string& path) {
+            std::ifstream in(path);
+            std::stringstream text;
+            text << in.rdbuf();
+            return text.str();
+        };
+        std::string rml = read(resourceDir + "/ui/main.rml");
+        const std::string marker = "<!-- psp.rcss: App puts it here, in the colour scheme's colours -->";
+        if (const size_t at = rml.find(marker); at != std::string::npos)
+            rml.replace(at, marker.size(), "<style>" + scheme::Fill(read(resourceDir + "/ui/psp.rcss")) + "</style>");
+        NvgRenderer::UseScheme();
+        doc_ = context_->LoadDocumentFromMemory(rml, resourceDir + "/ui/main.rml");
+    }
     if (!doc_)
         return false;
 
@@ -179,6 +198,9 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_->RegisterPainters(renderer);
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
+    // Colour schemes: Pictur's own, and the user's beside pictur.db.
+    colorScheme_ = std::make_unique<ColorSchemeDialog>(doc_, resourceDir + "/schemes", (fs::path(Db().Path()).parent_path() / "schemes").string());
+    colorScheme_->RegisterPainters(renderer);
     swatches_ = std::make_unique<SwatchPalette>(doc_, resourceDir + "/palettes");
     swatches_->RegisterPainters(renderer);
     histogram_ = std::make_unique<HistogramPalette>(doc_);
@@ -574,6 +596,16 @@ void App::UpdateNewImageMemory()
     }
     const double kb = double(ToolOptions::NumEditValue(w)) * ToolOptions::NumEditValue(h) * 4 / 1024.0 + 1.0;
     mem->SetInnerRML(kb >= 1024 ? std::format("Memory Required: {:.1f} MBytes", kb / 1024.0) : std::format("Memory Required: {:.1f} KBytes", kb));
+}
+
+void App::ApplyScheme()
+{
+    NvgRenderer::UseScheme();
+    std::ifstream in(resourceDir_ + "/ui/psp.rcss");
+    std::stringstream rcss;
+    rcss << in.rdbuf();
+    if (auto sheet = Rml::Factory::InstanceStyleSheetString(scheme::Fill(rcss.str())))
+        doc_->SetStyleSheetContainer(std::move(sheet));
 }
 
 void App::TogglePalette(const std::string& paletteId)
@@ -985,6 +1017,19 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             AcceptTextDialog();
             CloseDialog();
             RefreshImageState();
+        } else if (cmd == "dialog.ok" && top == "dlg-colorscheme") {
+            ApplyColorScheme();
+            CloseDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-name") {
+            auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("name-value"));
+            std::string name = input ? input->GetValue() : std::string();
+            const size_t a = name.find_first_not_of(" \t"), z = name.find_last_not_of(" \t");
+            name = a == std::string::npos ? std::string() : name.substr(a, z - a + 1);
+            auto action = std::move(nameAction_);
+            nameAction_ = {};
+            CloseDialog();
+            if (action)
+                action(name);
         } else if (cmd == "dialog.ok" && top == "dlg-prefs") {
             AcceptTransparencyPrefs();
             CloseDialog();
@@ -1193,6 +1238,24 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         SyncGridMenu();
     } else if (cmd == "prefs.transparency") {
         ShowTransparencyPrefs();
+    } else if (cmd == "prefs.colorscheme") {
+        colorScheme_->Prepare();
+        ShowDialog("dlg-colorscheme");
+    } else if (cmd == "ap.apply") {
+        ApplyColorScheme();
+    } else if (cmd == "ap.saveas") {
+        AskName("Save Scheme As", "Save this color scheme as:", colorScheme_->Edited().name, [this](const std::string& name) {
+            std::string error;
+            if (!colorScheme_->SaveAs(name, error))
+                MessageBox("Save Scheme As", Escape(error), "error", {"OK"}, {});
+        });
+    } else if (cmd == "ap.delete") {
+        if (colorScheme_->CanDelete())
+            MessageBox("Delete Scheme", std::format("Delete the scheme \"{}\"?", Escape(colorScheme_->Edited().name)), "question", {"Yes", "No"},
+                [this](int button) {
+                    if (button == 0)
+                        colorScheme_->DeleteCurrent();
+                });
     } else if (cmd == "view.gridprops") {
         ShowGridDialog();
     } else if (cmd == "view.rulers") {
@@ -1521,6 +1584,31 @@ void App::AskNumber(const std::string& title, const std::string& label, int valu
     }
     numberAction_ = std::move(action);
     ShowDialog("dlg-number");
+}
+
+void App::AskName(const std::string& title, const std::string& label, const std::string& value, std::function<void(const std::string&)> action)
+{
+    if (Rml::Element* t = doc_->GetElementById("name-title"))
+        t->SetInnerRML(Escape(title));
+    if (Rml::Element* l = doc_->GetElementById("name-label"))
+        l->SetInnerRML(Escape(label));
+    nameAction_ = std::move(action);
+    ShowDialog("dlg-name");
+    // The name selected, so typing replaces it.
+    if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("name-value"))) {
+        input->SetValue(value);
+        input->Focus();
+        input->SetSelectionRange(0, int(value.size()));
+    }
+}
+
+void App::ApplyColorScheme()
+{
+    const scheme::Scheme& s = colorScheme_->Edited();
+    scheme::SetCurrent(s);
+    Db().Set("colorscheme.name", s.name);
+    Db().Set("colorscheme.colors", scheme::Serialize(s));
+    ApplyScheme();
 }
 
 void App::SelectionCommand(const std::string& cmd)
@@ -2642,6 +2730,15 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // Color Scheme: a colour slot opens the Color dialog; rows and the preview choose an item.
+    if (TopDialog() == "dlg-colorscheme") {
+        if (const std::string key = colorScheme_->OnClick(target, mouse_); !key.empty()) {
+            colors_->Prepare("Color", colorScheme_->Edited().Get(key), [this, key](unsigned rgb) { colorScheme_->SetColor(key, rgb); });
+            ShowDialog("dlg-color");
+            event.StopPropagation();
+            return;
+        }
+    }
     // Transparency Preferences: its colour boxes (a colour chosen there makes the scheme Custom).
     if (TopDialog() == "dlg-prefs" && (target->GetId() == "pr-color1" || target->GetId() == "pr-color2")) {
         unsigned* edit = target->GetId() == "pr-color1" ? &prefsLight_ : &prefsDark_;
@@ -2811,6 +2908,8 @@ void App::OnChange(Rml::Event& event)
         return;
     Rml::Element* target = event.GetTargetElement();
     if (swatches_->OnChange(target))
+        return;
+    if (TopDialog() == "dlg-colorscheme" && colorScheme_->OnChange(target))
         return;
     if (target->GetId() == "pr-scheme") {
         // A scheme: its colours (Custom keeps the colours there are).

@@ -67,28 +67,28 @@ int ParseInt(const std::string& s, int fallback)
 const std::vector<Tool>& ToolOptions::Tools()
 {
     static const std::vector<Tool> tools = {
-        {"arrow", "Arrow", "pointer", "Click and drag to scroll the image. Select an image by clicking on it.", ToolKind::Arrow, "#000000"},
-        {"zoom", "Zoom", "zoom", "Left click to zoom in, right click to zoom out.", ToolKind::Zoom, "#000000"},
-        {"deform", "Deform", "perspective", "Rotate, resize, skew or distort the layer or selection.", ToolKind::Deform, "#808080"},
-        {"crop", "Crop", "crop", "Click and drag to define the crop area. Double click inside it to crop.", ToolKind::Crop, "#000000"},
-        {"mover", "Mover", "arrows-move", "Move the selected area or layer.", ToolKind::Mover, "#000000"},
-        {"selection", "Selection", "marquee-2", "Click and drag to make a selection.", ToolKind::Selection, "#000000"},
-        {"freehand", "Freehand", "lasso", "Click and drag to make a freehand selection.", ToolKind::Freehand, "#a08000"},
-        {"magicwand", "Magic Wand", "wand", "Click to select an area of similar color.", ToolKind::MagicWand, "#000000"},
-        {"dropper", "Dropper", "color-picker", "Left click to pick the foreground color, right click for the background color.", ToolKind::Dropper, "#c00000"},
-        {"paintbrush", "Paint Brush", "brush", "Paint with the foreground (left) or background (right) color.", ToolKind::Brush, "#800000"},
-        {"clone", "Clone Brush", "rubber-stamp", "Right click to set the source, then paint with the left button.", ToolKind::Brush, "#806000"},
-        {"replacer", "Color Replacer", "replace", "Replace the background color with the foreground color.", ToolKind::Brush, "#c00000"},
-        {"retouch", "Retouch", "hand-finger", "Retouch the image: lighten, darken, soften, sharpen, smudge...", ToolKind::Retouch, "#000000"},
-        {"scratch", "Scratch Remover", "bandage", "Click and drag over a scratch to remove it.", ToolKind::Brush, "#808080"},
-        {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser, "#c00000"},
-        {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube, "#008080"},
-        {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush, "#0060c0"},
-        {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill, "#0060c0"},
-        {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text, "#000000"},
-        {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw, "#806000"},
-        {"shapes", "Preset Shapes", "triangle-square-circle", "Draw rectangles, ellipses, stars and other shapes.", ToolKind::Shapes, "#c00000"},
-        {"object", "Object Selector", "select-all", "Select and edit vector objects.", ToolKind::Object, "#808080"},
+        {"arrow", "Arrow", "pointer", "Click and drag to scroll the image. Select an image by clicking on it.", ToolKind::Arrow},
+        {"zoom", "Zoom", "zoom", "Left click to zoom in, right click to zoom out.", ToolKind::Zoom},
+        {"deform", "Deform", "perspective", "Rotate, resize, skew or distort the layer or selection.", ToolKind::Deform},
+        {"crop", "Crop", "crop", "Click and drag to define the crop area. Double click inside it to crop.", ToolKind::Crop},
+        {"mover", "Mover", "arrows-move", "Move the selected area or layer.", ToolKind::Mover},
+        {"selection", "Selection", "marquee-2", "Click and drag to make a selection.", ToolKind::Selection},
+        {"freehand", "Freehand", "lasso", "Click and drag to make a freehand selection.", ToolKind::Freehand},
+        {"magicwand", "Magic Wand", "wand", "Click to select an area of similar color.", ToolKind::MagicWand},
+        {"dropper", "Dropper", "color-picker", "Left click to pick the foreground color, right click for the background color.", ToolKind::Dropper},
+        {"paintbrush", "Paint Brush", "brush", "Paint with the foreground (left) or background (right) color.", ToolKind::Brush},
+        {"clone", "Clone Brush", "rubber-stamp", "Right click to set the source, then paint with the left button.", ToolKind::Brush},
+        {"replacer", "Color Replacer", "replace", "Replace the background color with the foreground color.", ToolKind::Brush},
+        {"retouch", "Retouch", "hand-finger", "Retouch the image: lighten, darken, soften, sharpen, smudge...", ToolKind::Retouch},
+        {"scratch", "Scratch Remover", "bandage", "Click and drag over a scratch to remove it.", ToolKind::Brush},
+        {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
+        {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
+        {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
+        {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill},
+        {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
+        {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw},
+        {"shapes", "Preset Shapes", "triangle-square-circle", "Draw rectangles, ellipses, stars and other shapes.", ToolKind::Shapes},
+        {"object", "Object Selector", "select-all", "Select and edit vector objects.", ToolKind::Object},
     };
     return tools;
 }
@@ -102,8 +102,7 @@ void ToolOptions::BuildToolStrip()
         return;
     std::string rml = R"(<div class="grip"/>)";
     for (const Tool& t : Tools())
-        rml += std::format(R"(<btn class="tool" tool="{}" icon="{}" tip="{}" status="{}" style="color: {};"/>)", t.id, t.icon, t.name,
-            Escape(t.status), t.color);
+        rml += std::format(R"(<btn class="tool" tool="{}" icon="{}" tip="{}" status="{}"/>)", t.id, t.icon, t.name, Escape(t.status));
     strip->SetInnerRML(rml);
 }
 

@@ -32,7 +32,7 @@ enum class Language { None, Markup, Glsl };
 Language FromName(std::string_view name); // "markup", "glsl"; else None
 std::vector<uint8_t> Highlight(std::string_view text, Language language);
 
-// The colour (0xRRGGBB) of a class on the Editor's white background.
+// The colour (0xRRGGBB) of a class: the colour scheme's.
 unsigned Color(uint8_t c);
 
 } // namespace pictur::syntax

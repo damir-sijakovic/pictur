@@ -3,6 +3,7 @@
 #include "app/SettingsDb.hpp"
 #include "doc/Document.hpp"
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/Scheme.hpp"
 #include "ui/UiUtil.hpp"
 
 #include <RmlUi/Core.h>
@@ -95,7 +96,8 @@ void HistogramPalette::RegisterPainters(NvgRenderer& renderer)
             nvgFill(vg);
         }
         // Axes, with ticks: ten up the side, one each 32 values along the bottom.
-        const NVGcolor axis = nvgRGB(0, 0, 0);
+        const unsigned text = scheme::Color("text");
+        const NVGcolor axis = nvgRGB(uint8_t(text >> 16), uint8_t(text >> 8), uint8_t(text));
         line(x0 - 0.5f, y0, x0 - 0.5f, bottom + 0.5f, axis);
         line(x0 - 0.5f, bottom + 0.5f, x0 + w, bottom + 0.5f, axis);
         for (int i = 0; i <= 10; ++i) {
@@ -127,7 +129,8 @@ void HistogramPalette::RegisterPainters(NvgRenderer& renderer)
                 else
                     nvgLineTo(vg, x, y);
             }
-            const unsigned rgb = kCurveColors[c];
+            // Greyscale in the text's colour, so it shows on dark schemes.
+            const unsigned rgb = c == Grey ? text : kCurveColors[c];
             nvgStrokeColor(vg, nvgRGB(uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb)));
             nvgStrokeWidth(vg, 1);
             nvgStroke(vg);

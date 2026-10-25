@@ -1,7 +1,7 @@
 <rml>
 <head>
     <title>Pictur</title>
-    <link type="text/rcss" href="psp.rcss"/>
+    <!-- psp.rcss: App puts it here, in the colour scheme's colours -->
 </head>
 <body>
 
@@ -132,7 +132,7 @@
                 <div style="width: 14px;"/>
                 <btn icon="mask" tip="Mask" status="Edit the layer mask." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
             </div>
-            <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; background-color: #d4d0c8; overflow: auto;"></div>
+            <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; overflow: auto;"></div>
         </div>
         <div class="vsplit" status="Drag to share the width between the layer list and the layer properties."/>
         <div class="split-b" style="flex: 0.51 1 0; display: flex; flex-direction: column;">
@@ -150,8 +150,8 @@
 <div class="palette rolled" id="pal-overview" style="left: 176px; top: 220px; width: 158px;">
     <div class="caption"><div class="ctitle">Overview Window</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
-    <div class="pbody" style="height: 140px; padding: 4px; background-color: #d4d0c8;">
-        <div id="overview-view" style="width: 100%; height: 100%; bevel: sunken; padding: 2px; background-color: #808080;">
+    <div class="pbody" id="overview-body" style="height: 140px; padding: 4px;">
+        <div id="overview-view" style="width: 100%; height: 100%; bevel: sunken; padding: 2px;">
             <div id="overview-thumb" style="width: 100%; height: 100%;"/>
         </div>
     </div>
@@ -197,7 +197,7 @@
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
     <div class="pbody" style="padding: 4px;">
         <select id="sw-list" style="width: 100%;" status="Choose a palette (resources/palettes)."></select>
-        <div class="stretch" id="sw-scroll" style="height: 180px; margin-top: 4px; bevel: sunken; padding: 2px; background-color: #d4d0c8; overflow: auto;">
+        <div class="stretch" id="sw-scroll" style="height: 180px; margin-top: 4px; bevel: sunken; padding: 2px; overflow: auto;">
             <div id="sw-grid" paint="swatch-grid" style="height: 0px;"/>
         </div>
     </div>
@@ -300,7 +300,7 @@
 <div class="dialog active" id="dlg-about" style="width: 340px;">
     <div class="caption"><div class="ctitle">About Pictur</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody" style="text-align: center;">
-        <div icon="brush" style="height: 48px; color: #0a246a; margin-top: 6px;"/>
+        <div icon="brush" style="height: 48px; margin-top: 6px;"/>
         <div style="font-size: 18px; font-weight: bold; margin-top: 6px;">Pictur</div>
         <div style="margin-top: 6px;">A Paint Shop Pro 7 style paint program.</div>
         <div style="margin-top: 4px;">GLFW, OpenGL ES 3, NanoVGX2 and RmlUi.</div>
@@ -549,6 +549,38 @@
         <div class="button default" cmd="dialog.ok" style="left: 62px; top: 265px; width: 95px; height: 25px;">OK</div>
         <div class="button" cmd="dialog.cancel" style="left: 177px; top: 265px; width: 100px; height: 25px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 297px; top: 265px; width: 105px; height: 25px;">Help</div>
+    </div>
+</div>
+
+<!-- File > Preferences > Color Scheme -->
+<div class="dialog active" id="dlg-colorscheme" style="width: 530px;">
+    <div class="caption"><div class="ctitle">Color Scheme</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="ap-body" style="position: relative; height: 478px; padding: 0;">
+        <div class="ap-preview" style="left: 12px; top: 10px; width: 502px; height: 158px;">
+            <div id="ap-preview" paint="scheme-preview" style="width: 100%; height: 100%;"
+                status="Click a part of the preview to find its colors in the list below."/>
+        </div>
+        <div style="left: 12px; top: 186px;">Scheme:</div>
+        <select id="ap-scheme" style="left: 70px; top: 182px; width: 236px;" status="A color scheme: Pictur's own, or one you saved."></select>
+        <div class="button" cmd="ap.saveas" style="left: 318px; top: 181px; width: 94px; height: 24px;" status="Save these colors as a scheme of your own.">Save As...</div>
+        <div class="button" cmd="ap.delete" id="ap-delete" style="left: 420px; top: 181px; width: 94px; height: 24px;" status="Delete this scheme (only schemes you saved).">Delete</div>
+        <div id="ap-list" style="left: 12px; top: 216px; width: 502px; height: 218px;"></div>
+        <div class="button default" cmd="dialog.ok" style="left: 214px; top: 444px; width: 92px; height: 26px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 318px; top: 444px; width: 92px; height: 26px;">Cancel</div>
+        <div class="button" cmd="ap.apply" style="left: 422px; top: 444px; width: 92px; height: 26px;" status="Use these colors now, keeping the dialog open.">Apply</div>
+    </div>
+</div>
+
+<!-- A name to type (Save Scheme As) -->
+<div class="dialog active" id="dlg-name" style="width: 300px;">
+    <div class="caption"><div class="ctitle" id="name-title">Save Scheme As</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div id="name-label" style="margin-top: 4px;">Save this color scheme as:</div>
+        <input type="text" class="text" id="name-value" style="width: 100%; margin-top: 6px;"/>
+        <div class="buttons">
+            <div class="button default" cmd="dialog.ok">OK</div>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+        </div>
     </div>
 </div>
 

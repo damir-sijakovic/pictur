@@ -3,6 +3,7 @@
 #include "doc/Paint.hpp"
 
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/Scheme.hpp"
 
 #include <nanovgx.h>
 #include <RmlUi/Core.h>
@@ -244,16 +245,16 @@ void RegisterPainters(NvgRenderer& renderer)
         const bool disabled = el->HasAttribute("disabled") || el->IsClassSet("off");
         nvgBeginPath(vg);
         nvgCircle(vg, cx, cy, 4.5f);
-        nvgFillColor(vg, Hex(disabled ? 0xD4D0C8 : 0xFFFFFF));
+        nvgFillColor(vg, Hex(disabled ? NvgRenderer::kFace : scheme::Color("window")));
         nvgFill(vg);
-        arc(5.5f, pi * 0.75f, pi * 1.75f, 0x808080);
-        arc(5.5f, pi * 1.75f, pi * 2.75f, 0xFFFFFF);
-        arc(4.5f, pi * 0.75f, pi * 1.75f, 0x404040);
-        arc(4.5f, pi * 1.75f, pi * 2.75f, 0xD4D0C8);
+        arc(5.5f, pi * 0.75f, pi * 1.75f, NvgRenderer::kShadow);
+        arc(5.5f, pi * 1.75f, pi * 2.75f, NvgRenderer::kHighlight);
+        arc(4.5f, pi * 0.75f, pi * 1.75f, NvgRenderer::kDarkShadow);
+        arc(4.5f, pi * 1.75f, pi * 2.75f, NvgRenderer::kLight);
         if (el->HasAttribute("checked")) {
             nvgBeginPath(vg);
             nvgCircle(vg, cx, cy, 2);
-            nvgFillColor(vg, Hex(disabled ? 0x808080 : 0x000000));
+            nvgFillColor(vg, Hex(disabled ? NvgRenderer::kDisabled : scheme::Color("windowtext")));
             nvgFill(vg);
         }
     });

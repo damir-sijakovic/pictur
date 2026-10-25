@@ -14,6 +14,7 @@
 #include "ui/PaletteDialogs.hpp"
 #include "ui/SwatchPalette.hpp"
 #include "ui/HistogramPalette.hpp"
+#include "ui/ColorSchemeDialog.hpp"
 #include "ui/StylePalette.hpp"
 #include "ui/VectorDialog.hpp"
 #include "ui/TextDialog.hpp"
@@ -104,6 +105,8 @@ private:
     void OnChange(Rml::Event& event);
     void UpdateTooltip(double now);
     void UpdateColors();
+    // The stylesheet and the renderer's colours in the current colour scheme (at start, and when it changes).
+    void ApplyScheme();
     void UpdateColorReadout(Rml::Element* field, Rml::Vector2f mouse);
     void ShowPixelReadout(const doc::Rgba* color);
     void TogglePalette(const std::string& paletteId);
@@ -189,6 +192,9 @@ private:
     void ShowTubeOptions();
     void AcceptTubeOptions();
     void AskNumber(const std::string& title, const std::string& label, int value, int min, int max, std::function<void(int)> action);
+    void AskName(const std::string& title, const std::string& label, const std::string& value, std::function<void(const std::string&)> action);
+    // Color Scheme dialog: the edited scheme becomes the program's (and is remembered).
+    void ApplyColorScheme();
 
     GLFWwindow* window_;
     Rml::Context* context_;
@@ -208,6 +214,7 @@ private:
     std::unique_ptr<PaletteDialogs> palettes_;
     std::unique_ptr<SwatchPalette> swatches_;
     std::unique_ptr<HistogramPalette> histogram_;
+    std::unique_ptr<ColorSchemeDialog> colorScheme_;
     // A number box just focused (click or Tab): its text is selected once the mouse is up, so typing replaces it.
     Rml::Element* lastFocus_ = nullptr;
     Rml::Element* selectOnFocus_ = nullptr;
@@ -244,6 +251,7 @@ private:
     double wheel_ = 0;             // wheel movement not yet turned into zoom steps (touchpads send fractions)
     int layerDialogLayer_ = -1;    // layer edited by the Layer Properties dialog (-1: creating a new one)
     std::function<void(int)> numberAction_; // run when the number dialog is accepted
+    std::function<void(const std::string&)> nameAction_; // run when the name dialog is accepted
     doc::ClipImage clipboard_;
 
     std::string defaultStatus_ = "For Help, press F1";

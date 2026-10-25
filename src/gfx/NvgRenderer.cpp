@@ -2,6 +2,7 @@
 
 #include "gfx/NvgFontEngine.hpp"
 #include "gfx/SvgIcons.hpp"
+#include "gfx/Scheme.hpp"
 #include "gfx/Syntax.hpp"
 
 #include <nanovgx.h>
@@ -298,7 +299,7 @@ void NvgRenderer::DrawBox(Rml::Element* el, const Rect& b, float alpha)
         for (float y = inner.y; y < inner.Bottom(); y += cell)
             for (float x = inner.x + (int((y - inner.y) / cell) % 2 ? cell : 0.f); x < inner.Right(); x += cell * 2)
                 nvgRect(vg_, x, y, cell, cell);
-        nvgFillColor(vg_, pattern == PatternDither ? Rgb(0xFFFFFF, alpha) : Rgb(0xC0C0C0, alpha));
+        nvgFillColor(vg_, pattern == PatternDither ? Rgb(kHighlight, alpha) : Rgb(0xC0C0C0, alpha));
         nvgFill(vg_);
         nvgRestore(vg_);
     }
@@ -411,6 +412,18 @@ void NvgRenderer::DrawBevel(int kind, const Rect& r, float alpha)
     default:
         break;
     }
+}
+
+void NvgRenderer::UseScheme()
+{
+    kFace = scheme::Color("face");
+    kLight = scheme::Color("light");
+    kHighlight = scheme::Color("highlight");
+    kShadow = scheme::Color("shadow");
+    kDarkShadow = scheme::Color("darkshadow");
+    kDisabled = scheme::Color("disabled");
+    kSelected = scheme::Color("selected");
+    kSelectedText = scheme::Color("selectedtext");
 }
 
 const std::vector<uint8_t>* NvgRenderer::SyntaxClasses(Rml::ElementText* text)
@@ -538,7 +551,7 @@ void NvgRenderer::DrawText(Rml::Element* el, float alpha)
         };
         if (emboss == EmbossDisabled) {
             draw(1, 1, Rgb(kHighlight, alpha));
-            draw(0, 0, Rgb(kShadow, alpha));
+            draw(0, 0, Rgb(kDisabled, alpha));
         } else if (emboss == EmbossShadow) {
             // A tiny dark shadow below and to the right, so light text reads on pictures.
             draw(1, 1, nvgRGBAf(0, 0, 0, 0.65f * alpha));
@@ -571,7 +584,7 @@ void NvgRenderer::DrawIcon(Rml::Element* el, const Rect& content, float alpha)
 
     if (PropertyOr<int>(el, g_textEmboss, EmbossNone) == EmbossDisabled) {
         icons_.Draw(vg_, name, x + 1, y + 1, size, Rgb(kHighlight, alpha), weight);
-        icons_.Draw(vg_, name, x, y, size, Rgb(kShadow, alpha), weight);
+        icons_.Draw(vg_, name, x, y, size, Rgb(kDisabled, alpha), weight);
     } else {
         icons_.Draw(vg_, name, x, y, size, ToNvg(cv.color(), alpha), weight);
     }
@@ -613,14 +626,14 @@ void NvgRenderer::DrawCaret(Rml::Element* input, float alpha)
         const float x0 = std::round(xAt(selStart)), x1 = std::round(xAt(selEnd));
         nvgBeginPath(vg_);
         nvgRect(vg_, x0, top, x1 - x0, lineH);
-        nvgFillColor(vg_, Rgb(0x0A246A, alpha));
+        nvgFillColor(vg_, Rgb(kSelected, alpha));
         nvgFill(vg_);
         nvgSave(vg_);
         nvgIntersectScissor(vg_, x0, top, x1 - x0, lineH);
         nvgFontFaceId(vg_, face->nvgFont);
         nvgFontSize(vg_, float(face->size));
         nvgTextAlign(vg_, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-        nvgFillColor(vg_, Rgb(0xFFFFFF, alpha));
+        nvgFillColor(vg_, Rgb(kSelectedText, alpha));
         const float baseline = textEl && !textEl->GetLines().empty()
             ? textEl->GetAbsoluteOffset(Rml::BoxArea::Border).y + textEl->GetLines()[0].position.y
             : top + face->metrics.ascent;

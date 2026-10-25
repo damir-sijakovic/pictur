@@ -67,6 +67,7 @@
     <mi cmd="jasc.animation" icon="movie"><u>A</u>nimation Shop</mi>
 </div>
 <div class="menu" id="m-file-prefs">
+    <mi cmd="prefs.colorscheme" icon="palette" status="The colors of Pictur's windows, menus and controls.">Color <u>S</u>cheme...</mi>
     <mi cmd="prefs.transparency" icon="settings" status="The checkerboard shown where images are transparent."><u>T</u>ransparency...</mi>
 </div>
 

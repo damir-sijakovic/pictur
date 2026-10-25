@@ -2,6 +2,7 @@
 
 #include "app/SettingsDb.hpp"
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/Scheme.hpp"
 #include "ui/UiUtil.hpp"
 
 #include <RmlUi/Core.h>
@@ -72,7 +73,8 @@ void SwatchPalette::RegisterPainters(NvgRenderer& renderer)
             bottom = std::min(bottom, Pos(box).y + Size(box).y);
         }
         const int row0 = std::max(0, int((top - r.y) / kCell)), row1 = int(std::ceil((bottom - r.y) / kCell));
-        const NVGcolor shadow = nvgRGB(128, 128, 128), light = nvgRGB(255, 255, 255);
+        auto rgb = [](unsigned c) { return nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)); };
+        const NVGcolor shadow = rgb(NvgRenderer::kShadow), light = rgb(NvgRenderer::kHighlight), frame = rgb(scheme::Color("text"));
         for (int row = row0; row <= row1; ++row)
             for (int col = 0; col < columns; ++col) {
                 const size_t i = size_t(row) * columns + col;
@@ -89,7 +91,7 @@ void SwatchPalette::RegisterPainters(NvgRenderer& renderer)
                     // Hover: a black frame, as the Color dialog's slots.
                     nvgBeginPath(vg);
                     nvgRect(vg, x + 0.5f, y + 0.5f, s - 1, s - 1);
-                    nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+                    nvgStrokeColor(vg, frame);
                     nvgStrokeWidth(vg, 1);
                     nvgStroke(vg);
                 } else {

@@ -21,7 +21,6 @@ struct Tool {
     const char* icon;
     const char* status;
     ToolKind kind;
-    const char* color; // icon colour, to echo PSP's coloured tool glyphs
 };
 
 // The Cursor and Tablet tab. Shared by all tools, as in PSP.

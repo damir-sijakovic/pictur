@@ -92,7 +92,7 @@ void DrawThumb(NVGcontext* vg, float cx, float cy, bool vertical, bool pointBefo
     nvgLineTo(vg, -w, bottom);
     nvgLineTo(vg, -w, shoulder);
     nvgClosePath(vg);
-    nvgFillColor(vg, Rgb(0xD4D0C8));
+    nvgFillColor(vg, Rgb(NvgRenderer::kFace));
     nvgFill(vg);
     auto line = [&](float x0, float y0, float x1, float y1, unsigned c) {
         nvgBeginPath(vg);
@@ -102,24 +102,24 @@ void DrawThumb(NVGcontext* vg, float cx, float cy, bool vertical, bool pointBefo
         nvgStrokeWidth(vg, 1);
         nvgStroke(vg);
     };
-    line(-w, bottom, -w, shoulder, 0xFFFFFF);
-    line(-w, shoulder, 0, top, 0xFFFFFF);
-    line(0, top, w, shoulder, 0x404040);
-    line(w, shoulder, w, bottom, 0x404040);
-    line(w, bottom, -w, bottom, 0x404040);
-    line(w - 1, shoulder + 1, w - 1, bottom - 1, 0x808080);
-    line(w - 1, bottom - 1, -w + 1, bottom - 1, 0x808080);
+    line(-w, bottom, -w, shoulder, NvgRenderer::kHighlight);
+    line(-w, shoulder, 0, top, NvgRenderer::kHighlight);
+    line(0, top, w, shoulder, NvgRenderer::kDarkShadow);
+    line(w, shoulder, w, bottom, NvgRenderer::kDarkShadow);
+    line(w, bottom, -w, bottom, NvgRenderer::kDarkShadow);
+    line(w - 1, shoulder + 1, w - 1, bottom - 1, NvgRenderer::kShadow);
+    line(w - 1, bottom - 1, -w + 1, bottom - 1, NvgRenderer::kShadow);
     nvgRestore(vg);
 }
 
 // A sunken channel line along the bar.
 void DrawChannel(NVGcontext* vg, float x0, float y0, float x1, float y1)
 {
-    Fill(vg, x0, y0, x1 - x0, 1, 0x808080);
-    Fill(vg, x0, y0, 1, y1 - y0, 0x808080);
-    Fill(vg, x0 + 1, y0 + 1, x1 - x0 - 2, 1, 0x404040);
-    Fill(vg, x0, y1 - 1, x1 - x0, 1, 0xFFFFFF);
-    Fill(vg, x1 - 1, y0, 1, y1 - y0, 0xFFFFFF);
+    Fill(vg, x0, y0, x1 - x0, 1, NvgRenderer::kShadow);
+    Fill(vg, x0, y0, 1, y1 - y0, NvgRenderer::kShadow);
+    Fill(vg, x0 + 1, y0 + 1, x1 - x0 - 2, 1, NvgRenderer::kDarkShadow);
+    Fill(vg, x0, y1 - 1, x1 - x0, 1, NvgRenderer::kHighlight);
+    Fill(vg, x1 - 1, y0, 1, y1 - y0, NvgRenderer::kHighlight);
 }
 
 // Levels marker: a small diamond, filled black, grey or white.

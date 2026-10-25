@@ -1,5 +1,7 @@
 #include "gfx/Syntax.hpp"
 
+#include "gfx/Scheme.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -388,20 +390,10 @@ std::vector<uint8_t> Highlight(std::string_view text, Language language)
 
 unsigned Color(uint8_t c)
 {
-    static constexpr std::array<unsigned, Count> colors{
-        0x000000, // Plain
-        0x0000c0, // Tag
-        0xc00000, // Attribute
-        0x8000a0, // Value
-        0x008000, // Comment
-        0xa06000, // Entity
-        0x808000, // Directive
-        0x0000c0, // Keyword
-        0x008080, // Type
-        0xa05000, // Builtin
-        0xc04000, // Number
-    };
-    return c < Count ? colors[c] : 0;
+    // The colour scheme's (File > Preferences > Color Scheme).
+    static constexpr std::array<const char*, Count> keys{"syn_plain", "syn_tag", "syn_attribute", "syn_value", "syn_comment", "syn_entity",
+        "syn_directive", "syn_keyword", "syn_type", "syn_builtin", "syn_number"};
+    return scheme::Color(c < Count ? keys[c] : "syn_plain");
 }
 
 } // namespace pictur::syntax

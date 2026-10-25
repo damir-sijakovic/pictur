@@ -75,8 +75,11 @@ public:
     void SetPainter(const std::string& name, Painter painter);
     void Render(Rml::Context* context);
 
-    // Classic Windows system colours used for bevels.
-    static constexpr unsigned kFace = 0xD4D0C8, kLight = 0xD4D0C8, kHighlight = 0xFFFFFF, kShadow = 0x808080, kDarkShadow = 0x404040;
+    // The colour scheme's colours for bevels, disabled text and selected input text (UseScheme).
+    static inline unsigned kFace = 0xD4D0C8, kLight = 0xD4D0C8, kHighlight = 0xFFFFFF, kShadow = 0x808080, kDarkShadow = 0x404040;
+    static inline unsigned kDisabled = 0x808080, kSelected = 0x0A246A, kSelectedText = 0xFFFFFF;
+    // Takes the current colour scheme's colours (gfx/Scheme.hpp).
+    static void UseScheme();
 
     NVGcontext* Vg() const { return vg_; }
     SvgIcons& Icons() { return icons_; }
