@@ -87,6 +87,48 @@ IRect ChiselLayer(Document& doc, const std::vector<Rgba>& original, const Chisel
 // The shape Chisel goes around: the selection, or the image less 'size' pixels on each side.
 std::vector<uint8_t> ChiselShape(const Document& doc, int size);
 
+// Effects > Artistic > Apply Canvas, as GIMP's: a woven canvas texture (Pictur's own, tiling every 120 pixels) added
+// to the picture, lit from one corner (direction: 0 top-right, 1 top-left, 2 bottom-left, 3 bottom-right) and as
+// deep as 'depth' (1..50). Transparency stays.
+void ApplyCanvas(std::vector<Rgba>& px, int width, int height, int direction, int depth);
+
+// Effects > Artistic > Oilify, as GIMP's: each pixel the most common colours in a circle of 'radius' (1..25) around
+// it, as if painted in oil. Values fall into 'intensities' (8..256) bins; the fuller a bin the more it counts, by its
+// count to the power 'exponent' (1..20). Intensity mode bins whole colours by brightness (keeping them true); else each
+// channel on its own.
+void Oilify(std::vector<Rgba>& px, int width, int height, int radius, int exponent, int intensities, bool intensityMode);
+
+// Effects > Artistic > Photocopy, as GIMP's: the picture in black and white, as a photocopier prints it. The
+// lightness blurred a little (less the sharper) is compared with it blurred over 'maskRadius' (0..50): darker than
+// around it goes towards black, lighter towards white, 'percentBlack' and 'percentWhite' (0..1) of those reaching it.
+void Photocopy(std::vector<Rgba>& px, int width, int height, double maskRadius, double sharpness, double percentBlack, double percentWhite);
+
+// Effects > Artistic > Simple Linear Iterative Clustering, as GIMP's (SLIC superpixels): the picture in regions of
+// about 'size' pixels (2..1000) across, each in its average colour. Pixels join the nearest region centre by colour
+// (CIE Lab) and distance; 'compactness' (1..40) weighs distance more, for rounder regions; 'iterations' (1..30)
+// refines the regions.
+void Slic(std::vector<Rgba>& px, int width, int height, int size, int compactness, int iterations);
+
+// Effects > Artistic > Softglow, as GIMP's: the bright parts glow. The lightness through an S curve (steeper the
+// sharper, 0..1) and scaled by 'brightness' (0..1) is blurred over 'radius' (1..50) and screened over the picture.
+void Softglow(std::vector<Rgba>& px, int width, int height, double radius, double brightness, double sharpness);
+
+// Effects > Artistic > Waterpixels, as GIMP's: superpixels grown by a watershed. The picture's edges (its colour
+// gradient after blurring by 'smoothness', 0..1000) plus 'regularization' (0..50) times the distance to the nearest
+// cell centre of a 'size' grid (8..1000) are flooded from one seed per cell, the weakest edge near its middle; each
+// region is filled with its average colour, or a random one.
+void Waterpixels(std::vector<Rgba>& px, int width, int height, int size, double smoothness, int regularization, bool randomColors);
+
+// Effects > Artistic > Glass Tile, as GIMP's: the picture seen through glass blocks of tileWidth x tileHeight pixels
+// (10..500). In each block a pixel shows the picture twice as far from the block's centre, so every block holds a
+// smaller view of the picture around it.
+void GlassTile(std::vector<Rgba>& px, int width, int height, int tileWidth, int tileHeight);
+
+// Effects > Artistic > Cartoon, as GIMP's: dark ink where the picture is darker than its surroundings. The lightness
+// blurred a little is compared with it blurred over 'maskRadius'; where it is darker, it is darkened, the darkest
+// 'percentBlack' (0..1) of those turning black. Colours keep their hue (only the lightness changes).
+void Cartoon(std::vector<Rgba>& px, int width, int height, double maskRadius, double percentBlack);
+
 // Effects > 3D Effects > Inner Bevel, as in PSP: the shape's edge raised as a bevel 'width' pixels deep, lit.
 // Heights come from each pixel's distance to the edge through one of 12 bevel shapes (profiles), softened by the
 // smoothness. A light at an angle (degrees clockwise from the top) and elevation (degrees above the picture), of a

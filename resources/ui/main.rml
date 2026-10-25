@@ -1342,6 +1342,211 @@
     </div>
 </div>
 
+<!-- Effects > Artistic > Waterpixels (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-waterpixels" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Waterpixels</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;">Superpixels <u>s</u>ize:</div>
+        <div class="trackbar" paint="trackbar" id="wp-size-t" orient="h" side="before" min="8" max="256" value="32" ticks="11" for="wp-size" style="left: 130px; top: 156px; width: 120px; height: 22px;"/>
+        <input type="text" class="text" id="wp-size" value="32" style="left: 258px; top: 158px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>G</u>radient smoothness:</div>
+        <div class="trackbar" paint="trackbar" id="wp-smooth-t" orient="h" side="before" min="0" max="10000" value="1000" ticks="11" for="wp-smooth" div="1000" decimals="3" style="left: 130px; top: 192px; width: 120px; height: 22px;"/>
+        <input type="text" class="text" id="wp-smooth" value="1.000" style="left: 258px; top: 194px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;">Spatial <u>r</u>egularization:</div>
+        <div class="trackbar" paint="trackbar" id="wp-reg-t" orient="h" side="before" min="0" max="50" value="0" ticks="11" for="wp-reg" style="left: 130px; top: 228px; width: 120px; height: 22px;"/>
+        <input type="text" class="text" id="wp-reg" value="0" style="left: 258px; top: 230px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 268px;">Superpixels <u>c</u>olor:</div>
+        <select id="wp-color" style="left: 130px; top: 264px; width: 120px;" status="Fill each region with its average colour, or a random one.">
+            <option value="0" selected="">Average</option>
+            <option value="1">Random</option>
+        </select>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 302px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 302px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 302px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 301px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Softglow (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-softglow" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Softglow</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 300px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>G</u>low radius:</div>
+        <div class="trackbar" paint="trackbar" id="sg-radius-t" orient="h" side="before" min="100" max="5000" value="1000" ticks="11" for="sg-radius" div="100" decimals="3" style="left: 120px; top: 156px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="sg-radius" value="10.000" style="left: 258px; top: 158px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>B</u>rightness:</div>
+        <div class="trackbar" paint="trackbar" id="sg-bright-t" orient="h" side="before" min="0" max="1000" value="300" ticks="11" for="sg-bright" div="1000" decimals="3" style="left: 120px; top: 192px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="sg-bright" value="0.300" style="left: 258px; top: 194px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;"><u>S</u>harpness:</div>
+        <div class="trackbar" paint="trackbar" id="sg-sharp-t" orient="h" side="before" min="0" max="1000" value="850" ticks="11" for="sg-sharp" div="1000" decimals="3" style="left: 120px; top: 228px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="sg-sharp" value="0.850" style="left: 258px; top: 230px; width: 60px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 266px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 266px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 266px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 265px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Simple Linear Iterative Clustering (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-slic" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Simple Linear Iterative Clustering</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 300px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>R</u>egions size:</div>
+        <div class="trackbar" paint="trackbar" id="sl-size-t" orient="h" side="before" min="2" max="256" value="32" ticks="11" for="sl-size" style="left: 120px; top: 156px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="sl-size" value="32" style="left: 264px; top: 158px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>C</u>ompactness:</div>
+        <div class="trackbar" paint="trackbar" id="sl-comp-t" orient="h" side="before" min="1" max="40" value="20" ticks="11" for="sl-comp" style="left: 120px; top: 192px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="sl-comp" value="20" style="left: 264px; top: 194px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;"><u>I</u>terations:</div>
+        <div class="trackbar" paint="trackbar" id="sl-iter-t" orient="h" side="before" min="1" max="30" value="1" ticks="11" for="sl-iter" style="left: 120px; top: 228px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="sl-iter" value="1" style="left: 264px; top: 230px; width: 50px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 266px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 266px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 266px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 265px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Photocopy (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-photocopy" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Photocopy</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>M</u>ask radius:</div>
+        <div class="trackbar" paint="trackbar" id="pc-radius-t" orient="h" side="before" min="0" max="5000" value="1000" ticks="11" for="pc-radius" div="100" decimals="3" style="left: 120px; top: 156px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="pc-radius" value="10.000" style="left: 258px; top: 158px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>S</u>harpness:</div>
+        <div class="trackbar" paint="trackbar" id="pc-sharp-t" orient="h" side="before" min="0" max="1000" value="500" ticks="11" for="pc-sharp" div="1000" decimals="3" style="left: 120px; top: 192px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="pc-sharp" value="0.500" style="left: 258px; top: 194px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;">Percent <u>b</u>lack:</div>
+        <div class="trackbar" paint="trackbar" id="pc-black-t" orient="h" side="before" min="0" max="1000" value="200" ticks="11" for="pc-black" div="1000" decimals="3" style="left: 120px; top: 228px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="pc-black" value="0.200" style="left: 258px; top: 230px; width: 60px; height: 20px;"/>
+        <div style="left: 18px; top: 268px;">Percent <u>w</u>hite:</div>
+        <div class="trackbar" paint="trackbar" id="pc-white-t" orient="h" side="before" min="0" max="1000" value="200" ticks="11" for="pc-white" div="1000" decimals="3" style="left: 120px; top: 264px; width: 130px; height: 22px;"/>
+        <input type="text" class="text" id="pc-white" value="0.200" style="left: 258px; top: 266px; width: 60px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 302px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 302px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 302px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 301px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Oilify (GIMP's, without the auxiliary radius input) -->
+<div class="dialog active adj-dialog" id="dlg-fx-oilify" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Oilify</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>M</u>ask radius:</div>
+        <div class="trackbar" paint="trackbar" id="oi-radius-t" orient="h" side="before" min="1" max="25" value="4" ticks="11" for="oi-radius" style="left: 120px; top: 156px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="oi-radius" value="4" style="left: 264px; top: 158px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;"><u>E</u>xponent:</div>
+        <div class="trackbar" paint="trackbar" id="oi-exp-t" orient="h" side="before" min="1" max="20" value="8" ticks="11" for="oi-exp" style="left: 120px; top: 192px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="oi-exp" value="8" style="left: 264px; top: 194px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;"><u>I</u>ntensities:</div>
+        <div class="trackbar" paint="trackbar" id="oi-bins-t" orient="h" side="before" min="8" max="256" value="128" ticks="11" for="oi-bins" style="left: 120px; top: 228px; width: 136px; height: 22px;"/>
+        <input type="text" class="text" id="oi-bins" value="128" style="left: 264px; top: 230px; width: 50px; height: 20px;"/>
+        <div class="checkrow" style="left: 120px; top: 262px;" status="Group whole colours by brightness (on), or each color channel on its own (off)."><input type="checkbox" class="checkbox" id="oi-intensity" checked=""/><span>In<u>t</u>ensity mode</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 300px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 300px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 300px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 299px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Glass Tile (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-glasstile" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Glass Tile</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 300px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;">Tile <u>w</u>idth:</div>
+        <div class="trackbar" paint="trackbar" id="gt-w-t" orient="h" side="before" min="10" max="500" value="25" ticks="11" for="gt-w" style="left: 106px; top: 156px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="gt-w" value="25" style="left: 264px; top: 158px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 196px;">Tile <u>h</u>eight:</div>
+        <div class="trackbar" paint="trackbar" id="gt-h-t" orient="h" side="before" min="10" max="500" value="25" ticks="11" for="gt-h" style="left: 106px; top: 192px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="gt-h" value="25" style="left: 264px; top: 194px; width: 50px; height: 20px;"/>
+        <div class="checkrow" style="left: 106px; top: 224px;" status="Keep the tiles square: one value sets both."><input type="checkbox" class="checkbox" id="gt-link" checked=""/><span><u>L</u>ink</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 262px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 262px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 262px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 261px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Cartoon (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-cartoon" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Cartoon</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 290px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>M</u>ask radius:</div>
+        <div class="trackbar" paint="trackbar" id="ct-radius-t" orient="h" side="before" min="0" max="5000" value="700" ticks="11" for="ct-radius" div="100" decimals="3" style="left: 106px; top: 156px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="ct-radius" value="7.000" style="left: 264px; top: 158px; width: 56px; height: 20px;"/>
+        <div style="left: 18px; top: 200px;"><u>P</u>ercent black:</div>
+        <div class="trackbar" paint="trackbar" id="ct-black-t" orient="h" side="before" min="0" max="1000" value="200" ticks="11" for="ct-black" div="1000" decimals="3" style="left: 106px; top: 196px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="ct-black" value="0.200" style="left: 264px; top: 198px; width: 56px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 252px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 252px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 252px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 251px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Artistic > Apply Canvas (GIMP's) -->
+<div class="dialog active adj-dialog" id="dlg-fx-canvas" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Apply Canvas</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 290px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>D</u>irection:</div>
+        <select id="cv-dir" style="left: 110px; top: 156px; width: 140px;" status="The corner the canvas is lit from.">
+            <option value="0" selected="">Top-right</option>
+            <option value="1">Top-left</option>
+            <option value="2">Bottom-left</option>
+            <option value="3">Bottom-right</option>
+        </select>
+        <div style="left: 18px; top: 200px;">D<u>e</u>pth:</div>
+        <div class="trackbar" paint="trackbar" id="cv-depth-t" orient="h" side="before" min="1" max="50" value="4" ticks="11" for="cv-depth" style="left: 106px; top: 196px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="cv-depth" value="4" style="left: 264px; top: 198px; width: 46px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 252px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 252px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 252px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 251px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > 3D Effects > Inner Bevel and Outer Bevel: before and after of the whole image, presets, the bevel, the image's
      material, the light -->
 <div class="dialog active adj-dialog" id="dlg-fx-bevel" style="width: 500px;">

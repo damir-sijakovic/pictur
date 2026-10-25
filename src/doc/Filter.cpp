@@ -5,6 +5,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <thread>
+#include <queue>
 
 namespace pictur::doc {
 
@@ -587,6 +589,517 @@ IRect ChiselLayer(Document& doc, const std::vector<Rgba>& original, const Chisel
                                             : doc.Bounds();
     doc.Invalidate(area);
     return area;
+}
+
+namespace {
+
+constexpr int kCanvasTile = 120;
+
+// The canvas: a tile of 120 x 120 relief shades (about -1..1, averaging 0) of a plain weave, threads 6 pixels apart
+// going over and under each other, uneven in thickness and along the fibres. Lit from the top right.
+const std::vector<float>& CanvasTile()
+{
+    static const std::vector<float> tile = [] {
+        constexpr int n = kCanvasTile, pitch = 6; // 20 threads each way: the weave wraps round seamlessly
+        auto hash = [](uint32_t v) {
+            v ^= v >> 16;
+            v *= 0x7feb352dU;
+            v ^= v >> 15;
+            v *= 0x846ca68bU;
+            v ^= v >> 16;
+            return float(v & 0xffff) / 65535.f;
+        };
+        // Heights: in each cell the thread on top (horizontal and vertical by turns), rounded across its width and
+        // flat along it, dipping only at the ends where it goes under; threads differ in thickness, fibres in height.
+        std::vector<float> height(size_t(n) * n);
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                const int cx = x / pitch, cy = y / pitch;
+                const float u = float(x % pitch) + 0.5f, v = float(y % pitch) + 0.5f;
+                const bool horizontal = ((cx + cy) & 1) == 0;
+                const float across = std::sin(std::numbers::pi_v<float> * (horizontal ? v : u) / pitch);
+                const float along = horizontal ? u : v;
+                const float end = std::clamp(std::min(along, float(pitch) - along) / 1.6f, 0.f, 1.f);
+                const float thread = 0.8f + 0.4f * hash(uint32_t(horizontal ? cy * 131 + 7 : cx * 977 + 3 + n));
+                const float fibre = 0.85f + 0.3f * hash(uint32_t(y * n + x) * 2654435761U);
+                height[size_t(y) * n + x] = std::pow(across, 0.6f) * std::sqrt(end) * thread * fibre;
+            }
+        // The slope towards the top-right light, wrapping round so the tile repeats seamlessly.
+        std::vector<float> shade(size_t(n) * n);
+        auto at = [&](int x, int y) { return height[size_t((y + n) % n) * n + (x + n) % n]; };
+        double sum = 0;
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                const float s = at(x + 1, y - 1) - at(x - 1, y + 1);
+                shade[size_t(y) * n + x] = s;
+                sum += s;
+            }
+        const float mean = float(sum / shade.size());
+        float peak = 0;
+        for (float& s : shade) {
+            s -= mean;
+            peak = std::max(peak, std::abs(s));
+        }
+        for (float& s : shade)
+            s /= std::max(peak, 1e-6f);
+        return shade;
+    }();
+    return tile;
+}
+
+} // namespace
+
+void ApplyCanvas(std::vector<Rgba>& px, int w, int h, int direction, int depth)
+{
+    const std::vector<float>& tile = CanvasTile();
+    constexpr int n = kCanvasTile;
+    // About 24 levels at depth 4 (GIMP's default), stronger as it deepens.
+    const float amount = float(std::clamp(depth, 1, 50)) * 0.25f * 24.f;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            // The tile turned for the light's corner.
+            const int tx = x % n, ty = y % n;
+            const int sx = direction == 1 || direction == 2 ? n - 1 - tx : tx;
+            const int sy = direction == 2 || direction == 3 ? n - 1 - ty : ty;
+            const float d = tile[size_t(sy) * n + sx] * amount;
+            Rgba& p = px[size_t(y) * w + x];
+            auto ch = [&](uint8_t c) { return uint8_t(std::clamp(std::lround(float(c) + d), 0L, 255L)); };
+            p = {ch(p.r), ch(p.g), ch(p.b), p.a};
+        }
+}
+
+namespace {
+
+// A separable Gaussian over a float map (edges repeated).
+void BlurFloat(std::vector<float>& map, int w, int h, double sigma)
+{
+    if (sigma <= 0)
+        return;
+    const int r = std::max(1, int(std::ceil(sigma * 3)));
+    std::vector<float> k(size_t(2 * r + 1));
+    float sum = 0;
+    for (int i = -r; i <= r; ++i)
+        sum += k[size_t(i + r)] = float(std::exp(-i * i / (2 * sigma * sigma)));
+    for (float& v : k)
+        v /= sum;
+    std::vector<float> tmp(map.size());
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float acc = 0;
+            for (int i = -r; i <= r; ++i)
+                acc += k[size_t(i + r)] * map[size_t(y) * w + std::clamp(x + i, 0, w - 1)];
+            tmp[size_t(y) * w + x] = acc;
+        }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float acc = 0;
+            for (int i = -r; i <= r; ++i)
+                acc += k[size_t(i + r)] * tmp[size_t(std::clamp(y + i, 0, h - 1)) * w + x];
+            map[size_t(y) * w + x] = acc;
+        }
+}
+
+} // namespace
+
+void Oilify(std::vector<Rgba>& px, int w, int h, int radius, int exponent, int intensities, bool intensityMode)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const int r = std::clamp(radius, 1, 25), bins = std::clamp(intensities, 8, 256);
+    // The circle's half-width on each row of it.
+    std::vector<int> half(size_t(2 * r + 1));
+    for (int dy = -r; dy <= r; ++dy)
+        half[size_t(dy + r)] = int(std::floor(std::sqrt(double(r * r - dy * dy))));
+    // A bin's weight: its count to the exponent (the fullest bin's share cancels out in the average).
+    const int most = (2 * r + 1) * (2 * r + 1);
+    std::vector<double> weight(size_t(most) + 1);
+    for (int c = 0; c <= most; ++c)
+        weight[size_t(c)] = std::pow(double(c), std::clamp(exponent, 1, 20));
+    const std::vector<Rgba> src = px;
+    auto bin = [&](int v) { return v * (bins - 1) / 255; };
+    auto intensity = [](const Rgba& p) { return (p.r * 77 + p.g * 150 + p.b * 29) >> 8; };
+    // Rows in bands, one band a thread; along each row the circle slides, its edges coming in and going out.
+    auto rows = [&](int y0, int y1) {
+        std::vector<int> count(size_t(bins) * 4);
+        std::vector<double> sum(size_t(bins) * 4);
+        for (int y = y0; y < y1; ++y) {
+            std::fill(count.begin(), count.end(), 0);
+            std::fill(sum.begin(), sum.end(), 0.0);
+            auto take = [&](int x, int yy, int sign) {
+                if (x < 0 || x >= w || yy < 0 || yy >= h)
+                    return;
+                const Rgba& p = src[size_t(yy) * w + x];
+                if (intensityMode) {
+                    const size_t b = size_t(bin(intensity(p)));
+                    count[b] += sign;
+                    sum[b * 4] += sign * p.r;
+                    sum[b * 4 + 1] += sign * p.g;
+                    sum[b * 4 + 2] += sign * p.b;
+                    sum[b * 4 + 3] += sign * p.a;
+                } else {
+                    const uint8_t v[4] = {p.r, p.g, p.b, p.a};
+                    for (int c = 0; c < 4; ++c)
+                        count[size_t(bin(v[c])) * 4 + c] += sign;
+                }
+            };
+            for (int dy = -r; dy <= r; ++dy)
+                for (int dx = -half[size_t(dy + r)]; dx <= half[size_t(dy + r)]; ++dx)
+                    take(dx, y + dy, 1);
+            for (int x = 0; x < w; ++x) {
+                if (x > 0)
+                    for (int dy = -r; dy <= r; ++dy) {
+                        const int hw = half[size_t(dy + r)];
+                        take(x - 1 - hw, y + dy, -1);
+                        take(x + hw, y + dy, 1);
+                    }
+                Rgba& out = px[size_t(y) * w + x];
+                if (intensityMode) {
+                    double total = 0, acc[4] = {};
+                    for (int b = 0; b < bins; ++b) {
+                        const int c = count[size_t(b)];
+                        if (c <= 0)
+                            continue;
+                        const double wgt = weight[size_t(c)];
+                        total += wgt;
+                        for (int k = 0; k < 4; ++k)
+                            acc[k] += wgt * sum[size_t(b) * 4 + k] / c;
+                    }
+                    if (total > 0)
+                        out = {uint8_t(std::lround(acc[0] / total)), uint8_t(std::lround(acc[1] / total)), uint8_t(std::lround(acc[2] / total)),
+                            uint8_t(std::lround(acc[3] / total))};
+                } else {
+                    uint8_t v[4];
+                    for (int k = 0; k < 4; ++k) {
+                        double total = 0, acc = 0;
+                        for (int b = 0; b < bins; ++b)
+                            if (const int c = count[size_t(b) * 4 + k]; c > 0) {
+                                const double wgt = weight[size_t(c)];
+                                total += wgt;
+                                acc += wgt * (b * 255.0 / (bins - 1));
+                            }
+                        v[k] = uint8_t(std::clamp(std::lround(total > 0 ? acc / total : 0), 0L, 255L));
+                    }
+                    out = {v[0], v[1], v[2], v[3]};
+                }
+            }
+        }
+    };
+    const int threads = std::clamp(int(std::thread::hardware_concurrency()), 1, std::max(1, h / 16));
+    std::vector<std::thread> pool;
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back(rows, h * t / threads, h * (t + 1) / threads);
+    for (std::thread& t : pool)
+        t.join();
+}
+
+void GlassTile(std::vector<Rgba>& px, int w, int h, int tileWidth, int tileHeight)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const int tw = std::clamp(tileWidth, 1, 500), th = std::clamp(tileHeight, 1, 500);
+    const std::vector<Rgba> src = px;
+    for (int y = 0; y < h; ++y) {
+        // The block's centre row, and the row twice as far from it (inside the picture).
+        const int cy = y - y % th + th / 2;
+        const int sy = std::clamp(cy + 2 * (y - cy), 0, h - 1);
+        for (int x = 0; x < w; ++x) {
+            const int cx = x - x % tw + tw / 2;
+            const int sx = std::clamp(cx + 2 * (x - cx), 0, w - 1);
+            px[size_t(y) * w + x] = src[size_t(sy) * w + sx];
+        }
+    }
+}
+
+void Waterpixels(std::vector<Rgba>& px, int w, int h, int size, double smoothness, int regularization, bool randomColors)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const int cell = std::clamp(size, 8, 1000);
+    // The picture blurred, then its colour gradient (Sobel, over red, green and blue).
+    std::vector<float> ch[3];
+    for (int c = 0; c < 3; ++c) {
+        ch[c].resize(size_t(w) * h);
+        for (size_t i = 0; i < px.size(); ++i)
+            ch[c][i] = float(c == 0 ? px[i].r : c == 1 ? px[i].g : px[i].b);
+        BlurFloat(ch[c], w, h, std::clamp(smoothness, 0.0, 1000.0));
+    }
+    std::vector<float> grad(size_t(w) * h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            double sum = 0;
+            for (int c = 0; c < 3; ++c) {
+                auto at = [&](int xx, int yy) { return ch[c][size_t(std::clamp(yy, 0, h - 1)) * w + std::clamp(xx, 0, w - 1)]; };
+                const double gx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
+                const double gy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
+                sum += gx * gx + gy * gy;
+            }
+            grad[size_t(y) * w + x] = float(std::sqrt(sum) / 8);
+        }
+    // Pulled towards the grid: the distance to the cell's centre, relative to half a cell.
+    if (regularization > 0)
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const double dx = (x % cell) + 0.5 - cell / 2.0, dy = (y % cell) + 0.5 - cell / 2.0;
+                grad[size_t(y) * w + x] += float(std::clamp(regularization, 0, 50) * std::sqrt(dx * dx + dy * dy) / (cell / 2.0));
+            }
+    // Seeds: in the middle third of every cell, its weakest edge.
+    std::vector<int> label(size_t(w) * h, -1);
+    // Queued by edge strength, then first come first served (so flat ground floods evenly from every seed).
+    struct Item {
+        float strength;
+        uint64_t order;
+        int pixel;
+        bool operator>(const Item& o) const { return strength != o.strength ? strength > o.strength : order > o.order; }
+    };
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
+    uint64_t order = 0;
+    int regions = 0;
+    for (int cy = 0; cy < h; cy += cell)
+        for (int cx = 0; cx < w; cx += cell) {
+            const int x0 = cx + cell / 3, x1 = std::min(w, cx + cell - cell / 3), y0 = cy + cell / 3, y1 = std::min(h, cy + cell - cell / 3);
+            int seed = -1;
+            for (int y = std::min(y0, h - 1); y < std::max(y1, std::min(y0, h - 1) + 1); ++y)
+                for (int x = std::min(x0, w - 1); x < std::max(x1, std::min(x0, w - 1) + 1); ++x)
+                    if (seed < 0 || grad[size_t(y) * w + x] < grad[size_t(seed)])
+                        seed = y * w + x;
+            if (seed >= 0 && label[size_t(seed)] < 0) {
+                label[size_t(seed)] = regions++;
+                queue.push({grad[size_t(seed)], order++, seed});
+            }
+        }
+    // The flood: the lowest edge next, each pixel joining the region that reached it.
+    while (!queue.empty()) {
+        const int i = queue.top().pixel;
+        queue.pop();
+        const int x = i % w, y = i / w;
+        const int n[4] = {x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < h ? i + w : -1};
+        for (int j : n)
+            if (j >= 0 && label[size_t(j)] < 0) {
+                label[size_t(j)] = label[size_t(i)];
+                queue.push({std::max(grad[size_t(j)], grad[size_t(i)]), order++, j});
+            }
+    }
+    // Each region's colour: the average of its pixels, or a random one (the same each time).
+    std::vector<std::array<double, 4>> mean(size_t(std::max(regions, 1)), std::array<double, 4>{});
+    for (size_t i = 0; i < px.size(); ++i) {
+        auto& m = mean[size_t(std::max(label[i], 0))];
+        m[0] += px[i].r, m[1] += px[i].g, m[2] += px[i].b, m[3] += 1;
+    }
+    for (size_t i = 0; i < px.size(); ++i) {
+        const int k = std::max(label[i], 0);
+        if (randomColors) {
+            uint32_t v = uint32_t(k) * 2654435761U + 12345;
+            v ^= v >> 15;
+            v *= 0x2c1b3c6dU;
+            v ^= v >> 12;
+            px[i] = {uint8_t(v), uint8_t(v >> 8), uint8_t(v >> 16), px[i].a};
+        } else {
+            const auto& m = mean[size_t(k)];
+            px[i] = {uint8_t(std::lround(m[0] / m[3])), uint8_t(std::lround(m[1] / m[3])), uint8_t(std::lround(m[2] / m[3])), px[i].a};
+        }
+    }
+}
+
+void Softglow(std::vector<Rgba>& px, int w, int h, double radius, double brightness, double sharpness)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    // The glow: lightness through an S curve about the middle grey, steeper the sharper, then dimmed.
+    const double steep = 20 * std::clamp(sharpness, 0.0, 1.0), bright = std::clamp(brightness, 0.0, 1.0);
+    std::vector<float> glow(size_t(w) * h);
+    for (size_t i = 0; i < glow.size(); ++i) {
+        const double l = (0.299 * px[i].r + 0.587 * px[i].g + 0.114 * px[i].b) / 255.0;
+        glow[i] = float(std::clamp(bright / (1 + std::exp(-steep * (l - 0.5))), 0.0, 1.0));
+    }
+    // Spread over the radius (as GIMP: reaching where the Gaussian falls to 1/255).
+    BlurFloat(glow, w, h, std::clamp(radius, 1.0, 50.0) / std::sqrt(2 * std::log(255.0)));
+    // Screened over the picture: it can only brighten.
+    for (size_t i = 0; i < glow.size(); ++i) {
+        const double g = glow[i];
+        Rgba& p = px[i];
+        auto screen = [&](uint8_t c) { return uint8_t(std::lround(255 - (255 - c) * (1 - g))); };
+        p = {screen(p.r), screen(p.g), screen(p.b), p.a};
+    }
+}
+
+void Slic(std::vector<Rgba>& px, int w, int h, int size, int compactness, int iterations)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const int step = std::clamp(size, 2, 1000);
+    // CIE Lab of every pixel (sRGB, D65).
+    auto lin = [](double c) {
+        c /= 255.0;
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    auto f = [](double t) { return t > 216.0 / 24389 ? std::cbrt(t) : (24389.0 / 27 * t + 16) / 116; };
+    std::vector<std::array<float, 3>> lab(size_t(w) * h);
+    for (size_t i = 0; i < lab.size(); ++i) {
+        const double r = lin(px[i].r), g = lin(px[i].g), b = lin(px[i].b);
+        const double fx = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), fy = f(0.2126 * r + 0.7152 * g + 0.0722 * b),
+                     fz = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+        lab[i] = {float(116 * fy - 16), float(500 * (fx - fy)), float(200 * (fy - fz))};
+    }
+    // Region centres on a grid, each a place and a colour.
+    struct Centre {
+        double x, y, l, a, b;
+    };
+    std::vector<Centre> centres;
+    for (int y = step / 2; y < h; y += step)
+        for (int x = step / 2; x < w; x += step) {
+            const auto& c = lab[size_t(y) * w + x];
+            centres.push_back({double(x), double(y), c[0], c[1], c[2]});
+        }
+    if (centres.empty())
+        centres.push_back({w / 2.0, h / 2.0, 50, 0, 0});
+    // Distance: colour, plus place weighed by the compactness over the region size.
+    const double weight = double(std::clamp(compactness, 1, 40)) * std::clamp(compactness, 1, 40) / (double(step) * step);
+    std::vector<int> label(size_t(w) * h, 0);
+    std::vector<double> best(size_t(w) * h);
+    for (int it = 0; it < std::clamp(iterations, 1, 30); ++it) {
+        std::fill(best.begin(), best.end(), 1e300);
+        for (size_t k = 0; k < centres.size(); ++k) {
+            const Centre& c = centres[k];
+            const int x0 = std::max(0, int(c.x) - step), x1 = std::min(w, int(c.x) + step + 1);
+            const int y0 = std::max(0, int(c.y) - step), y1 = std::min(h, int(c.y) + step + 1);
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x) {
+                    const size_t i = size_t(y) * w + x;
+                    const double dl = lab[i][0] - c.l, da = lab[i][1] - c.a, db = lab[i][2] - c.b;
+                    const double dx = x - c.x, dy = y - c.y;
+                    const double d = dl * dl + da * da + db * db + (dx * dx + dy * dy) * weight;
+                    if (d < best[i]) {
+                        best[i] = d;
+                        label[i] = int(k);
+                    }
+                }
+        }
+        // Each centre moves to the middle of its pixels, its colour their mean.
+        std::vector<std::array<double, 6>> acc(centres.size(), std::array<double, 6>{});
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const size_t i = size_t(y) * w + x;
+                auto& a = acc[size_t(label[i])];
+                a[0] += x, a[1] += y, a[2] += lab[i][0], a[3] += lab[i][1], a[4] += lab[i][2], a[5] += 1;
+            }
+        for (size_t k = 0; k < centres.size(); ++k)
+            if (const auto& a = acc[k]; a[5] > 0)
+                centres[k] = {a[0] / a[5], a[1] / a[5], a[2] / a[5], a[3] / a[5], a[4] / a[5]};
+    }
+    // Every region in its average colour (transparency stays).
+    std::vector<std::array<double, 4>> mean(centres.size(), std::array<double, 4>{});
+    for (size_t i = 0; i < px.size(); ++i) {
+        auto& m = mean[size_t(label[i])];
+        m[0] += px[i].r, m[1] += px[i].g, m[2] += px[i].b, m[3] += 1;
+    }
+    for (size_t i = 0; i < px.size(); ++i) {
+        const auto& m = mean[size_t(label[i])];
+        px[i] = {uint8_t(std::lround(m[0] / m[3])), uint8_t(std::lround(m[1] / m[3])), uint8_t(std::lround(m[2] / m[3])), px[i].a};
+    }
+}
+
+void Photocopy(std::vector<Rgba>& px, int w, int h, double maskRadius, double sharpness, double percentBlack, double percentWhite)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    // Radii as GIMP's: one more than given, reaching where the Gaussian falls to 1/255.
+    const double toSigma = 1.0 / std::sqrt(2 * std::log(255.0));
+    const double nearRadius = std::max(1.0, 10 * (1 - std::clamp(sharpness, 0.0, 1.0))) + 1;
+    const double wideRadius = std::max(0.0, maskRadius) + 1;
+    std::vector<float> y(size_t(w) * h);
+    for (size_t i = 0; i < y.size(); ++i)
+        y[i] = (0.299f * px[i].r + 0.587f * px[i].g + 0.114f * px[i].b) / 255.f;
+    std::vector<float> near = y, wide = y;
+    BlurFloat(near, w, h, nearRadius * toSigma);
+    BlurFloat(wide, w, h, wideRadius * toSigma);
+    constexpr double threshold = 0.75;
+    auto ratio = [&](size_t i) { return wide[i] != 0 ? double(near[i]) / wide[i] : 1.0; };
+    // Where the ramps end: below the threshold, so 'percentBlack' of those pixels turn black; above it, so all but
+    // 'percentWhite' of those stay short of white.
+    auto ramp = [&](double pct, bool under) {
+        int hist[100] = {};
+        long count = 0;
+        for (size_t i = 0; i < y.size(); ++i) {
+            const double d = ratio(i);
+            if (under && d >= 0 && d < threshold) {
+                ++hist[std::min(99, int(d * 100))];
+                ++count;
+            } else if (!under && d >= threshold && d < 2) {
+                ++hist[std::min(99, int((d - threshold) * 100))];
+                ++count;
+            }
+        }
+        if (pct == 0 || count == 0)
+            return under ? 1.0 : 0.0;
+        long sum = 0;
+        for (int i = 0; i < 100; ++i) {
+            sum += hist[i];
+            if (double(sum) / double(count) > pct)
+                return under ? threshold - i / 100.0 : i / 100.0;
+        }
+        return 0.0;
+    };
+    const double down = ramp(std::clamp(percentBlack, 0.0, 1.0), true), up = ramp(1 - std::clamp(percentWhite, 0.0, 1.0), false);
+    for (size_t i = 0; i < y.size(); ++i) {
+        const double d = ratio(i);
+        double mult;
+        if (d < threshold)
+            mult = down == 0 ? 0 : (down - std::min(down, threshold - d)) / down;
+        else
+            mult = up == 0 ? 1 : std::min(up, d - threshold) / up;
+        const uint8_t v = uint8_t(std::lround(std::clamp(mult, 0.0, 1.0) * 255));
+        px[i] = {v, v, v, px[i].a};
+    }
+}
+
+void Cartoon(std::vector<Rgba>& px, int w, int h, double maskRadius, double percentBlack)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    // Lightness (Y', 0..1), blurred a little and over the mask radius. A radius reaches where the Gaussian falls
+    // to 1/255: its standard deviation is the radius over sqrt(2 ln 255), as GIMP takes it.
+    const double toSigma = 1.0 / std::sqrt(2 * std::log(255.0));
+    std::vector<float> y(size_t(w) * h);
+    for (size_t i = 0; i < y.size(); ++i)
+        y[i] = (0.299f * px[i].r + 0.587f * px[i].g + 0.114f * px[i].b) / 255.f;
+    std::vector<float> near = y, wide = y;
+    BlurFloat(near, w, h, 1.0 * toSigma);
+    BlurFloat(wide, w, h, std::max(0.0, maskRadius) * toSigma);
+    // How dark to go: of the pixels darker than around them, the darkest 'percentBlack' turn black.
+    auto ratio = [&](size_t i) { return wide[i] != 0 ? near[i] / wide[i] : 1.f; };
+    double ramp = 1.0;
+    if (percentBlack > 0) {
+        int hist[100] = {};
+        long count = 0;
+        for (size_t i = 0; i < y.size(); ++i)
+            if (const float d = ratio(i); d >= 0 && d < 1) {
+                ++hist[std::min(99, int(d * 100))];
+                ++count;
+            }
+        if (count > 0) {
+            ramp = 0;
+            long sum = 0;
+            for (int i = 0; i < 100; ++i) {
+                sum += hist[i];
+                if (double(sum) / double(count) > percentBlack) {
+                    ramp = 1.0 - i / 100.0;
+                    break;
+                }
+            }
+        }
+    }
+    for (size_t i = 0; i < y.size(); ++i) {
+        const float d = ratio(i);
+        double mult = 1;
+        if (d < 1)
+            mult = ramp == 0 ? 0 : (ramp - std::min(ramp, 1.0 - d)) / ramp;
+        const double lightness = std::clamp(near[i] * mult, 0.0, 1.0);
+        // Same colour, new lightness: R, G and B move together.
+        const double shift = (lightness - y[i]) * 255;
+        Rgba& p = px[i];
+        auto ch = [&](uint8_t c) { return uint8_t(std::clamp(std::lround(c + shift), 0L, 255L)); };
+        p = {ch(p.r), ch(p.g), ch(p.b), p.a};
+    }
 }
 
 double BevelProfile(int shape, double t)

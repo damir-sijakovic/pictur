@@ -110,7 +110,9 @@ private:
     bool dialDrag_ = false;
     unsigned cutoutShadow_ = 0x000000, cutoutInterior_ = 0xFFFFFF;
     std::vector<uint8_t> previewSelection_; // Chisel: the selection scaled as the preview (empty: no selection)
-    void SyncGaussian();
+    // With the link box on, a value set in one box (or by its slider) goes into the other. The last values are
+    // kept in 'lastX' and 'lastY' (empty: the dialog just opened).
+    void SyncLinked(const char* xId, const char* yId, const char* linkId, std::string& lastX, std::string& lastY);
     // Channel Mixer: the fields show one output channel's settings (or the monochrome ones).
     void SyncMixer();
     void ShowMixerFields(const doc::MixerChannel& m);
@@ -173,7 +175,7 @@ private:
     std::array<doc::HslEdit, 7> hsl_{};
     int hslShown_ = -1;
     // Gaussian Blur: sizes seen last frame, for the chain link.
-    std::string gaussX_, gaussY_;
+    std::string gaussX_, gaussY_, tileX_, tileY_;
 };
 
 } // namespace pictur::ui

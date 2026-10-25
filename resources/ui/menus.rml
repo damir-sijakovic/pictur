@@ -196,25 +196,16 @@
     <mi cmd="fx.3d.inner"><u>I</u>nner Bevel...</mi>
     <mi cmd="fx.3d.outer"><u>O</u>uter Bevel...</mi>
 </div>
+<!-- Artistic: GIMP's filters (Filters > Artistic) -->
 <div class="menu" id="m-fx-artistic">
-    <mi cmd="fx.art.newspaper"><u>A</u>ged Newspaper...</mi>
-    <mi cmd="fx.art.blackpencil"><u>B</u>lack Pencil...</mi>
-    <mi cmd="fx.art.brushstrokes">B<u>r</u>ush Strokes...</mi>
-    <mi cmd="fx.art.charcoal"><u>C</u>harcoal...</mi>
-    <mi cmd="fx.art.chrome">C<u>h</u>rome...</mi>
-    <mi cmd="fx.art.chalk">Colored C<u>h</u>alk...</mi>
-    <mi cmd="fx.art.edges">Colored <u>E</u>dges...</mi>
-    <mi cmd="fx.art.foil">Colored <u>F</u>oil...</mi>
-    <mi cmd="fx.art.colorpencil">Colored <u>P</u>encil...</mi>
-    <mi cmd="fx.art.contours">C<u>o</u>ntours...</mi>
-    <mi cmd="fx.art.enamel">E<u>n</u>amel...</mi>
-    <mi cmd="fx.art.glowing"><u>G</u>lowing Edges...</mi>
-    <mi cmd="fx.art.hotwax">Hot <u>W</u>ax Coating</mi>
-    <mi cmd="fx.art.neon">Neon G<u>l</u>ow...</mi>
-    <mi cmd="fx.art.pencil">Pe<u>n</u>cil...</mi>
-    <mi cmd="fx.art.posterize">Po<u>s</u>terize...</mi>
-    <mi cmd="fx.art.sepia">S<u>e</u>pia...</mi>
-    <mi cmd="fx.art.topography"><u>T</u>opography...</mi>
+    <mi cmd="fx.art.canvas" status="Add a canvas texture to the image, as GIMP's Apply Canvas.">Apply <u>C</u>anvas...</mi>
+    <mi cmd="fx.art.cartoon" status="Make the image look drawn in ink, as GIMP's Cartoon.">C<u>a</u>rtoon...</mi>
+    <mi cmd="fx.art.oilify" status="Make the image look painted in oil, as GIMP's Oilify.">O<u>i</u>lify...</mi>
+    <mi cmd="fx.art.photocopy" status="Make the image look photocopied, in black and white, as GIMP's Photocopy.">P<u>h</u>otocopy...</mi>
+    <mi cmd="fx.art.slic" status="Divide the image into regions of like colour, as GIMP's Simple Linear Iterative Clustering.">Simple Linear Iterative Cl<u>u</u>stering...</mi>
+    <mi cmd="fx.art.softglow" status="Make the bright parts of the image glow, as GIMP's Softglow.">Soft<u>g</u>low...</mi>
+    <mi cmd="fx.art.waterpixels" status="Divide the image into regions along its edges, as GIMP's Waterpixels.">Water<u>p</u>ixels...</mi>
+    <mi cmd="fx.art.glasstile" status="Look at the image through glass blocks, as GIMP's Glass Tile.">G<u>l</u>ass Tile...</mi>
 </div>
 <div class="menu" id="m-fx-geometric">
     <mi cmd="fx.geo.circle"><u>C</u>ircle...</mi>
