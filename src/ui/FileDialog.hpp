@@ -29,8 +29,15 @@ public:
 
     explicit FileDialog(Rml::ElementDocument* doc);
 
-    // Fills the dialog; App then shows #dlg-file.
-    void Prepare(Mode mode, const std::string& title, const std::filesystem::path& dir, const std::string& fileName, AcceptFn onAccept);
+    // A "Files of type" entry: its label and extensions (none: every file).
+    struct FileType {
+        std::string label;
+        std::vector<std::string> extensions;
+    };
+
+    // Fills the dialog; App then shows #dlg-file. types: the "Files of type" list, when not the image types.
+    void Prepare(Mode mode, const std::string& title, const std::filesystem::path& dir, const std::string& fileName, AcceptFn onAccept,
+        std::vector<FileType> types = {});
 
     // OK / Enter. Done: close the dialog and call Finish(path). AskOverwrite: Save onto an existing file,
     // confirm first. Stay: the dialog navigated or showed a problem.
@@ -66,6 +73,7 @@ private:
 
     Rml::ElementDocument* doc_;
     Mode mode_ = Mode::Open;
+    std::vector<FileType> types_; // the shown "Files of type" list
     AcceptFn onAccept_;
     std::filesystem::path dir_;
     std::vector<Entry> entries_;

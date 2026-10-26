@@ -45,9 +45,9 @@ public:
         std::shared_ptr<const doc::PatternImage> image;
     };
 
-    // patternDir: pattern images; gradientFile: gradient definitions (see doc::ParseGradients).
+    // patternDir: pattern images; gradientDir: gradient presets (see doc::LoadGradients).
     // colors gives the current foreground and background colours (for the colour gradients).
-    StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile, std::string textureDir,
+    StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientDir, std::string textureDir,
         std::function<std::pair<unsigned, unsigned>()> colors);
     ~StylePalette();
 
@@ -165,7 +165,7 @@ private:
     bool draggingGradient_ = false;
     bool gradientDialog_ = false;
 
-    std::string gradientFile_;
+    std::string gradientDir_;
     std::vector<doc::Gradient> fileGradients_;
     std::function<std::pair<unsigned, unsigned>()> colors_;
 

@@ -120,6 +120,17 @@ void RetouchStroke::Pick(int left, int top)
 
 void RetouchStroke::Dab(float cx, float cy)
 {
+    // Smudge and Push carry the pixels they pick up: their copies would smear the wrong ones, so they stay single.
+    if (mode_ == RetouchMode::Smudge || mode_ == RetouchMode::Push) {
+        DabAt(cx, cy);
+        return;
+    }
+    for (const DabCopy& c : DabCopies(cx, cy, doc_.Width(), doc_.Height()))
+        DabAt(c.X(cx, doc_.Width()), c.Y(cy));
+}
+
+void RetouchStroke::DabAt(float cx, float cy)
+{
     // Same placement as the paint brush: the tip sits on whole pixels.
     const int left = int(std::floor(cx)) + tip_.offsetX, top = int(std::floor(cy)) + tip_.offsetY;
     const bool carries = mode_ == RetouchMode::Smudge || mode_ == RetouchMode::Push;

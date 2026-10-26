@@ -67,9 +67,11 @@ pkg_check_modules(JXL REQUIRED IMPORTED_TARGET libjxl libjxl_threads)
 pkg_check_modules(LIBZIP REQUIRED IMPORTED_TARGET libzip)
 # Amiga IFF images and .info icons (vendor/iffliction-main; libpng for its PNG writer).
 pkg_check_modules(PNG REQUIRED IMPORTED_TARGET libpng)
+# Paint Shop Pro picture tubes (.tub) keep their layers deflated.
+pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 target_include_directories(pictur_doc SYSTEM PRIVATE vendor/iffliction-main)
 set_source_files_properties(vendor/iffliction-main/iffliction.c PROPERTIES COMPILE_OPTIONS -w)
-target_link_libraries(pictur_doc PUBLIC nanovgx2 PkgConfig::WEBP PkgConfig::JXL PkgConfig::LIBZIP PkgConfig::PNG)
+target_link_libraries(pictur_doc PUBLIC nanovgx2 PkgConfig::WEBP PkgConfig::JXL PkgConfig::LIBZIP PkgConfig::PNG PkgConfig::ZLIB)
 target_compile_options(pictur_doc PRIVATE -Wall -Wextra -Wno-unused-parameter)
 set_source_files_properties(src/doc/StbImpl.cpp PROPERTIES COMPILE_OPTIONS -w)
 

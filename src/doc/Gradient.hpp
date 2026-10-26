@@ -21,10 +21,27 @@ struct GradientStop {
     Rgba color;
 };
 
+// One segment of a GIMP gradient (.ggr), kept so the stops can be made again when an end follows the
+// foreground or background colour.
+struct GradientSegment {
+    // Where an end's colour comes from (GIMP's numbers): its own, or the current colours, solid or clear.
+    enum class Source { Fixed, Foreground, ForegroundClear, Background, BackgroundClear };
+    float left = 0, middle = 0.5f, right = 1;
+    float colors[2][4] = {}; // RGBA 0..1 of each end
+    int blending = 0;        // linear, curved, sine, sphere increasing, sphere decreasing, step
+    int coloring = 0;        // RGB, HSV counter-clockwise, HSV clockwise
+    Source sources[2] = {Source::Fixed, Source::Fixed};
+};
+
 struct Gradient {
     std::string name;
     std::vector<GradientStop> stops; // sorted by position
+    std::vector<GradientSegment> segments; // a .ggr preset's; empty for the others
     Rgba At(float position) const;
+    // True when a segment end follows the foreground or background colour.
+    bool UsesColors() const;
+    // The gradient with its stops made from these colours (unchanged when it does not use them).
+    Gradient WithColors(Rgba foreground, Rgba background) const;
 };
 
 enum class GradientStyle { Linear, Rectangular, Sunburst, Radial };
@@ -60,7 +77,8 @@ private:
 // "Fading Background".
 Gradient ColorGradient(int which, Rgba foreground, Rgba background);
 
-// Reads gradient definitions: one per line, "Name | position:#rrggbb[aa] position:#rrggbb[aa] ...".
-std::vector<Gradient> ParseGradients(const std::string& text);
+// The gradient presets: every GIMP gradient (.ggr) in a folder, by name. Segment ends that follow the
+// foreground or background colour start out in their stored colours (see Gradient::WithColors).
+std::vector<Gradient> LoadGradients(const std::string& dir);
 
 } // namespace pictur::doc

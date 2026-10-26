@@ -88,6 +88,8 @@ public:
     IRect Changed() const { return changed_; }
 
 private:
+    void DabAt(float x, float y); // one dab, where it is
+    void SprayAt(float x0, float y0, float x1, float y1, double seconds, int rate);
     void Apply(int x, int y, float k);
     // The pixel as it was before the stroke with paint at 'alpha' (0..1, opacity included) over it.
     void ApplyFromSnapshot(int x, int y, float alpha);

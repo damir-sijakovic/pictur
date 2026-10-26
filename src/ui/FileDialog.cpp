@@ -31,10 +31,7 @@ namespace {
 constexpr int kPreviewSize = 128;
 constexpr std::uintmax_t kMaxPreviewBytes = 64u << 20;
 
-struct FileType {
-    const char* label;
-    std::vector<std::string> extensions; // empty: everything
-};
+using FileType = FileDialog::FileType;
 
 const std::vector<FileType>& OpenTypes()
 {
@@ -163,9 +160,11 @@ Rml::ElementFormControlInput* InputById(Rml::ElementDocument* doc, const char* i
 
 FileDialog::FileDialog(Rml::ElementDocument* doc) : doc_(doc) {}
 
-void FileDialog::Prepare(Mode mode, const std::string& title, const fs::path& dir, const std::string& fileName, AcceptFn onAccept)
+void FileDialog::Prepare(Mode mode, const std::string& title, const fs::path& dir, const std::string& fileName, AcceptFn onAccept,
+    std::vector<FileType> types)
 {
     mode_ = mode;
+    types_ = types.empty() ? (mode == Mode::Open ? OpenTypes() : SaveTypes()) : std::move(types);
     onAccept_ = std::move(onAccept);
     updating_ = true;
     if (Rml::Element* t = doc_->GetElementById("fd-title"))
@@ -179,7 +178,7 @@ void FileDialog::Prepare(Mode mode, const std::string& title, const fs::path& di
 
     if (auto* type = SelectById(doc_, "fd-type")) {
         type->RemoveAll();
-        const auto& types = mode == Mode::Open ? OpenTypes() : SaveTypes();
+        const auto& types = types_;
         for (size_t i = 0; i < types.size(); ++i)
             type->Add(Escape(types[i].label), std::to_string(i));
         int sel = 0;
@@ -206,7 +205,7 @@ int FileDialog::TypeIndex() const
 
 std::vector<std::string> FileDialog::FilterExtensions() const
 {
-    const auto& types = mode_ == Mode::Open ? OpenTypes() : SaveTypes();
+    const auto& types = types_;
     const int i = TypeIndex();
     return i < int(types.size()) ? types[size_t(i)].extensions : std::vector<std::string>{};
 }

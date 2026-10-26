@@ -260,6 +260,7 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             R"(<div class="custom-brush" icon="brush" tip="Custom brushes" style="color: #800000;"/>)");
     };
     std::string extra; // a middle tab between the options and the cursor tab
+    std::string import; // a tab for bringing in files the tool uses (the Picture Tube's .tub files)
     const char* extraIcon = "stack-2";
     const char* extraTip = "Sample merged";
 
@@ -381,6 +382,9 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         extra = Row(Combo("opt-place", "Placement mode:", {"Random", "Continuous"}, size_t(first.placement), 110)) +
             Row(Combo("opt-selmode", "Selection mode:", {"Random", "Incremental", "Angular", "Pressure", "Velocity"}, size_t(first.selection), 110)) +
             R"(<div class="optrow" style="justify-content: center; margin-top: 12px;"><div class="button" cmd="tube.options" style="width: 80px;">Options...</div></div>)";
+        import = R"(<div style="height: 30px;"/><div class="optrow" style="justify-content: center;"><div class="button" cmd="tube.import" style="width: 120px;" )"
+                 R"(status="Add a Paint Shop Pro picture tube (.tub) to the picture tubes.">Import .tub file...</div></div>)"
+                 R"(<div style="margin: 14px 12px 0 12px; text-align: center;">Paint Shop Pro 6 and 7 picture tubes are added to resources/tubes.</div>)";
         break;
     }
     case ToolKind::Fill:
@@ -432,13 +436,16 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     std::vector<std::array<const char*, 3>> tabs{{"main", t.icon, "Tool options"}};
     if (!extra.empty())
         tabs.push_back({"extra", extraIcon, extraTip});
+    if (!import.empty())
+        tabs.push_back({"import", "file-import", "Import"});
     tabs.push_back({"cursor", "settings", "Cursor and tablet options"});
     // A tool without the remembered page shows its first page.
-    const std::string shown = tab_ == "extra" && extra.empty() ? "main" : tab_;
+    const std::string shown = (tab_ == "extra" && extra.empty()) || (tab_ == "import" && import.empty()) ? "main" : tab_;
     auto pageRml = [&](const char* id, const std::string& content) {
         return std::format(R"(<div class="tabpage" id="tabpage-{}"{}>)", id, shown == id ? "" : R"( style="display: none;")") + content + "</div>";
     };
-    return Tabs(tabs, shown) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) + pageRml("cursor", cursorPage);
+    return Tabs(tabs, shown) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) +
+        (import.empty() ? "" : pageRml("import", import)) + pageRml("cursor", cursorPage);
 }
 
 void ToolOptions::BuildNumEdits(Rml::Element* root)
@@ -511,7 +518,7 @@ void ToolOptions::ShowTab(const std::string& tab)
         body->QuerySelectorAll(tabs, ".tabs tab");
     for (Rml::Element* t : tabs)
         t->SetClass("sel", Attr(t, "tab") == tab);
-    for (const char* id : {"main", "extra", "cursor"})
+    for (const char* id : {"main", "extra", "import", "cursor"})
         if (Rml::Element* page = doc_->GetElementById(std::string("tabpage-") + id)) {
             if (tab == id)
                 page->RemoveProperty("display");

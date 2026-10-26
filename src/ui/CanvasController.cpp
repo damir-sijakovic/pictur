@@ -119,7 +119,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
 
     // A different canvas size (crop, undo of a crop) needs new textures.
     if (image->texW != d.Width() || image->texH != d.Height()) {
-        for (int* tex : {&image->texture, &image->smoothTexture}) {
+        for (int* tex : {&image->texture, &image->smoothTexture, &image->wrapTexture}) {
             if (*tex >= 0)
                 nvgDeleteImage(vg, *tex);
             *tex = -1;
@@ -135,7 +135,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     int& wanted = smooth ? image->smoothTexture : image->texture;
     const doc::IRect dirty = d.TakeDisplayDirty();
     NVGparams* params = nvgInternalParams(vg);
-    for (int tex : {image->texture, image->smoothTexture})
+    for (int tex : {image->texture, image->smoothTexture, image->wrapTexture})
         if (tex >= 0 && !dirty.Empty())
             params->renderUpdateTexture(params->userPtr, tex, dirty.x0, dirty.y0, dirty.W(), dirty.H(), bytes);
     if (wanted < 0)
@@ -143,6 +143,19 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     const int texture = wanted;
 
     const float w = float(d.Width()) * image->zoom, h = float(d.Height()) * image->zoom;
+    // Wrap Around Edit: the image repeated over the grey around it, as one repeating pattern.
+    if (doc::Symmetry().wrap) {
+        if (image->wrapTexture < 0)
+            image->wrapTexture = nvgCreateImageRGBA(vg, d.Width(), d.Height(), NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | (smooth ? 0 : NVG_IMAGE_NEAREST), bytes);
+        if (Rml::Element* vp = windows_.Viewport(image)) {
+            const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding), s = vp->GetBox().GetSize(Rml::BoxArea::Padding);
+            FillChecker(vg, p.x, p.y, s.x, s.y, float(std::max(1, Checker().size)), r.x, r.y);
+            nvgBeginPath(vg);
+            nvgRect(vg, p.x, p.y, s.x, s.y);
+            nvgFillPaint(vg, nvgImagePattern(vg, r.x, r.y, w, h, 0, image->wrapTexture, 1));
+            nvgFill(vg);
+        }
+    }
     // Transparency checkerboard (fixed 8 px squares on screen, as in PSP), one textured quad.
     FillChecker(vg, r.x, r.y, w, h, float(std::max(1, Checker().size)), r.x, r.y);
 
@@ -163,6 +176,19 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         DrawAnts(vg, r, image->zoom, d.SelectionOutline(step), visible);
     }
     DrawGridGuides(vg, image, r);
+    // Mirror Edit: the line strokes are mirrored across (dashed, to show on any picture).
+    if (doc::Symmetry().mirror) {
+        const float x = std::round(r.x + float(d.Width()) / 2 * image->zoom) + 0.5f;
+        for (int pass = 0; pass < 2; ++pass)
+            for (float y = r.y + (pass ? 6.f : 0.f); y < r.y + h; y += 12) {
+                nvgBeginPath(vg);
+                nvgMoveTo(vg, x, y);
+                nvgLineTo(vg, x, std::min(r.y + h, y + 6));
+                nvgStrokeColor(vg, pass ? nvgRGB(255, 255, 255) : nvgRGB(0, 120, 255));
+                nvgStrokeWidth(vg, 1);
+                nvgStroke(vg);
+            }
+    }
     if (pointsImage_ == image && !points_.empty())
         DrawAntsPolygon(vg, r, image->zoom, points_, action_ == Action::Select);
     if (cropImage_ == image && !crop_.Empty() && tools_.Current().kind == ToolKind::Crop) {
@@ -354,7 +380,7 @@ void CanvasController::DrawOverview(NVGcontext* vg, const Rect& r)
 
 void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* image)
 {
-    for (int* tex : {&image->texture, &image->smoothTexture}) {
+    for (int* tex : {&image->texture, &image->smoothTexture, &image->wrapTexture}) {
         if (*tex >= 0 && vg)
             nvgDeleteImage(vg, *tex);
         *tex = -1;
@@ -791,7 +817,10 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return true;
     }
 
-    if (id == "arrow" || (id != "zoom" && id != "freehand" && target->IsClassSet("viewport"))) {
+    // Wrap Around Edit: painting tools paint over the repeats around the image too.
+    const bool wrapPaint = doc::Symmetry().wrap && (tool.kind == ToolKind::Brush || tool.kind == ToolKind::Eraser ||
+                                                       tool.kind == ToolKind::Retouch || tool.kind == ToolKind::Tube);
+    if (id == "arrow" || (id != "zoom" && id != "freehand" && !wrapPaint && target->IsClassSet("viewport"))) {
         // Drag to scroll (also the fallback when clicking the grey area around the image).
         Rml::Element* vp = windows_.Viewport(image);
         startScroll_ = {vp->GetScrollLeft(), vp->GetScrollTop()};

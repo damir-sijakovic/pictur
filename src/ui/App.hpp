@@ -243,6 +243,8 @@ private:
     Rml::Vector2f previewCenter_{};    // image point shown at the middle of the screen
     Rml::Vector2f previewDragFrom_{};  // mouse position at the last drag step // Select Color From Palette is for the background colour
     std::string tubeDir_;
+    void LoadTubes();  // reads resources/tubes into the Picture Tube list
+    void ImportTube(); // Import .tub file: converts a Paint Shop Pro tube into resources/tubes
     std::map<std::string, std::unique_ptr<doc::Tube>> tubes_; // loaded picture tubes by name
     std::map<std::string, std::pair<std::string, int>> tubeThumbs_; // painter slot -> (what it shows, NanoVG image)
     std::string tubeDialogName_;

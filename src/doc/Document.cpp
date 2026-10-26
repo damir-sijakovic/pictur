@@ -19,6 +19,34 @@
 
 namespace pictur::doc {
 
+PaintSymmetry& Symmetry()
+{
+    static PaintSymmetry symmetry;
+    return symmetry;
+}
+
+std::vector<DabCopy> DabCopies(float x, float y, int width, int height)
+{
+    std::vector<DabCopy> copies{DabCopy{}};
+    if (Symmetry().mirror)
+        copies.push_back({true, 0, 0});
+    if (!Symmetry().wrap || width <= 0 || height <= 0)
+        return copies;
+    // Each brought into the image, and repeated one image over in every direction (most of those land outside,
+    // costing nothing; those over an edge paint its other side).
+    std::vector<DabCopy> wrapped;
+    for (const DabCopy& c : copies) {
+        const float cx = c.X(x, width), cy = c.Y(y);
+        const float inX = -std::floor(cx / float(width)) * float(width), inY = -std::floor(cy / float(height)) * float(height);
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i)
+                wrapped.push_back({c.mirror, c.dx + inX + float(i * width), c.dy + inY + float(j * height)});
+    }
+    // The dab in the image first.
+    std::stable_partition(wrapped.begin(), wrapped.end(), [](const DabCopy& c) { return !c.mirror; });
+    return wrapped;
+}
+
 namespace {
 
 

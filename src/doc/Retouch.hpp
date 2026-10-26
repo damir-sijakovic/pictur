@@ -46,6 +46,7 @@ public:
 
 private:
     void Dab(float x, float y);
+    void DabAt(float x, float y); // one dab, where it is
     Rgba Source(int x, int y);
     // Copies the tip-sized area at the dab's top-left corner (Smudge and Push carry it along).
     void Pick(int left, int top);

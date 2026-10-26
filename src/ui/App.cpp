@@ -112,37 +112,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     windows_->onClosing = [this](WindowManager::Image* image) { canvas_->ReleaseTexture(renderer_->Vg(), image); };
 
     tools_ = std::make_unique<ToolOptions>(doc_);
-    {
-        // Picture tubes: "<name>.tube" settings beside their image in resources/tubes.
-        tubeDir_ = resourceDir + "/tubes";
-        std::vector<TubeChoice> choices;
-        std::error_code ec;
-        // A GIMP image hose (.gih) is a tube too; a .tube beside it only overrides its settings.
-        for (const auto& it : std::filesystem::directory_iterator(tubeDir_, ec)) {
-            const std::string ext = it.path().extension().string();
-            const std::string stem = it.path().stem().string();
-            if (ext == ".gih" || (ext == ".tube" && !tubeFiles_.contains(stem)))
-                tubeFiles_[stem] = it.path().string();
-        }
-        for (auto it = tubeFiles_.begin(); it != tubeFiles_.end();) {
-            std::filesystem::path gih = it->second;
-            gih.replace_extension(".gih");
-            if (it->second.ends_with(".tube") && std::filesystem::exists(gih))
-                it->second = gih.string();
-            doc::Tube t;
-            if (!doc::LoadTube(it->second, t, false)) {
-                it = tubeFiles_.erase(it);
-                continue;
-            }
-            choices.push_back({it->first, t.step, int(t.placement), int(t.selection)});
-            ++it;
-        }
-        std::sort(choices.begin(), choices.end(), [](const TubeChoice& a, const TubeChoice& b) {
-            return std::lexicographical_compare(a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
-                [](unsigned char x, unsigned char y) { return std::tolower(x) < std::tolower(y); });
-        });
-        tools_->SetTubes(std::move(choices));
-    }
+    tubeDir_ = resourceDir + "/tubes";
+    LoadTubes();
     // Preset Shapes: the SVG files in resources/shapes.
     shapes_ = std::make_unique<ShapeLibrary>(resourceDir + "/shapes");
     shapes_->Load();
@@ -187,7 +158,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
     colors_ = std::make_unique<ColorDialog>(doc_);
-    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients.txt", resourceDir + "/textures",
+    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients", resourceDir + "/textures",
         [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; });
     styles_->RegisterPainters(renderer);
     vector_ = std::make_unique<VectorDialog>(doc_, *styles_);
@@ -698,6 +669,10 @@ void App::LoadSettings()
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
     swatches_->Load();
+    doc::Symmetry().mirror = Db().Get("view.mirror", "0") == "1";
+    doc::Symmetry().wrap = Db().Get("view.wrap", "0") == "1";
+    menus_->SetChecked("view.mirror", doc::Symmetry().mirror);
+    menus_->SetChecked("view.wrap", doc::Symmetry().wrap);
     histogram_->LoadState();
     menus_->SetChecked("view.rulers", windows_->Rulers());
     {
@@ -804,6 +779,60 @@ void App::RebuildRecentMenu()
         rml = R"(<div class="header">Recent File</div>)";
     list->SetInnerRML(rml);
     menus_->Refresh();
+}
+
+// Picture tubes: "<name>.tube" settings beside their image in resources/tubes.
+void App::LoadTubes()
+{
+    tubeFiles_.clear();
+    std::vector<TubeChoice> choices;
+    std::error_code ec;
+    // A GIMP image hose (.gih) is a tube too; a .tube beside it only overrides its settings.
+    for (const auto& it : std::filesystem::directory_iterator(tubeDir_, ec)) {
+        const std::string ext = it.path().extension().string();
+        const std::string stem = it.path().stem().string();
+        if (ext == ".gih" || (ext == ".tube" && !tubeFiles_.contains(stem)))
+            tubeFiles_[stem] = it.path().string();
+    }
+    for (auto it = tubeFiles_.begin(); it != tubeFiles_.end();) {
+        std::filesystem::path gih = it->second;
+        gih.replace_extension(".gih");
+        if (it->second.ends_with(".tube") && std::filesystem::exists(gih))
+            it->second = gih.string();
+        doc::Tube t;
+        if (!doc::LoadTube(it->second, t, false)) {
+            it = tubeFiles_.erase(it);
+            continue;
+        }
+        choices.push_back({it->first, t.step, int(t.placement), int(t.selection)});
+        ++it;
+    }
+    std::sort(choices.begin(), choices.end(), [](const TubeChoice& a, const TubeChoice& b) {
+        return std::lexicographical_compare(a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
+            [](unsigned char x, unsigned char y) { return std::tolower(x) < std::tolower(y); });
+    });
+    tools_->SetTubes(std::move(choices));
+}
+
+void App::ImportTube()
+{
+    std::string dir = Db().Get("tube.importdir", "");
+    if (dir.empty())
+        dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
+    files_->Prepare(FileDialog::Mode::Open, "Import Picture Tube", dir, "",
+        [this](const std::string& path) {
+            Db().Set("tube.importdir", std::filesystem::path(path).parent_path().string());
+            std::string name, error;
+            if (!doc::ImportTub(path, tubeDir_, name, error)) {
+                MessageBox("Import Picture Tube", Escape(error), "warning", {"OK"}, {});
+                return;
+            }
+            LoadTubes();
+            tools_->ChooseTube(name);
+            SetStatus(std::format("Imported the picture tube \"{}\".", name));
+        },
+        {{"Paint Shop Pro Picture Tube (*.tub)", {"tub"}}, {"All Files (*.*)", {}}});
+    ShowDialog("dlg-file");
 }
 
 bool App::OpenFile(const std::string& path)
@@ -1277,6 +1306,11 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 });
     } else if (cmd == "view.gridprops") {
         ShowGridDialog();
+    } else if (cmd == "view.mirror" || cmd == "view.wrap") {
+        bool& on = cmd == "view.mirror" ? doc::Symmetry().mirror : doc::Symmetry().wrap;
+        on = !on;
+        menus_->SetChecked(cmd, on);
+        Db().Set(cmd, on ? "1" : "0");
     } else if (cmd == "view.rulers") {
         windows_->SetRulers(!windows_->Rulers());
         menus_->SetChecked("view.rulers", windows_->Rulers());
@@ -1306,6 +1340,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         }
     } else if (cmd == "tube.options") {
         ShowTubeOptions();
+    } else if (cmd == "tube.import") {
+        ImportTube();
     } else if (cmd.starts_with("node.")) {
         canvas_->NodeCommand(cmd);
     } else if (cmd == "obj.nodeedit") {

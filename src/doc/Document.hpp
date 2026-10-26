@@ -12,6 +12,23 @@
 
 namespace pictur::doc {
 
+// View > Mirror Edit and Wrap Around Edit: where paint dabs go besides where they are painted. Mirror: also mirrored
+// across the line at half the width. Wrap: the image repeats, so a dab past an edge lands on the other side too.
+struct PaintSymmetry {
+    bool mirror = false;
+    bool wrap = false;
+};
+PaintSymmetry& Symmetry();
+// A copy of a dab: mirrored across the middle (x to width - x), then moved by (dx, dy).
+struct DabCopy {
+    bool mirror = false;
+    float dx = 0, dy = 0;
+    float X(float x, int width) const { return (mirror ? float(width) - x : x) + dx; }
+    float Y(float y) const { return y + dy; }
+};
+// The copies a dab at (x, y) is painted as (the dab itself first), for the current symmetry.
+std::vector<DabCopy> DabCopies(float x, float y, int width, int height);
+
 struct IRect {
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0; // half-open: [x0, x1) x [y0, y1)
 

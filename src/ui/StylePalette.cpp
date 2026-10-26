@@ -66,15 +66,12 @@ int ParseInt(const std::string& s, int fallback)
 
 } // namespace
 
-StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientFile, std::string textureDir,
+StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientDir, std::string textureDir,
     std::function<std::pair<unsigned, unsigned>()> colors)
-    : doc_(doc), patternDir_(std::move(patternDir)), textureDir_(std::move(textureDir)), gradientFile_(std::move(gradientFile)),
+    : doc_(doc), patternDir_(std::move(patternDir)), textureDir_(std::move(textureDir)), gradientDir_(std::move(gradientDir)),
       colors_(std::move(colors))
 {
-    std::ifstream in(gradientFile_);
-    std::stringstream text;
-    text << in.rdbuf();
-    fileGradients_ = doc::ParseGradients(text.str());
+    fileGradients_ = doc::LoadGradients(gradientDir_);
 }
 
 std::vector<doc::Gradient> StylePalette::Gradients() const
@@ -83,7 +80,9 @@ std::vector<doc::Gradient> StylePalette::Gradients() const
     std::vector<doc::Gradient> list;
     for (int i = 0; i < 3; ++i)
         list.push_back(doc::ColorGradient(i, doc::Rgba::FromRgb(fg), doc::Rgba::FromRgb(bg)));
-    list.insert(list.end(), fileGradients_.begin(), fileGradients_.end());
+    // Presets whose ends follow the current colours take them now.
+    for (const doc::Gradient& g : fileGradients_)
+        list.push_back(g.WithColors(doc::Rgba::FromRgb(fg), doc::Rgba::FromRgb(bg)));
     return list;
 }
 

@@ -27,6 +27,7 @@ public:
         float zoom = 1.f;
         int texture = -1;       // NanoVG image of the composite (nearest filtering, zoom >= 1), owned by the canvas painter
         int smoothTexture = -1; // linear filtering, created on demand for zoom < 1
+        int wrapTexture = -1;   // repeating, for View > Wrap Around Edit (created on demand)
         int texW = 0, texH = 0; // size the textures were made for
         int generation = 0;     // Document::Generation() the window was laid out for
         bool minimized = false, maximized = false;

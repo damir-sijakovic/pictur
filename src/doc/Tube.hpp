@@ -35,6 +35,11 @@ struct Tube {
 bool LoadTube(const std::string& file, Tube& out, bool withImage = true);
 // Writes the settings to "path.tube" (the image is left as it is).
 bool SaveTubeSettings(const std::string& tubeFile, const Tube& tube);
+// Converts a Paint Shop Pro picture tube (.tub, PSP 6 or 7) into "name.png" and "name.tube" in tubeDir: its
+// visible layers flattened, with its cells, step, placement and selection. name is the .tub's, with " 2",
+// " 3"... when a tube of that name is there already; it is set to the name used. False with error when the
+// file cannot be read.
+bool ImportTub(const std::string& tubFile, const std::string& tubeDir, std::string& name, std::string& error);
 
 class TubeStroke {
 public:
@@ -49,6 +54,7 @@ public:
 
 private:
     void Place(float x, float y, float dirX, float dirY, float speed);
+    void PlaceAt(int index, float x, float y); // one cell, where it is
     const PatternImage& Cell(int index);
     float NextGap();
 

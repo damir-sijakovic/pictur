@@ -119,6 +119,9 @@
     <mi cmd="view.snapgrid" icon="grid-4x4" needs-image="1" status="Points and objects snap to the grid."><u>S</u>nap To Grid</mi>
     <mi cmd="view.snapguides" icon="layout-distribute-vertical" needs-image="1" status="Points and objects snap to the guides.">Snap To Gui<u>d</u>es</mi>
     <sep/>
+    <mi cmd="view.mirror" icon="flip-horizontal" status="Paint on both halves at once: strokes are mirrored across the line in the middle.">M<u>i</u>rror Edit</mi>
+    <mi cmd="view.wrap" icon="layout-grid" status="Paint seamless tiles: the image repeats around itself and strokes over an edge go on at the other side.">Wr<u>a</u>p Around Edit</mi>
+    <sep/>
     <mi cmd="view.toolbars" icon="layout-navbar"><u>T</u>oolbars...</mi>
 </div>
 

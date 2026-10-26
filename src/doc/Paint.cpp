@@ -188,6 +188,13 @@ void Stroke::ApplyFromSnapshot(int x, int y, float alpha)
 
 void Stroke::Dab(float cx, float cy)
 {
+    // The dab and its mirrored and wrapped copies.
+    for (const DabCopy& c : DabCopies(cx, cy, doc_.Width(), doc_.Height()))
+        DabAt(c.X(cx, doc_.Width()), c.Y(cy));
+}
+
+void Stroke::DabAt(float cx, float cy)
+{
     // Dabs sit on whole pixels, as in PSP: hard edges stay crisp.
     const int px = int(std::floor(cx)), py = int(std::floor(cy));
     const IRect box = IRect{px + tip_.offsetX, py + tip_.offsetY, px + tip_.offsetX + tip_.width, py + tip_.offsetY + tip_.height}.Intersect(area_);
@@ -210,6 +217,23 @@ void Stroke::Dab(float cx, float cy)
 }
 
 void Stroke::Spray(float x0, float y0, float x1, float y1, double seconds, int rate)
+{
+    // Each copy sprays as much as the stroke itself (the droplets left over from the last step counting for each).
+    const float carry = dropletCarry_;
+    float left = carry;
+    bool first = true;
+    for (const DabCopy& c : DabCopies(x0, y0, doc_.Width(), doc_.Height())) {
+        dropletCarry_ = carry;
+        SprayAt(c.X(x0, doc_.Width()), c.Y(y0), c.X(x1, doc_.Width()), c.Y(y1), seconds, rate);
+        if (first)
+            left = dropletCarry_, first = false;
+    }
+    dropletCarry_ = left;
+    lastX_ = x1;
+    lastY_ = y1;
+}
+
+void Stroke::SprayAt(float x0, float y0, float x1, float y1, double seconds, int rate)
 {
     if (seconds <= 0)
         return;

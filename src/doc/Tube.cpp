@@ -11,6 +11,9 @@
 #include <numbers>
 #include <sstream>
 
+#include <stb_image_write.h>
+#include <zlib.h>
+
 namespace pictur::doc {
 
 namespace {
@@ -164,6 +167,194 @@ bool LoadTube(const std::string& file, Tube& out, bool withImage)
     return false;
 }
 
+namespace {
+
+// Paint Shop Pro's file format (versions 4 and 5: PSP 6 and 7), as far as a tube needs it. The file is a
+// header, then blocks ("~BK\0", a 16-bit id, a 32-bit length); a layer block holds an information chunk,
+// a bitmap chunk and one channel block per colour channel and transparency mask.
+struct PspReader {
+    const std::vector<uint8_t>& d;
+
+    uint16_t U16(size_t i) const { return i + 2 <= d.size() ? uint16_t(d[i] | d[i + 1] << 8) : 0; }
+    uint32_t U32(size_t i) const { return i + 4 <= d.size() ? uint32_t(d[i] | d[i + 1] << 8 | d[i + 2] << 16 | uint32_t(d[i + 3]) << 24) : 0; }
+    int32_t I32(size_t i) const { return int32_t(U32(i)); }
+
+    struct Block {
+        uint16_t id;
+        size_t start, end; // the block's contents
+    };
+    // The blocks from pos to end.
+    std::vector<Block> Blocks(size_t pos, size_t end) const
+    {
+        std::vector<Block> out;
+        end = std::min(end, d.size());
+        while (pos + 10 <= end && d[pos] == '~' && d[pos + 1] == 'B' && d[pos + 2] == 'K' && d[pos + 3] == 0) {
+            const size_t length = U32(pos + 6);
+            if (pos + 10 + length > end)
+                break;
+            out.push_back({U16(pos + 4), pos + 10, pos + 10 + length});
+            pos += 10 + length;
+        }
+        return out;
+    }
+};
+
+// PSP's run length coding: a count over 128 repeats the next byte count - 128 times, else that many bytes
+// follow as they are.
+std::vector<uint8_t> UnRle(const uint8_t* p, size_t n, size_t want)
+{
+    std::vector<uint8_t> out;
+    out.reserve(want);
+    for (size_t i = 0; i < n && out.size() < want;) {
+        const uint8_t c = p[i++];
+        if (c > 128) {
+            if (i < n)
+                out.insert(out.end(), size_t(c - 128), p[i]);
+            ++i;
+        } else {
+            const size_t k = std::min<size_t>(c, n - i);
+            out.insert(out.end(), p + i, p + i + k);
+            i += k;
+        }
+    }
+    return out;
+}
+
+std::vector<uint8_t> Inflate(const uint8_t* p, size_t n, size_t want)
+{
+    std::vector<uint8_t> out(want);
+    uLongf length = uLongf(want);
+    if (uncompress(out.data(), &length, p, uLong(n)) != Z_OK)
+        return {};
+    out.resize(length);
+    return out;
+}
+
+} // namespace
+
+bool ImportTub(const std::string& tubFile, const std::string& tubeDir, std::string& name, std::string& error)
+{
+    std::ifstream in(tubFile, std::ios::binary);
+    const std::vector<uint8_t> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    static const char kSignature[] = "Paint Shop Pro Image File\n\x1a";
+    if (d.size() < 36 || !std::equal(kSignature, kSignature + 27, d.begin())) {
+        error = "This is not a Paint Shop Pro picture tube.";
+        return false;
+    }
+    const PspReader r{d};
+    if (r.U16(32) < 4) {
+        error = "Picture tubes from Paint Shop Pro 5 and older cannot be imported.";
+        return false;
+    }
+    int width = 0, height = 0, compression = 0;
+    Tube tube;
+    bool haveTube = false;
+    std::vector<Rgba> canvas;
+    for (const auto& block : r.Blocks(36, d.size())) {
+        if (block.id == 0) {
+            // General image attributes: size, resolution, then compression and bit depth.
+            width = r.I32(block.start + 4);
+            height = r.I32(block.start + 8);
+            compression = r.U16(block.start + 21);
+            if (r.U16(block.start + 23) != 24 || width <= 0 || height <= 0 || width > 16384 || height > 16384) {
+                error = "Only 24-bit picture tubes can be imported.";
+                return false;
+            }
+            canvas.assign(size_t(width) * height, Rgba{0, 0, 0, 0});
+        } else if (block.id == 11) {
+            // Tube block: step, cells across and down, cell count, placement and selection (from 1).
+            const size_t p = block.start + 6;
+            tube.step = int(r.U32(p));
+            tube.across = int(r.U32(p + 4));
+            tube.down = int(r.U32(p + 8));
+            tube.count = int(r.U32(p + 12));
+            tube.placement = TubePlacement(std::clamp(int(r.U32(p + 16)) - 1, 0, 1));
+            tube.selection = TubeSelection(std::clamp(int(r.U32(p + 20)) - 1, 0, 4));
+            haveTube = true;
+        } else if (block.id == 3 && !canvas.empty()) {
+            for (const auto& layer : r.Blocks(block.start, block.end)) {
+                if (layer.id != 4)
+                    continue;
+                // Layer information: name, type, image rectangle, saved rectangle (where the channels go),
+                // opacity, blend mode, flags (1: visible).
+                size_t p = layer.start + 4;
+                p += 2 + r.U16(p) + 1 + 16;
+                const int left = r.I32(p), top = r.I32(p + 4), right = r.I32(p + 8), bottom = r.I32(p + 12);
+                const int opacity = d[std::min(p + 16, d.size() - 1)], flags = d[std::min(p + 18, d.size() - 1)];
+                p = layer.start + r.U32(layer.start);
+                p += r.U32(p); // bitmap information
+                const int w = right - left, h = bottom - top;
+                if (!(flags & 1) || w <= 0 || h <= 0)
+                    continue;
+                const size_t n = size_t(w) * h;
+                std::vector<uint8_t> channels[3], alpha;
+                for (const auto& ch : r.Blocks(p, layer.end)) {
+                    if (ch.id != 5)
+                        continue;
+                    const size_t header = r.U32(ch.start), packed = r.U32(ch.start + 4);
+                    const int bitmap = r.U16(ch.start + 12), channel = r.U16(ch.start + 14);
+                    const size_t from = ch.start + header;
+                    if (from + packed > ch.end)
+                        continue;
+                    std::vector<uint8_t> data = compression == 0 ? std::vector<uint8_t>(d.begin() + from, d.begin() + from + packed)
+                        : compression == 1                        ? UnRle(&d[from], packed, n)
+                                                                  : Inflate(&d[from], packed, n);
+                    if (data.size() < n)
+                        continue;
+                    if (bitmap == 0 && channel >= 1 && channel <= 3)
+                        channels[channel - 1] = std::move(data);
+                    else if (bitmap == 1)
+                        alpha = std::move(data);
+                }
+                if (channels[0].empty() || channels[1].empty() || channels[2].empty())
+                    continue;
+                // Over what is below, at the layer's opacity.
+                for (int y = 0; y < h; ++y)
+                    for (int x = 0; x < w; ++x) {
+                        const int cx = left + x, cy = top + y;
+                        if (cx < 0 || cy < 0 || cx >= width || cy >= height)
+                            continue;
+                        const size_t i = size_t(y) * w + x;
+                        const float a = (alpha.empty() ? 255 : alpha[i]) * opacity / (255.f * 255.f);
+                        Rgba& o = canvas[size_t(cy) * width + cx];
+                        const float oa = o.a / 255.f, na = a + oa * (1 - a);
+                        if (na <= 0)
+                            continue;
+                        auto mix = [&](uint8_t s, uint8_t t) { return uint8_t(std::lround((s * a + t * oa * (1 - a)) / na)); };
+                        o = {mix(channels[0][i], o.r), mix(channels[1][i], o.g), mix(channels[2][i], o.b), uint8_t(std::lround(na * 255))};
+                    }
+            }
+        }
+    }
+    if (canvas.empty() || !haveTube) {
+        error = "This Paint Shop Pro image is not a picture tube.";
+        return false;
+    }
+    tube.across = std::max(1, tube.across);
+    tube.down = std::max(1, tube.down);
+    tube.count = std::clamp(tube.count, 1, tube.across * tube.down);
+    tube.step = std::max(1, tube.step);
+
+    namespace fs = std::filesystem;
+    const std::string base = fs::path(tubFile).stem().string();
+    auto taken = [&](const std::string& n) {
+        for (const char* ext : {".tube", ".gih", ".png"})
+            if (fs::exists(fs::path(tubeDir) / (n + ext)))
+                return true;
+        return false;
+    };
+    name = base;
+    for (int i = 2; taken(name); ++i)
+        name = base + " " + std::to_string(i);
+    const std::string image = (fs::path(tubeDir) / (name + ".png")).string();
+    if (!stbi_write_png(image.c_str(), width, height, 4, canvas.data(), width * 4) ||
+        !SaveTubeSettings((fs::path(tubeDir) / (name + ".tube")).string(), tube)) {
+        error = "Could not write the picture tube into " + tubeDir + ".";
+        return false;
+    }
+    return true;
+}
+
 bool SaveTubeSettings(const std::string& tubeFile, const Tube& t)
 {
     static const char* placements[] = {"random", "continuous"};
@@ -232,6 +423,13 @@ void TubeStroke::Place(float x, float y, float dirX, float dirY, float speed)
     case TubeSelection::Pressure: // no pressure tablet: as Random
     case TubeSelection::Random: index = std::uniform_int_distribution<int>(0, tube_.count - 1)(rng_); break;
     }
+    // The same cell for the copies (mirrored and wrapped), as for the dab.
+    for (const DabCopy& c : DabCopies(x, y, doc_.Width(), doc_.Height()))
+        PlaceAt(index, c.X(x, doc_.Width()), c.Y(y));
+}
+
+void TubeStroke::PlaceAt(int index, float x, float y)
+{
     const PatternImage& cell = Cell(index);
     // The cell is centred on the point and drawn over the layer.
     const int left = int(std::lround(x - cell.width / 2.f)), top = int(std::lround(y - cell.height / 2.f));
