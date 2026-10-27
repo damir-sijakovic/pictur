@@ -65,6 +65,16 @@ public:
     void SaveState();
     static const std::vector<Tool>& Tools();
 
+    // For the remote control: the current tool's options as shown (numbers with their range, drop-downs with
+    // their choices, checkboxes), and setting them by id. SetOptions returns the ids the tool has no option for.
+    struct OptionInfo {
+        std::string id, kind, label, value; // kind: "number", "choice" or "check"
+        int min = 0, max = 0;
+        std::vector<std::string> choices;
+    };
+    std::vector<OptionInfo> DescribeOptions() const;
+    std::vector<std::string> SetOptions(const std::map<std::string, std::string>& values);
+
     // Numeric edits (.numedit): spin buttons, value bar and typing. Returns true when handled.
     bool OnClick(Rml::Event& event);
     bool OnMouseDown(Rml::Event& event);

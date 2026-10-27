@@ -42,6 +42,9 @@ font_dir = /usr/share/fonts ; folders (and their subfolders) with the Text tool'
 vsync = true               ; wait for the display refresh (false: draw as fast as possible)
 frame_rate = 60            ; redraws per second when vsync is off
 show_frame_times = false   ; print frame timings to the terminal (same as PICTUR_PERF=1)
+
+[remote]
+enabled = false            ; take drawing requests on 127.0.0.1 (as --remote), for `pictur --mcp` (Claude)
 )";
 
 std::string Trim(std::string s)

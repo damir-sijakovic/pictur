@@ -90,6 +90,13 @@ public:
 
     // Mouse input; returns true when the event started a tool action.
     bool OnMouseDown(Rml::Event& event, Rml::Vector2f mouse);
+    // The remote control: a press of the left or right button at an image point, as if the mouse were there (it
+    // need not be in view); OnMouseMove and OnMouseUp carry the stroke on. ToWindow: where an image point is.
+    bool RemotePress(WindowManager::Image* image, doc::PointF p, bool right);
+    Rml::Vector2f ToWindow(WindowManager::Image* image, doc::PointF p) const;
+    // An SVG fragment (image pixels) painted onto the current layer of a document, as one undo step.
+    // False when the SVG cannot be drawn.
+    bool PaintSvg(doc::Document& d, const std::string& element, bool aa, const char* undoName) { return PaintSvgOnLayer(d, element, aa, undoName); }
     bool OnDoubleClick(Rml::Event& event, Rml::Vector2f mouse);
     void OnMouseMove(Rml::Vector2f mouse);
     void OnMouseUp();
@@ -127,6 +134,7 @@ public:
     void ClearNodeSelection() { nodeSel_.clear(); }
 
 private:
+    bool Press(Rml::Element* target, int button, bool shift, bool ctrl, Rml::Vector2f mouse);
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
     enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide,
         Patch, Abstract };
@@ -226,7 +234,7 @@ private:
     // New vector objects go into the current vector layer, or a new one above the current layer (undoable).
     doc::Layer& VectorLayerForObject(doc::Document& d, const char* undoName);
     // An SVG element (image coordinates) painted onto the current raster layer, through the selection (undoable).
-    void PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName);
+    bool PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName);
     doc::PointF shapeEnd_{};
     bool shapeSquare_ = false; // Shift held at the press: the box stays square
 

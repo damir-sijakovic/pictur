@@ -199,6 +199,92 @@ void ToolOptions::Capture()
     }
 }
 
+std::vector<ToolOptions::OptionInfo> ToolOptions::DescribeOptions() const
+{
+    std::vector<OptionInfo> out;
+    Rml::Element* body = doc_->GetElementById("tooloptions-body");
+    if (!body)
+        return out;
+    // A label as plain text: "Line width:" -> "Line width".
+    auto plain = [](std::string rml) {
+        for (size_t at; (at = rml.find('<')) != std::string::npos;) {
+            const size_t end = rml.find('>', at);
+            rml.replace(at, end == std::string::npos ? std::string::npos : end - at + 1, " ");
+        }
+        while (!rml.empty() && (rml.back() == ':' || rml.back() == ' '))
+            rml.pop_back();
+        while (!rml.empty() && rml.front() == ' ')
+            rml.erase(0, 1);
+        for (size_t at; (at = rml.find("  ")) != std::string::npos;)
+            rml.erase(at, 1);
+        return rml;
+    };
+    Rml::ElementList list;
+    for (const char* page : {"tabpage-main", "tabpage-extra"})
+        if (Rml::Element* p = doc_->GetElementById(page)) {
+            Rml::ElementList found;
+            p->QuerySelectorAll(found, "[id]");
+            list.insert(list.end(), found.begin(), found.end());
+        }
+    for (Rml::Element* el : list) {
+        const std::string id = el->GetId();
+        if (!id.starts_with("opt-") || id == "opt-preview" || el->HasAttribute("disabled"))
+            continue;
+        OptionInfo info;
+        info.id = id;
+        Rml::Element* cell = el->GetParentNode();
+        if (Rml::Element* label = cell ? cell->QuerySelector(".optlabel") : nullptr)
+            info.label = plain(label->GetInnerRML());
+        if (el->IsClassSet("numedit")) {
+            info.kind = "number";
+            info.value = Attr(el, "value");
+            info.min = el->GetAttribute<int>("min", 0);
+            info.max = el->GetAttribute<int>("max", 0);
+        } else if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el)) {
+            info.kind = "choice";
+            info.value = sel->GetValue();
+            for (int i = 0; i < sel->GetNumOptions(); ++i)
+                info.choices.push_back(plain(sel->GetOption(i)->GetInnerRML()));
+        } else if (el->IsClassSet("checkbox")) {
+            info.kind = "check";
+            info.value = el->HasAttribute("checked") ? "1" : "0";
+            if (Rml::Element* span = cell ? cell->QuerySelector("span") : nullptr)
+                info.label = plain(span->GetInnerRML());
+        } else {
+            continue;
+        }
+        out.push_back(std::move(info));
+    }
+    return out;
+}
+
+std::vector<std::string> ToolOptions::SetOptions(const std::map<std::string, std::string>& values)
+{
+    std::vector<std::string> unknown;
+    for (const auto& [id, value] : values) {
+        Rml::Element* el = doc_->GetElementById(id);
+        if (!el || !id.starts_with("opt-") || el->HasAttribute("disabled")) {
+            unknown.push_back(id);
+            continue;
+        }
+        if (el->IsClassSet("numedit")) {
+            SetNumEditValue(el, ParseInt(value, NumEditValue(el)));
+        } else if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el)) {
+            sel->SetValue(value);
+        } else if (el->IsClassSet("checkbox")) {
+            if (value == "1" || value == "true")
+                el->SetAttribute("checked", "");
+            else
+                el->RemoveAttribute("checked");
+        } else {
+            unknown.push_back(id);
+        }
+    }
+    SyncPreview();
+    Capture();
+    return unknown;
+}
+
 void ToolOptions::Restore()
 {
     auto it = values_.find(current_->id);

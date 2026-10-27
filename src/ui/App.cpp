@@ -1,4 +1,5 @@
 #include "ui/App.hpp"
+#include "ui/RemoteControl.hpp"
 #include "app/Config.hpp"
 #include "app/Platform.hpp"
 #include "app/UiScale.hpp"
@@ -3309,7 +3310,7 @@ void App::OnMouseDown(Rml::Event& event)
     // press was not stopped.
     if (layers_->OnMouseDown(event, mouse_))
         return;
-    if (windows_->OnMouseDown(event, mouse_) || canvas_->OnMouseDown(event, mouse_)) {
+    if (windows_->OnMouseDown(event, mouse_) || ((!remote_ || !remote_->Stroking()) && canvas_->OnMouseDown(event, mouse_))) {
         event.StopPropagation();
         return;
     }
@@ -3658,7 +3659,8 @@ void App::OnRawMouseMove(float x, float y)
     }
     windows_->OnMouseMove(mouse_);
     tools_->OnMouseMove(x);
-    canvas_->OnMouseMove(mouse_);
+    if (!remote_ || !remote_->Stroking()) // a remote stroke has the canvas
+        canvas_->OnMouseMove(mouse_);
     layers_->OnMouseMove(mouse_);
     histogram_->OnMouseMove(mouse_);
     colors_->OnMouseMove(x, y);
@@ -3701,7 +3703,8 @@ void App::OnRawMouseUp()
     previewDrag_ = false;
     windows_->OnMouseUp();
     tools_->OnMouseUp();
-    canvas_->OnMouseUp();
+    if (!remote_ || !remote_->Stroking())
+        canvas_->OnMouseUp();
     layers_->OnMouseUp();
     histogram_->OnMouseUp();
     colors_->OnMouseUp();
@@ -3740,9 +3743,22 @@ void App::UpdateTooltip(double now)
     }
 }
 
+void App::EnableRemote(std::function<void(const std::string& line)> send)
+{
+    remote_ = std::make_unique<RemoteControl>(*this, std::move(send));
+}
+
+void App::RemoteRequest(const std::string& line)
+{
+    if (remote_)
+        remote_->Request(line);
+}
+
 void App::Update(double now)
 {
     now_ = now;
+    if (remote_)
+        remote_->Update();
     // The app title names the active image; a maximized one gives its whole caption, in brackets, and its
     // icon and buttons to the menu bar.
     {

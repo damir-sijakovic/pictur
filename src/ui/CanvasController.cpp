@@ -720,8 +720,29 @@ void CanvasController::PanOverview(Rml::Vector2f mouse)
 
 bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
 {
-    Rml::Element* target = event.GetTargetElement();
-    const int button = event.GetParameter<int>("button", 0);
+    return Press(event.GetTargetElement(), event.GetParameter<int>("button", 0), event.GetParameter<int>("shift_key", 0) != 0,
+        event.GetParameter<int>("ctrl_key", 0) != 0, mouse);
+}
+
+Rml::Vector2f CanvasController::ToWindow(WindowManager::Image* image, doc::PointF p) const
+{
+    Rml::Element* canvas = image->el->QuerySelector(".canvas");
+    const Rml::Vector2f at = canvas->GetAbsoluteOffset(Rml::BoxArea::Content);
+    return {at.x + p.x * image->zoom, at.y + p.y * image->zoom};
+}
+
+bool CanvasController::RemotePress(WindowManager::Image* image, doc::PointF p, bool right)
+{
+    Rml::Element* canvas = image->el->QuerySelector(".canvas");
+    if (!canvas || action_ != Action::None)
+        return false;
+    const Rml::Vector2f mouse = ToWindow(image, p);
+    mouse_ = mouse;
+    return Press(canvas, right ? 1 : 0, false, false, mouse);
+}
+
+bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool ctrl, Rml::Vector2f mouse)
+{
     if (button > 1)
         return false;
 
@@ -752,8 +773,6 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     rightButton_ = button == 1;
     startMouse_ = lastMouse_ = mouse;
     startImage_ = lastImage_ = windows_.ToImage(image, mouse);
-    const bool shift = event.GetParameter<int>("shift_key", 0) != 0;
-    const bool ctrl = event.GetParameter<int>("ctrl_key", 0) != 0;
     ctrlPress_ = ctrl;
     combine_ = shift ? doc::Combine::Add : ctrl ? doc::Combine::Subtract : doc::Combine::Replace;
     doc::Document& d = *image->doc;
@@ -839,8 +858,8 @@ bool CanvasController::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         deform_.handle = DeformHandleAt(ip, image->zoom);
         if (deform_.handle < 0)
             return true;
-        deform_.shift = event.GetParameter<int>("shift_key", 0) != 0;
-        deform_.ctrl = event.GetParameter<int>("ctrl_key", 0) != 0;
+        deform_.shift = shift;
+        deform_.ctrl = ctrl;
         deform_.startQuad = deform_.quad;
         deform_.startPivot = deform_.pivot;
         deform_.startAngle = deform_.angle;
@@ -2604,13 +2623,13 @@ doc::Layer& CanvasController::VectorLayerForObject(doc::Document& d, const char*
     return d.Current();
 }
 
-void CanvasController::PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName)
+bool CanvasController::PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName)
 {
     const int w = d.Width(), h = d.Height();
     std::vector<doc::Rgba> px;
     const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", element);
     if (!host_.rasterizeSvg || !host_.rasterizeSvg(svg, w, h, px))
-        return;
+        return false;
     d.BeginEdit();
     doc::Layer& layer = d.Current();
     const doc::IRect area = d.EditArea();
@@ -2639,6 +2658,7 @@ void CanvasController::PaintSvgOnLayer(doc::Document& d, const std::string& elem
     d.Invalidate(changed); // EndEdit records the undo step; the composite must be redrawn here
     d.EndEdit(undoName, changed);
     host_.documentChanged();
+    return true;
 }
 
 void CanvasController::Update(double now)

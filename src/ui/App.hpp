@@ -43,6 +43,8 @@ class NvgRenderer;
 
 namespace pictur::ui {
 
+class RemoteControl;
+
 class App final : public Rml::EventListener {
 public:
     App(GLFWwindow* window, Rml::Context* context);
@@ -87,7 +89,13 @@ public:
     void SetSystemInfo(std::string info) { systemInfo_ = std::move(info); }
     void FinishCapture(const std::vector<unsigned char>& rgba, int width, int height);
 
+    // Remote control (--remote): requests from app/Remote's server, and where their replies go.
+    void EnableRemote(std::function<void(const std::string& line)> send);
+    void RemoteRequest(const std::string& line);
+
 private:
+    friend class RemoteControl;
+    std::unique_ptr<RemoteControl> remote_;
     using Answer = std::function<void(int button)>;
 
     // Modal dialogs stack: the top one takes input, the ones below are dimmed behind the shade.

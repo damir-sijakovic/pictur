@@ -44,7 +44,10 @@ target_compile_options(sqlite3 PRIVATE -w)
 # --- image document library (no UI) ----------------------------------------------
 add_library(pictur_doc STATIC
     src/app/Config.cpp
+    src/app/Json.cpp
+    src/app/McpBridge.cpp
     src/app/Platform.cpp
+    src/app/Remote.cpp
     src/doc/AbstractBrush.cpp
     src/doc/Blend.cpp
     src/doc/Channels.cpp
@@ -140,6 +143,7 @@ add_executable(pictur
     src/ui/SwatchPalette.cpp
     src/ui/HistogramPalette.cpp
     src/ui/ColorSchemeDialog.cpp
+    src/ui/RemoteControl.cpp
     src/gfx/HtmlLayer.cpp
     src/gfx/SvgDraw.cpp
     src/gfx/Syntax.cpp
@@ -157,6 +161,7 @@ target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml sqli
 if(WIN32)
     # A window, no console; the program icon when package-windows.sh made one (pictur.ico in the build folder).
     set_target_properties(pictur PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_link_libraries(pictur PRIVATE ws2_32) # the remote control's socket
     if(EXISTS ${CMAKE_BINARY_DIR}/pictur.ico)
         file(WRITE ${CMAKE_BINARY_DIR}/pictur.rc "1 ICON \"${CMAKE_BINARY_DIR}/pictur.ico\"\n")
         target_sources(pictur PRIVATE ${CMAKE_BINARY_DIR}/pictur.rc)

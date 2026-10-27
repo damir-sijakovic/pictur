@@ -15,6 +15,8 @@
 
 #include "gfx/NvgFontEngine.hpp"
 #include "app/Config.hpp"
+#include "app/McpBridge.hpp"
+#include "app/Remote.hpp"
 #include "app/Platform.hpp"
 #include "app/UiScale.hpp"
 #include "app/SettingsDb.hpp"
@@ -341,6 +343,13 @@ std::filesystem::path ResourceDir()
 
 int main(int argc, char** argv)
 {
+    // `pictur --mcp`: the MCP server for Claude, no window of its own (it talks to a `pictur --remote`).
+    if (argc > 1 && std::strcmp(argv[1], "--mcp") == 0)
+        return pictur::mcp::Run();
+    bool remote = false;
+    for (int i = 1; i < argc; ++i)
+        remote |= std::strcmp(argv[i], "--remote") == 0;
+
     const std::string resources = ResourceDir().string();
     const std::string screenshot = argc > 2 && std::strcmp(argv[1], "--screenshot") == 0 ? ArgumentPath(argv[2]) : "";
     std::vector<std::string> script;
@@ -467,15 +476,28 @@ int main(int argc, char** argv)
             app->SetSystemInfo(std::format("Renderer: {}<br/>Vendor: {}<br/>OpenGL: {}<br/>GLFW: {}.{}.{}<br/>Window: {} x {} pixels",
                 gl(GL_RENDERER), gl(GL_VENDOR), gl(GL_VERSION), major, minor, rev, fw, fh));
         }
-        if (!automated)
+        if (!automated && !remote)
             app->ShowSplash();
         // Image files named on the command line.
         for (int i = 1; i < argc; ++i) {
             if (argv[i][0] == '-') {
-                ++i; // --script / --screenshot take a value
+                if (std::strcmp(argv[i], "--script") == 0 || std::strcmp(argv[i], "--screenshot") == 0)
+                    ++i; // they take a value
                 continue;
             }
             app->OpenFile(ArgumentPath(argv[i]));
+        }
+
+        // Remote control (--remote, or remote.enabled in pictur.conf): requests on 127.0.0.1, for `pictur --mcp`.
+        std::unique_ptr<pictur::remote::Server> server;
+        if (remote || pictur::Conf().Bool("remote.enabled", false)) {
+            server = std::make_unique<pictur::remote::Server>();
+            if (server->Start(pictur::remote::Port())) {
+                app->EnableRemote([s = server.get()](const std::string& line) { s->Send(line); });
+            } else {
+                std::fprintf(stderr, "Remote control: port %d is in use (another Pictur?).\n", pictur::remote::Port());
+                server.reset();
+            }
         }
 
         glfwSetKeyCallback(window, OnKey);
@@ -501,6 +523,9 @@ int main(int argc, char** argv)
             glfwWaitEventsTimeout(frameTime);
 
             const double t0 = glfwGetTime();
+            if (server)
+                for (const std::string& line : server->Poll())
+                    app->RemoteRequest(line);
             app->Update(t0);
             g.context->Update();
             const double t1 = glfwGetTime();
