@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <format>
+#include <iterator>
 #include <numbers>
 #include <sstream>
 
@@ -95,11 +97,33 @@ Gradient ColorGradient(int which, Rgba foreground, Rgba background)
     foreground.a = background.a = 255;
     Rgba clearFg = foreground, clearBg = background;
     clearFg.a = clearBg.a = 0;
+    using Source = GradientMarker::Source;
+    auto marker = [](float at, Source source, int opacity = 100) {
+        GradientMarker m;
+        m.position = at;
+        m.source = source;
+        m.opacity = opacity;
+        return m;
+    };
+    Gradient g;
     switch (which) {
-    case 1: return {"#2 Fading Foreground", {{0, foreground}, {1, clearFg}}};
-    case 2: return {"#3 Fading Background", {{0, background}, {1, clearBg}}};
-    default: return {"#1 Foreground-Background", {{0, foreground}, {1, background}}};
+    case 1:
+        g.name = "#2 Fading Foreground";
+        g.stops = {{0, foreground}, {1, clearFg}};
+        g.def = {{marker(0, Source::Foreground), marker(1, Source::Foreground)}, {marker(0, Source::Custom, 100), marker(1, Source::Custom, 0)}};
+        break;
+    case 2:
+        g.name = "#3 Fading Background";
+        g.stops = {{0, background}, {1, clearBg}};
+        g.def = {{marker(0, Source::Background), marker(1, Source::Background)}, {marker(0, Source::Custom, 100), marker(1, Source::Custom, 0)}};
+        break;
+    default:
+        g.name = "#1 Foreground-Background";
+        g.stops = {{0, foreground}, {1, background}};
+        g.def = {{marker(0, Source::Foreground), marker(1, Source::Background)}, {marker(0, Source::Custom, 100), marker(1, Source::Custom, 100)}};
+        break;
     }
+    return g;
 }
 
 namespace {
@@ -253,9 +277,242 @@ bool Gradient::UsesColors() const
 Gradient Gradient::WithColors(Rgba foreground, Rgba background) const
 {
     Gradient g = *this;
-    if (UsesColors())
-        g.stops = SegmentStops(segments, foreground, background);
+    if (!segments.empty()) {
+        if (UsesColors())
+            g.stops = SegmentStops(segments, foreground, background);
+    } else if (def.UsesColors()) {
+        g.stops = BuildGradient(name, def, foreground, background).stops;
+    }
     return g;
+}
+
+bool GradientDef::UsesColors() const
+{
+    return std::any_of(colors.begin(), colors.end(), [](const GradientMarker& m) { return m.source != GradientMarker::Source::Custom; });
+}
+
+namespace {
+
+// Between markers a and b, how far (0..1) position p has gone, the midpoint taking the half way.
+float MarkerMix(const GradientMarker& a, const GradientMarker& b, float p)
+{
+    const float u = b.position > a.position ? std::clamp((p - a.position) / (b.position - a.position), 0.f, 1.f) : 1.f;
+    const float m = std::clamp(a.midpoint, 0.01f, 0.99f);
+    return u <= m ? 0.5f * u / m : 0.5f + 0.5f * (u - m) / (1 - m);
+}
+
+// The markers around p: the index of the one at or before it (the last when past the end).
+size_t MarkerBefore(const std::vector<GradientMarker>& m, float p)
+{
+    size_t i = 0;
+    while (i + 1 < m.size() && m[i + 1].position <= p)
+        ++i;
+    return i;
+}
+
+} // namespace
+
+Rgba GradientDef::ColorAt(float p, Rgba foreground, Rgba background) const
+{
+    if (colors.empty())
+        return {0, 0, 0, 255};
+    auto colorOf = [&](const GradientMarker& m) {
+        return m.source == GradientMarker::Source::Foreground ? foreground : m.source == GradientMarker::Source::Background ? background : m.color;
+    };
+    if (p <= colors.front().position)
+        return colorOf(colors.front());
+    const size_t i = MarkerBefore(colors, p);
+    if (i + 1 >= colors.size())
+        return colorOf(colors.back());
+    const Rgba a = colorOf(colors[i]), b = colorOf(colors[i + 1]);
+    const float f = MarkerMix(colors[i], colors[i + 1], p);
+    auto ch = [f](uint8_t x, uint8_t y) { return uint8_t(std::lround(x + (y - x) * f)); };
+    return {ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
+}
+
+int GradientDef::OpacityAt(float p) const
+{
+    if (alphas.empty())
+        return 100;
+    if (p <= alphas.front().position)
+        return alphas.front().opacity;
+    const size_t i = MarkerBefore(alphas, p);
+    if (i + 1 >= alphas.size())
+        return alphas.back().opacity;
+    const float f = MarkerMix(alphas[i], alphas[i + 1], p);
+    return int(std::lround(alphas[i].opacity + (alphas[i + 1].opacity - alphas[i].opacity) * f));
+}
+
+Gradient BuildGradient(const std::string& name, const GradientDef& def, Rgba foreground, Rgba background)
+{
+    // Every marker, and enough points between markers to follow the midpoints' bends.
+    std::vector<float> at{0, 1};
+    for (const auto* list : {&def.colors, &def.alphas})
+        for (size_t i = 0; i < list->size(); ++i) {
+            const GradientMarker& m = (*list)[i];
+            at.push_back(m.position);
+            if (i + 1 < list->size())
+                for (int k = 1; k < 16; ++k)
+                    at.push_back(m.position + ((*list)[i + 1].position - m.position) * float(k) / 16);
+        }
+    std::sort(at.begin(), at.end());
+    at.erase(std::unique(at.begin(), at.end(), [](float a, float b) { return std::abs(a - b) < 1e-5f; }), at.end());
+    Gradient g;
+    g.name = name;
+    g.def = def;
+    for (const float p : at) {
+        Rgba c = def.ColorAt(p, foreground, background);
+        c.a = uint8_t(std::lround(std::clamp(def.OpacityAt(p), 0, 100) * 2.55));
+        g.stops.push_back({std::clamp(p, 0.f, 1.f), c});
+    }
+    return g;
+}
+
+GradientDef DefFromGradient(const Gradient& g)
+{
+    using Seg = GradientSegment;
+    GradientDef def;
+    // RGB segments as markers (a curved segment's bend as its midpoint: close, not exact); hue-turning ones as stops.
+    const bool straight = !g.segments.empty() && std::all_of(g.segments.begin(), g.segments.end(), [](const Seg& s) { return s.coloring == 0; });
+    if (straight) {
+        // One marker at each segment end (two where the colour jumps), the segment's middle as the midpoint.
+        auto colorMarker = [](const Seg& s, int end, float at, float midpoint) {
+            GradientMarker m;
+            m.position = at;
+            m.midpoint = midpoint;
+            const Seg::Source src = s.sources[end];
+            m.source = src == Seg::Source::Foreground || src == Seg::Source::ForegroundClear ? GradientMarker::Source::Foreground
+                : src == Seg::Source::Background || src == Seg::Source::BackgroundClear  ? GradientMarker::Source::Background
+                                                                                          : GradientMarker::Source::Custom;
+            auto byte = [](float v) { return uint8_t(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+            m.color = {byte(s.colors[end][0]), byte(s.colors[end][1]), byte(s.colors[end][2]), 255};
+            m.opacity = src == Seg::Source::ForegroundClear || src == Seg::Source::BackgroundClear ? 0
+                : src == Seg::Source::Fixed                                                        ? int(std::lround(s.colors[end][3] * 100))
+                                                                                                   : 100;
+            return m;
+        };
+        for (size_t i = 0; i < g.segments.size(); ++i) {
+            const Seg& s = g.segments[i];
+            const float width = s.right - s.left, mid = width > 0 ? (s.middle - s.left) / width : 0.5f;
+            const GradientMarker start = colorMarker(s, 0, s.left, mid);
+            const bool joins = i > 0 && [&] {
+                const GradientMarker prev = colorMarker(g.segments[i - 1], 1, s.left, mid);
+                return prev.source == start.source && prev.color.Rgb() == start.color.Rgb() && prev.opacity == start.opacity;
+            }();
+            if (i > 0 && !joins) {
+                def.colors.push_back(colorMarker(g.segments[i - 1], 1, s.left, 0.5f));
+                def.alphas.push_back(def.colors.back());
+            }
+            def.colors.push_back(start);
+            def.alphas.push_back(start);
+        }
+        const Seg& last = g.segments.back();
+        def.colors.push_back(colorMarker(last, 1, last.right, 0.5f));
+        def.alphas.push_back(def.colors.back());
+    } else {
+        for (const GradientStop& st : g.stops) {
+            GradientMarker m;
+            m.position = st.position;
+            m.color = {st.color.r, st.color.g, st.color.b, 255};
+            m.opacity = int(std::lround(st.color.a / 2.55));
+            def.colors.push_back(m);
+            def.alphas.push_back(m);
+        }
+    }
+    for (GradientMarker& m : def.alphas) {
+        m.source = GradientMarker::Source::Custom;
+        m.color = {0, 0, 0, 255};
+    }
+    // All opaque: just the two ends.
+    if (std::all_of(def.alphas.begin(), def.alphas.end(), [](const GradientMarker& m) { return m.opacity == 100; }) && def.alphas.size() > 2) {
+        GradientMarker a, b;
+        b.position = 1;
+        def.alphas = {a, b};
+    }
+    if (def.colors.empty())
+        def.colors = {GradientMarker{}, GradientMarker{1, 0.5f, GradientMarker::Source::Custom, {255, 255, 255, 255}, 100}};
+    if (def.alphas.empty())
+        def.alphas = {GradientMarker{}, GradientMarker{1}};
+    return def;
+}
+
+std::string WriteGradientDef(const std::string& name, const GradientDef& def)
+{
+    std::string out = "# Pictur gradient (Gradient Editor): positions and midpoints in percent.\n";
+    out += "name " + name + "\n";
+    auto pct = [](float v) { return std::format("{:g}", std::round(v * 1000) / 10); };
+    for (const GradientMarker& m : def.colors) {
+        const std::string color = m.source == GradientMarker::Source::Foreground ? "foreground"
+            : m.source == GradientMarker::Source::Background                     ? "background"
+                                                                                 : std::format("#{:06x}", m.color.Rgb());
+        out += std::format("color {} {} {}\n", pct(m.position), pct(m.midpoint), color);
+    }
+    for (const GradientMarker& m : def.alphas)
+        out += std::format("alpha {} {} {}\n", pct(m.position), pct(m.midpoint), m.opacity);
+    return out;
+}
+
+bool ReadGradientDef(const std::string& text, std::string& name, GradientDef& def)
+{
+    def = {};
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        std::istringstream words(line);
+        std::string key;
+        words >> key;
+        if (key == "name") {
+            std::getline(words >> std::ws, name);
+            continue;
+        }
+        if (key != "color" && key != "alpha")
+            continue;
+        GradientMarker m;
+        std::string value;
+        if (!(words >> m.position >> m.midpoint >> value))
+            continue;
+        m.position = std::clamp(m.position / 100, 0.f, 1.f);
+        m.midpoint = std::clamp(m.midpoint / 100, 0.01f, 0.99f);
+        if (key == "alpha") {
+            m.opacity = std::clamp(std::atoi(value.c_str()), 0, 100);
+            def.alphas.push_back(m);
+            continue;
+        }
+        if (value == "foreground")
+            m.source = GradientMarker::Source::Foreground;
+        else if (value == "background")
+            m.source = GradientMarker::Source::Background;
+        else if (value.size() == 7 && value[0] == '#')
+            m.color = Rgba::FromRgb(unsigned(std::strtoul(value.c_str() + 1, nullptr, 16)));
+        else
+            continue;
+        def.colors.push_back(m);
+    }
+    auto byPosition = [](const GradientMarker& a, const GradientMarker& b) { return a.position < b.position; };
+    std::stable_sort(def.colors.begin(), def.colors.end(), byPosition);
+    std::stable_sort(def.alphas.begin(), def.alphas.end(), byPosition);
+    if (def.alphas.empty())
+        def.alphas = {GradientMarker{}, GradientMarker{1}};
+    return !def.colors.empty();
+}
+
+std::string WriteGgr(const Gradient& gradient, Rgba foreground, Rgba background)
+{
+    // Straight segments between the stops at these colours.
+    const Gradient g = gradient.WithColors(foreground, background);
+    std::string out = "GIMP Gradient\nName: " + gradient.name + "\n";
+    std::vector<GradientStop> stops = g.stops;
+    if (stops.size() < 2)
+        stops = {{0, g.At(0)}, {1, g.At(1)}};
+    out += std::to_string(stops.size() - 1) + "\n";
+    for (size_t i = 0; i + 1 < stops.size(); ++i) {
+        const GradientStop &a = stops[i], &b = stops[i + 1];
+        out += std::format("{:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} 0 0\n", a.position, (a.position + b.position) / 2,
+            b.position, a.color.r / 255.0, a.color.g / 255.0, a.color.b / 255.0, a.color.a / 255.0, b.color.r / 255.0, b.color.g / 255.0,
+            b.color.b / 255.0, b.color.a / 255.0);
+    }
+    return out;
 }
 
 std::vector<Gradient> LoadGradients(const std::string& dir)
@@ -263,14 +520,31 @@ std::vector<Gradient> LoadGradients(const std::string& dir)
     std::vector<Gradient> out;
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (entry.path().extension() != ".ggr")
-            continue;
-        std::ifstream in(entry.path());
+        const std::filesystem::path& path = entry.path();
         Gradient g;
-        if (!ReadGgr(in, g))
+        if (path.extension() == ".gradient") {
+            std::ifstream in(path);
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            std::string name;
+            GradientDef def;
+            if (!ReadGradientDef(text, name, def))
+                continue;
+            g = BuildGradient(name.empty() ? path.stem().string() : name, def, {0, 0, 0, 255}, {255, 255, 255, 255});
+        } else if (path.extension() == ".ggr") {
+            std::filesystem::path own = path;
+            own.replace_extension(".gradient");
+            if (std::filesystem::exists(own, ec))
+                continue;
+            std::ifstream in(path);
+            if (!ReadGgr(in, g))
+                continue;
+            if (g.name.empty())
+                g.name = path.stem().string();
+            g.def = DefFromGradient(g);
+        } else {
             continue;
-        if (g.name.empty())
-            g.name = entry.path().stem().string();
+        }
+        g.file = path.string();
         out.push_back(std::move(g));
     }
     std::sort(out.begin(), out.end(), [](const Gradient& a, const Gradient& b) {

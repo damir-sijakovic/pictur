@@ -10,7 +10,12 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GLFW REQUIRED IMPORTED_TARGET glfw3)
-pkg_check_modules(GLES REQUIRED IMPORTED_TARGET glesv2)
+if(WIN32)
+    # Windows has no OpenGL ES of its own: ANGLE (libEGL.dll, libGLESv2.dll) draws it with Direct3D.
+    pkg_check_modules(GLES REQUIRED IMPORTED_TARGET angleproject)
+else()
+    pkg_check_modules(GLES REQUIRED IMPORTED_TARGET glesv2)
+endif()
 
 # --- vendor: nanovgx2 ---------------------------------------------------------
 set(NANOVGX_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
@@ -39,7 +44,9 @@ target_compile_options(sqlite3 PRIVATE -w)
 # --- image document library (no UI) ----------------------------------------------
 add_library(pictur_doc STATIC
     src/app/Config.cpp
+    src/app/Platform.cpp
     src/doc/Blend.cpp
+    src/doc/Channels.cpp
     src/doc/Document.cpp
     src/doc/Deform.cpp
     src/doc/Gradient.cpp
@@ -120,6 +127,7 @@ add_executable(pictur
     src/ui/ToolOptions.cpp
     src/ui/CanvasController.cpp
     src/ui/FileDialog.cpp
+    src/ui/GradientEditor.cpp
     src/ui/LayerPalette.cpp
     src/ui/ColorDialog.cpp
     src/ui/StylePalette.cpp
@@ -145,3 +153,11 @@ target_compile_definitions(pictur PRIVATE
     PICTUR_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(pictur PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(pictur PRIVATE RmlUi::RmlUi nanovgx2 pugixml::pugixml sqlite3 pictur_doc PkgConfig::GLFW PkgConfig::GLES)
+if(WIN32)
+    # A window, no console; the program icon when package-windows.sh made one (pictur.ico in the build folder).
+    set_target_properties(pictur PROPERTIES WIN32_EXECUTABLE TRUE)
+    if(EXISTS ${CMAKE_BINARY_DIR}/pictur.ico)
+        file(WRITE ${CMAKE_BINARY_DIR}/pictur.rc "1 ICON \"${CMAKE_BINARY_DIR}/pictur.ico\"\n")
+        target_sources(pictur PRIVATE ${CMAKE_BINARY_DIR}/pictur.rc)
+    endif()
+endif()

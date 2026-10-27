@@ -5,3 +5,4 @@ vendor/nanovgx2/build/
 .cache/
 compile_commands.json
 orginal_install/
+dist/

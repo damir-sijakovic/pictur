@@ -1,6 +1,7 @@
 #include "gfx/FontLibrary.hpp"
 
 #include "app/Config.hpp"
+#include "app/Platform.hpp"
 
 #include <nanovgx.h>
 
@@ -163,14 +164,14 @@ void FontLibrary::Scan()
         return;
     scanned_ = true;
     std::vector<std::string> dirs;
-    std::string list = Conf().String("files.font_dir", "/usr/share/fonts");
+    std::string list = Conf().String("files.font_dir", platform::DefaultFontDirs());
     std::istringstream in(list);
-    for (std::string dir; std::getline(in, dir, ':');) {
+    for (std::string dir; std::getline(in, dir, platform::ListSeparator());) {
         // Quotes around the path are allowed.
         dir.erase(0, dir.find_first_not_of(" \t\"'"));
         dir.erase(dir.find_last_not_of(" \t\"'") + 1);
-        if (dir.starts_with("~/") && std::getenv("HOME"))
-            dir = std::string(std::getenv("HOME")) + dir.substr(1);
+        if (dir.starts_with("~/"))
+            dir = (platform::HomeDir() / dir.substr(2)).string();
         if (!dir.empty())
             dirs.push_back(dir);
     }

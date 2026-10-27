@@ -1,6 +1,7 @@
 #include "doc/Adjust.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -370,6 +371,72 @@ void ApplyOp(std::vector<Rgba>& px, const PixelOp& op)
         p = op(p);
         p.a = a;
     }
+}
+
+namespace {
+
+// Calls f for each counted pixel of the current layer: inside the selection, not clear.
+template <typename F>
+void ForCounted(Document& doc, F f)
+{
+    const IRect area = doc.EditArea();
+    const Layer& layer = doc.Current();
+    for (int y = area.y0; y < area.y1; ++y)
+        for (int x = area.x0; x < area.x1; ++x) {
+            const Rgba p = layer.px[size_t(y) * doc.Width() + x];
+            if (p.a != 0 && doc.SelectionAt(x, y) != 0)
+                f(p);
+        }
+}
+
+int Brightness(Rgba p)
+{
+    return (p.r * 299 + p.g * 587 + p.b * 114 + 500) / 1000;
+}
+
+} // namespace
+
+PixelOp EqualizeOp(Document& doc)
+{
+    std::array<uint64_t, 256> histogram{};
+    uint64_t total = 0;
+    ForCounted(doc, [&](Rgba p) {
+        ++histogram[size_t(Brightness(p))];
+        ++total;
+    });
+    // Each brightness to where its share of the pixels below it puts it.
+    std::array<int, 256> to{};
+    uint64_t below = 0;
+    const uint64_t first = [&] {
+        for (uint64_t n : histogram)
+            if (n)
+                return n;
+        return uint64_t(0);
+    }();
+    for (int v = 0; v < 256; ++v) {
+        below += histogram[size_t(v)];
+        to[size_t(v)] = total > first ? int(std::lround(255.0 * double(below - first) / double(total - first))) : v;
+    }
+    return [to](Rgba p) {
+        const int d = to[size_t(Brightness(p))] - Brightness(p);
+        auto ch = [d](uint8_t c) { return uint8_t(std::clamp(c + d, 0, 255)); };
+        return Rgba{ch(p.r), ch(p.g), ch(p.b), p.a};
+    };
+}
+
+PixelOp StretchOp(Document& doc)
+{
+    int lo = 255, hi = 0;
+    ForCounted(doc, [&](Rgba p) {
+        lo = std::min({lo, int(p.r), int(p.g), int(p.b)});
+        hi = std::max({hi, int(p.r), int(p.g), int(p.b)});
+    });
+    if (hi <= lo)
+        return [](Rgba p) { return p; };
+    return [lo, hi](Rgba p) {
+        auto ch = [&](uint8_t c) { return uint8_t(std::clamp(int(std::lround((c - lo) * 255.0 / (hi - lo))), 0, 255)); };
+        return Rgba{ch(p.r), ch(p.g), ch(p.b), p.a};
+    };
 }
 
 IRect AdjustLayer(Document& doc, const std::vector<Rgba>& original, const PixelOp& op)

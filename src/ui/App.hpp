@@ -12,6 +12,7 @@
 #include "ui/AdjustDialogs.hpp"
 #include "ui/ImageDialogs.hpp"
 #include "ui/PaletteDialogs.hpp"
+#include "ui/GradientEditor.hpp"
 #include "ui/SwatchPalette.hpp"
 #include "ui/HistogramPalette.hpp"
 #include "ui/ColorSchemeDialog.hpp"
@@ -208,6 +209,7 @@ private:
     std::unique_ptr<LayerPalette> layers_;
     std::unique_ptr<ColorDialog> colors_;
     std::unique_ptr<StylePalette> styles_;
+    std::unique_ptr<GradientEditor> gradientEditor_;
     std::unique_ptr<VectorDialog> vector_;
     std::unique_ptr<ImageDialogs> imageDialogs_;
     std::unique_ptr<AdjustDialogs> adjust_;
@@ -245,6 +247,31 @@ private:
     std::string tubeDir_;
     void LoadTubes();  // reads resources/tubes into the Picture Tube list
     void ImportTube(); // Import .tub file: converts a Paint Shop Pro tube into resources/tubes
+    // Colors > Decrease Color Depth > 2 Colors.
+    static bool IsLayerAddingCommand(const std::string& cmd); // new, duplicated, promoted, pasted and adjustment layers
+    void ShowUiScale(); // the UI Scale menu's tick
+    void ShowDepth2Dialog();
+    void SyncDepth2Dialog(); // the error diffusion kinds follow the reduction method
+    void ApplyDepth2Dialog();
+    // Colors > Decrease Color Depth > 16 Colors and 256 Colors (one dialog).
+    void ShowDepthDialog(int colors);
+    void SyncDepthDialog(); // what PSP allows with the chosen palette and method
+    void ApplyDepthDialog();
+    int depthColors_ = 256;
+    // Colors > Decrease Color Depth > 32K Colors and 64K Colors (one dialog).
+    void ShowHighColorDialog(bool sixtyFourK);
+    void ApplyHighColorDialog();
+    bool highColor64_ = false;
+    // Colors > Decrease Color Depth > X Colors.
+    void ShowXColorsDialog();
+    void SyncXColorsDialog();
+    void ApplyXColorsDialog();
+    // Colors > Load Palette and Save Palette (GIMP .gpl and PSP .pal files; resources/palettes to begin with).
+    std::string PaletteFolder() const;
+    void ShowLoadPalette();
+    void ApplyLoadedPalette();
+    void ShowSavePalette();
+    std::vector<doc::Rgba> loadedPalette_;
     std::map<std::string, std::unique_ptr<doc::Tube>> tubes_; // loaded picture tubes by name
     std::map<std::string, std::pair<std::string, int>> tubeThumbs_; // painter slot -> (what it shows, NanoVG image)
     std::string tubeDialogName_;

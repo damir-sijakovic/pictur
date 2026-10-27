@@ -660,7 +660,7 @@
             <div id="gd-preview" paint="gradient-preview" status="Drag to set the angle (Linear) or the centre."/>
             <div id="gd-drop" icon="filled/caret-down" tip="Choose a gradient"/>
         </div>
-        <div class="button" disabled="" style="left: 23px; top: 124px; width: 74px; height: 23px;" tip="Gradient editor (not available yet)">Edit...</div>
+        <div class="button" cmd="grad.edit" style="left: 23px; top: 124px; width: 74px; height: 23px;" status="Change this gradient, or make, import and export gradients.">Edit...</div>
         <div class="checkrow" style="left: 9px; top: 157px;"><input type="checkbox" class="checkbox" id="gd-invert"/><span>Invert gradient</span></div>
         <div class="cd-flabel" id="gd-h-label" style="left: 120px; top: 34px; width: 72px;">Horizontal:</div>
         <div style="left: 199px; top: 29px;"><div class="numedit" id="gd-h" value="50" min="0" max="100" style="width: 55px;"/></div>
@@ -740,6 +740,145 @@
         <div class="button default" cmd="dialog.ok" style="left: 295px; top: 11px; width: 75px; height: 23px;">OK</div>
         <div class="button" cmd="dialog.cancel" style="left: 295px; top: 41px; width: 75px; height: 23px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 295px; top: 70px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-depth2" style="width: 452px;">
+    <div class="caption"><div class="ctitle">Decrease Color Depth - 2 Colors</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="dd2-body" style="position: relative; height: 188px; padding: 0;">
+        <fieldset style="left: 9px; top: 11px; width: 132px; height: 138px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Palette component</div></fieldset>
+        <div class="checkrow" id="dd2-grey-row" style="left: 18px; top: 30px;"><input type="radio" class="radio" paint="radio" name="dd2-comp" value="0" id="dd2-grey" checked=""/><span>Grey <u>v</u>alues</span></div>
+        <div class="checkrow" id="dd2-red-row" style="left: 18px; top: 59px;"><input type="radio" class="radio" paint="radio" name="dd2-comp" value="1" id="dd2-red"/><span><u>R</u>ed components</span></div>
+        <div class="checkrow" id="dd2-green-row" style="left: 18px; top: 90px;"><input type="radio" class="radio" paint="radio" name="dd2-comp" value="2" id="dd2-green"/><span><u>G</u>reen components</span></div>
+        <div class="checkrow" id="dd2-blue-row" style="left: 18px; top: 121px;"><input type="radio" class="radio" paint="radio" name="dd2-comp" value="3" id="dd2-blue"/><span><u>B</u>lue components</span></div>
+        <fieldset style="left: 155px; top: 11px; width: 146px; height: 138px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Reduction method</div></fieldset>
+        <div class="checkrow" id="dd2-nearest-row" style="left: 168px; top: 30px;"><input type="radio" class="radio" paint="radio" name="dd2-method" value="0" id="dd2-nearest" checked=""/><span><u>N</u>earest color</span></div>
+        <div class="checkrow" id="dd2-ordered-row" style="left: 168px; top: 49px;"><input type="radio" class="radio" paint="radio" name="dd2-method" value="1" id="dd2-ordered"/><span>Ordered <u>d</u>ither</span></div>
+        <div class="checkrow" id="dd2-error-row" style="left: 168px; top: 68px;"><input type="radio" class="radio" paint="radio" name="dd2-method" value="2" id="dd2-error"/><span><u>E</u>rror diffusion</span></div>
+        <div class="checkrow" id="dd2-floyd-row" style="left: 183px; top: 89px;"><input type="radio" class="radio" paint="radio" name="dd2-diff" value="0" id="dd2-floyd" checked=""/><span><u>F</u>loyd-Steinberg</span></div>
+        <div class="checkrow" id="dd2-burkes-row" style="left: 183px; top: 108px;"><input type="radio" class="radio" paint="radio" name="dd2-diff" value="1" id="dd2-burkes"/><span>B<u>u</u>rkes</span></div>
+        <div class="checkrow" id="dd2-stucki-row" style="left: 183px; top: 127px;"><input type="radio" class="radio" paint="radio" name="dd2-diff" value="2" id="dd2-stucki"/><span><u>S</u>tucki</span></div>
+        <fieldset style="left: 312px; top: 11px; width: 132px; height: 138px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Palette weight</div></fieldset>
+        <div class="checkrow" id="dd2-weighted-row" style="left: 324px; top: 30px;"><input type="radio" class="radio" paint="radio" name="dd2-weight" value="1" id="dd2-weighted" checked=""/><span><u>W</u>eighted</span></div>
+        <div class="checkrow" id="dd2-nonweighted-row" style="left: 324px; top: 59px;"><input type="radio" class="radio" paint="radio" name="dd2-weight" value="0" id="dd2-nonweighted"/><span>Non-we<u>i</u>ghted</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 86px; top: 157px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 185px; top: 157px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 284px; top: 157px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<!-- Decrease Color Depth - 16 Colors / 256 Colors (App fills the title and the third palette) -->
+<div class="dialog active" id="dlg-depthn" style="width: 462px;">
+    <div class="caption"><div class="ctitle" id="dn-title">Decrease Color Depth - 256 Colors</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="dn-body" style="position: relative; height: 160px; padding: 0;">
+        <fieldset style="left: 11px; top: 5px; width: 152px; height: 109px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Palette</div></fieldset>
+        <div class="checkrow" id="dn-median-row" style="left: 20px; top: 26px;"><input type="radio" class="radio" paint="radio" name="dn-pal" value="0" id="dn-median" checked=""/><span>Optimized <u>M</u>edian Cut</span></div>
+        <div class="checkrow" id="dn-octree-row" style="left: 20px; top: 54px;"><input type="radio" class="radio" paint="radio" name="dn-pal" value="1" id="dn-octree"/><span>Optimized <u>O</u>ctree</span></div>
+        <div class="checkrow" id="dn-standard-row" style="left: 20px; top: 82px;"><input type="radio" class="radio" paint="radio" name="dn-pal" value="2" id="dn-standard"/><span id="dn-standard-label"><u>S</u>tandard / Web-safe</span></div>
+        <fieldset style="left: 170px; top: 5px; width: 113px; height: 109px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Reduction method</div></fieldset>
+        <div class="checkrow" id="dn-nearest-row" style="left: 180px; top: 26px;"><input type="radio" class="radio" paint="radio" name="dn-method" value="0" id="dn-nearest" checked=""/><span><u>N</u>earest color</span></div>
+        <div class="checkrow" id="dn-ordered-row" style="left: 180px; top: 54px;"><input type="radio" class="radio" paint="radio" name="dn-method" value="1" id="dn-ordered"/><span>Ordered <u>d</u>ither</span></div>
+        <div class="checkrow" id="dn-error-row" style="left: 180px; top: 82px;"><input type="radio" class="radio" paint="radio" name="dn-method" value="2" id="dn-error"/><span><u>E</u>rror diffusion</span></div>
+        <fieldset style="left: 290px; top: 5px; width: 162px; height: 109px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Options</div></fieldset>
+        <div class="checkrow" id="dn-boost-row" style="left: 298px; top: 22px;"><input type="checkbox" class="checkbox" id="dn-boost"/><span><u>B</u>oost marked colors by:</span></div>
+        <input type="text" class="text" id="dn-boostby" value="1" style="left: 314px; top: 44px; width: 40px; height: 20px;"/>
+        <div id="dn-boost-range" style="left: 386px; top: 47px;">(1 to 10)</div>
+        <div class="checkrow" id="dn-windows-row" style="left: 298px; top: 72px;"><input type="checkbox" class="checkbox" id="dn-windows"/><span><u>I</u>nclude Windows' colors</span></div>
+        <div class="checkrow" id="dn-bleed-row" style="left: 298px; top: 93px;"><input type="checkbox" class="checkbox" id="dn-bleed"/><span><u>R</u>educe color bleeding</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 91px; top: 128px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 190px; top: 128px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 289px; top: 128px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<!-- Decrease Color Depth - 32K Colors / 64K Colors (App fills the title) -->
+<div class="dialog active" id="dlg-depthk" style="width: 246px;">
+    <div class="caption"><div class="ctitle" id="dk-title">Decrease Color Depth-32K Colors</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="dk-body" style="position: relative; height: 98px; padding: 0;">
+        <fieldset style="left: 7px; top: 9px; width: 230px; height: 46px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Reduction method</div></fieldset>
+        <div class="checkrow" style="left: 17px; top: 28px;"><input type="radio" class="radio" paint="radio" name="dk-method" value="0" id="dk-nearest" checked=""/><span><u>N</u>earest color</span></div>
+        <div class="checkrow" style="left: 132px; top: 28px;"><input type="radio" class="radio" paint="radio" name="dk-method" value="1" id="dk-error"/><span>Error <u>d</u>iffusion</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 7px; top: 67px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 85px; top: 67px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 163px; top: 67px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<div class="dialog active" id="dlg-depthx" style="width: 346px;">
+    <div class="caption"><div class="ctitle">Decrease Color Depth - X Colors</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="dx-body" style="position: relative; height: 222px; padding: 0;">
+        <fieldset style="left: 11px; top: 11px; width: 150px; height: 120px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Palette</div></fieldset>
+        <div style="left: 20px; top: 26px;">N<u>u</u>mber of colors:</div>
+        <div class="numedit" id="dx-count" value="256" min="2" max="256" style="left: 20px; top: 42px;"/>
+        <div style="left: 100px; top: 46px;">(2-256)</div>
+        <div class="checkrow" id="dx-median-row" style="left: 21px; top: 81px;"><input type="radio" class="radio" paint="radio" name="dx-pal" value="0" id="dx-median" checked=""/><span>Optimized <u>M</u>edian Cut</span></div>
+        <div class="checkrow" id="dx-standard-row" style="left: 21px; top: 101px;"><input type="radio" class="radio" paint="radio" name="dx-pal" value="2" id="dx-standard"/><span><u>S</u>tandard / Web-safe</span></div>
+        <fieldset style="left: 174px; top: 11px; width: 162px; height: 120px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Options</div></fieldset>
+        <div class="checkrow" id="dx-boost-row" style="left: 183px; top: 28px;"><input type="checkbox" class="checkbox" id="dx-boost"/><span><u>B</u>oost marked colors by:</span></div>
+        <input type="text" class="text" id="dx-boostby" value="1" style="left: 198px; top: 49px; width: 40px; height: 20px;"/>
+        <div id="dx-boost-range" style="left: 261px; top: 52px;">(1 to 10)</div>
+        <div class="checkrow" id="dx-windows-row" style="left: 183px; top: 75px;"><input type="checkbox" class="checkbox" id="dx-windows"/><span><u>I</u>nclude Windows colors</span></div>
+        <div class="checkrow" id="dx-bleed-row" style="left: 183px; top: 101px;"><input type="checkbox" class="checkbox" id="dx-bleed"/><span><u>R</u>educe color bleeding</span></div>
+        <fieldset style="left: 11px; top: 140px; width: 325px; height: 41px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Reduction method</div></fieldset>
+        <div class="checkrow" id="dx-nearest-row" style="left: 32px; top: 155px;"><input type="radio" class="radio" paint="radio" name="dx-method" value="0" id="dx-nearest" checked=""/><span><u>N</u>earest color</span></div>
+        <div class="checkrow" id="dx-error-row" style="left: 181px; top: 155px;"><input type="radio" class="radio" paint="radio" name="dx-method" value="2" id="dx-error"/><span><u>E</u>rror diffusion</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 35px; top: 190px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 134px; top: 190px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 233px; top: 190px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<!-- Load Palette: how the chosen palette is applied (PSP shows this beside its file dialog) -->
+<div class="dialog active" id="dlg-loadpal" style="width: 300px;">
+    <div class="caption"><div class="ctitle" id="lp-title">Load Palette</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="lp-body" style="position: relative; height: 128px; padding: 0;">
+        <div id="lp-file" style="left: 11px; top: 8px; width: 278px;"></div>
+        <fieldset style="left: 11px; top: 28px; width: 190px; height: 88px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Apply palette using</div></fieldset>
+        <div class="checkrow" id="lp-nearest-row" style="left: 20px; top: 46px;"><input type="radio" class="radio" paint="radio" name="lp-mode" value="0" id="lp-nearest" checked=""/><span>Ne<u>a</u>rest color matching</span></div>
+        <div class="checkrow" id="lp-error-row" style="left: 20px; top: 68px;"><input type="radio" class="radio" paint="radio" name="lp-mode" value="1" id="lp-error"/><span><u>E</u>rror diffusion dithering</span></div>
+        <div class="checkrow" id="lp-maintain-row" style="left: 20px; top: 90px;"><input type="radio" class="radio" paint="radio" name="lp-mode" value="2" id="lp-maintain"/><span><u>M</u>aintain indexes</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 214px; top: 34px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 214px; top: 63px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 214px; top: 92px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<!-- Gradient Editor (GradientEditor.cpp) -->
+<div class="dialog active" id="dlg-gradedit" style="width: 462px;">
+    <div class="caption"><div class="ctitle">Gradient Editor</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="ge-body" style="position: relative; height: 424px; padding: 0;">
+        <fieldset style="left: 5px; top: 5px; width: 452px; height: 151px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Types</div></fieldset>
+        <div id="ge-list" style="left: 27px; top: 26px; width: 234px; height: 114px;"></div>
+        <div class="button" cmd="ge.new" style="left: 276px; top: 33px; width: 75px; height: 23px;"><u>N</u>ew...</div>
+        <div class="button" cmd="ge.copy" style="left: 365px; top: 33px; width: 75px; height: 23px;"><u>C</u>opy...</div>
+        <div class="button" id="ge-rename" cmd="ge.rename" style="left: 276px; top: 72px; width: 75px; height: 23px;"><u>R</u>ename...</div>
+        <div class="button" id="ge-delete" cmd="ge.delete" style="left: 365px; top: 72px; width: 75px; height: 23px;"><u>D</u>elete</div>
+        <div class="button" cmd="ge.import" style="left: 276px; top: 110px; width: 75px; height: 23px;"><u>I</u>mport...</div>
+        <div class="button" cmd="ge.export" style="left: 365px; top: 110px; width: 75px; height: 23px;"><u>E</u>xport...</div>
+        <fieldset style="left: 5px; top: 159px; width: 452px; height: 101px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Gradient</div></fieldset>
+        <div style="left: 14px; top: 178px;"><u>F</u>ore:</div>
+        <div id="ge-fore" source="fore" paint="ge-source" style="left: 59px; top: 174px; width: 22px; height: 21px;" status="The chosen marker takes the foreground color."/>
+        <div style="left: 14px; top: 206px;"><u>B</u>ack:</div>
+        <div id="ge-back" source="back" paint="ge-source" style="left: 59px; top: 202px; width: 22px; height: 21px;" status="The chosen marker takes the background color."/>
+        <div style="left: 14px; top: 234px;">C<u>u</u>stom:</div>
+        <div id="ge-custom" source="custom" paint="ge-source" style="left: 59px; top: 230px; width: 22px; height: 21px;" status="The chosen marker has a color of its own."/>
+        <div id="ge-swatch" paint="ge-swatch" class="ge-swatchbox" style="left: 92px; top: 230px; width: 39px; height: 21px;" status="Click to choose the marker's own color."/>
+        <div style="left: 92px; top: 178px;"><u>L</u>ocation:</div>
+        <div class="numedit" id="ge-loc" value="0" min="0" max="100" style="left: 92px; top: 196px; width: 50px;"/>
+        <div style="left: 145px; top: 200px;">%</div>
+        <div id="ge-cbar" paint="ge-cbar" style="left: 158px; top: 194px; width: 290px; height: 58px;" status="Click below the bar to add a color marker; drag one to move it, or down off the bar to delete it. Drag a diamond to move the midpoint."/>
+        <fieldset style="left: 5px; top: 263px; width: 452px; height: 76px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Transparency</div></fieldset>
+        <div style="left: 14px; top: 280px;"><u>O</u>pacity:</div>
+        <div class="numedit" id="ge-opacity" value="100" min="0" max="100" style="left: 14px; top: 298px; width: 55px;"/>
+        <div style="left: 90px; top: 280px;">Loc<u>a</u>tion:</div>
+        <div class="numedit" id="ge-aloc" value="0" min="0" max="100" style="left: 90px; top: 298px; width: 50px;"/>
+        <div style="left: 143px; top: 302px;">%</div>
+        <div id="ge-abar" paint="ge-abar" style="left: 158px; top: 278px; width: 290px; height: 58px;" status="Click below the bar to add a transparency marker; drag one to move it, or down off the bar to delete it. Black is clear, white opaque."/>
+        <fieldset style="left: 5px; top: 345px; width: 452px; height: 41px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Result</div></fieldset>
+        <div id="ge-result" paint="ge-result" style="left: 164px; top: 361px; width: 278px; height: 15px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 89px; top: 393px; width: 75px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 192px; top: 393px; width: 75px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 296px; top: 393px; width: 75px; height: 23px;">Help</div>
     </div>
 </div>
 

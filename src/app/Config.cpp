@@ -1,5 +1,7 @@
 #include "app/Config.hpp"
 
+#include "app/Platform.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -60,9 +62,7 @@ Config& Conf()
 
 void Config::Load(const std::string& where)
 {
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    const char* home = std::getenv("HOME");
-    const fs::path dir = !where.empty() ? fs::path(where) : (xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config") / "pictur";
+    const fs::path dir = !where.empty() ? fs::path(where) : platform::ConfigDir();
     path_ = (dir / "pictur.conf").string();
 
     std::error_code ec;

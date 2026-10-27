@@ -105,6 +105,13 @@ PixelOp ColorizeOp(int hue, int saturation);
 void RgbToHsl(float r, float g, float b, float& h, float& s, float& l);
 void HslToRgb(float h, float s, float l, float& r, float& g, float& b);
 
+// Colors > Histogram Functions, made from the current layer's pixels inside the selection (all of them when
+// there is none; clear pixels not counted):
+//  - Equalize: the brightness spread evenly over 0..255 (each pixel's channels all move by the same amount);
+//  - Stretch: the darkest channel level to 0 and the lightest to 255, every channel alike.
+PixelOp EqualizeOp(Document& doc);
+PixelOp StretchOp(Document& doc);
+
 void ApplyOp(std::vector<Rgba>& px, const PixelOp& op);
 
 // The current layer becomes 'original' (the layer as it was) through the operation inside the edit area,

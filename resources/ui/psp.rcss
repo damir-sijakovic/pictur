@@ -532,6 +532,7 @@ tab[disabled] { text-emboss: disabled; }
 /* disabled check boxes (Tool Options tablet options for non-painting tools) */
 input.checkbox[disabled] { background-color: $face; }
 .checkrow.disabled span { text-emboss: disabled; }
+.disabled-text { text-emboss: disabled; }
 
 /* ---- Styles flyout ---------------------------------------------------------- */
 #texture-flyout { position: absolute; display: none; flex-direction: row; bevel: raised; background-color: $face; padding: 2px; z-index: 1700; }
@@ -601,6 +602,23 @@ input.checkbox[disabled] { background-color: $face; }
 #rt-body > div, #rt-body > input, #rt-body > fieldset,
 #cs-body > div, #cs-body > input, #cs-body > fieldset,
 #rs-body > div, #rs-body > input, #rs-body > fieldset, #rs-body > select { position: absolute; }
+/* Decrease Color Depth - 2 Colors */
+#dd2-body > div, #dd2-body > fieldset { position: absolute; }
+/* Decrease Color Depth - 16 / 256 Colors */
+#dn-body > div, #dn-body > fieldset, #dn-body > input { position: absolute; }
+/* Decrease Color Depth - 32K / 64K Colors */
+#dk-body > div, #dk-body > fieldset { position: absolute; }
+/* Decrease Color Depth - X Colors */
+#dx-body > div, #dx-body > fieldset, #dx-body > input { position: absolute; }
+/* Load Palette */
+#lp-body > div, #lp-body > fieldset { position: absolute; }
+#lp-file { white-space: nowrap; overflow: hidden; }
+/* Gradient Editor */
+#ge-body > div, #ge-body > fieldset { position: absolute; }
+#ge-list { bevel: sunken; padding: 2px; box-sizing: border-box; background-color: $window; color: $windowtext; overflow: auto; }
+.ge-row { height: 16px; padding: 0 3px; white-space: nowrap; }
+.ge-row.sel { background-color: $selected; color: $selectedtext; }
+.ge-swatchbox { bevel: sunken; }
 input.radio { width: 12px; height: 12px; }
 .checkrow input.radio { margin-right: 6px; }
 .rs-legend { background-color: $face; padding: 0 3px 0 2px; }

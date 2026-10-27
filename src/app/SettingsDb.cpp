@@ -1,5 +1,7 @@
 #include "app/SettingsDb.hpp"
 
+#include "app/Platform.hpp"
+
 #include <sqlite3.h>
 
 #include <cstdio>
@@ -17,16 +19,12 @@ constexpr int kSchemaVersion = 1;
 
 fs::path ExecutableDir()
 {
-    std::error_code ec;
-    const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-    return ec ? fs::path() : exe.parent_path();
+    return platform::ExecutablePath().parent_path();
 }
 
 fs::path ConfigDir()
 {
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    const char* home = std::getenv("HOME");
-    return (xdg && *xdg ? fs::path(xdg) : fs::path(home ? home : ".") / ".config") / "pictur";
+    return platform::ConfigDir();
 }
 
 // RAII prepared statement.

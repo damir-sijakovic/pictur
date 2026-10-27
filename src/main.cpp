@@ -15,13 +15,17 @@
 
 #include "gfx/NvgFontEngine.hpp"
 #include "app/Config.hpp"
+#include "app/Platform.hpp"
+#include "app/UiScale.hpp"
 #include "app/SettingsDb.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/SvgIcons.hpp"
 #include "ui/App.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -140,6 +144,9 @@ void OnCursorPos(GLFWwindow* window, double x, double y)
         mods |= GLFW_MOD_SHIFT;
     if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS)
         mods |= GLFW_MOD_CONTROL;
+    // The interface is laid out UiScale() times smaller than the window.
+    x /= pictur::UiScale();
+    y /= pictur::UiScale();
     if (g.app)
         g.app->OnRawMouseMove(float(x), float(y));
     g.context->ProcessMouseMove(int(x), int(y), RmlGLFW::ConvertKeyModifiers(mods));
@@ -165,9 +172,15 @@ void OnCursorEnter(GLFWwindow*, int entered)
     RmlGLFW::ProcessCursorEnterCallback(g.context, entered);
 }
 
+// The layout size: the window's at UiScale().
+Rml::Vector2i LayoutSize(int width, int height)
+{
+    return {int(std::lround(width / pictur::UiScale())), int(std::lround(height / pictur::UiScale()))};
+}
+
 void OnWindowSize(GLFWwindow*, int width, int height)
 {
-    g.context->SetDimensions({width, height});
+    g.context->SetDimensions(LayoutSize(width, height));
 }
 
 
@@ -292,31 +305,47 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
     return true;
 }
 
-// The project folder: the nearest folder above the executable that holds resources/, so a build works
-// wherever the disk is mounted. Falls back to the folder it was built in.
-std::filesystem::path ProjectRoot()
+// A path from the command line: relative ones from the folder Pictur was started in, which an AppImage's
+// launcher leaves in $OWD before changing folder.
+std::string ArgumentPath(const char* arg)
+{
+    const std::filesystem::path path(arg);
+    const char* owd = std::getenv("OWD");
+    return path.is_relative() && owd && *owd ? (std::filesystem::path(owd) / path).string() : path.string();
+}
+
+// The resources folder: $PICTUR_RESOURCES; else the nearest resources/ beside or above the executable (a build
+// in the project, or Pictur unpacked with its resources), or ../share/pictur/resources (installed, and the
+// AppImage). Falls back to the folder it was built from.
+std::filesystem::path ResourceDir()
 {
     std::error_code ec;
-    for (std::filesystem::path dir = std::filesystem::canonical("/proc/self/exe", ec).parent_path(); !ec && !dir.empty();
-         dir = dir.parent_path()) {
-        if (std::filesystem::exists(dir / "resources/ui/main.rml"))
-            return dir;
-        if (dir == dir.root_path())
-            break;
+    auto valid = [&](const std::filesystem::path& dir) { return std::filesystem::exists(dir / "ui/main.rml", ec); };
+    if (const char* env = std::getenv("PICTUR_RESOURCES"); env && *env && valid(env))
+        return env;
+    const std::filesystem::path exe = pictur::platform::ExecutablePath();
+    if (!exe.empty()) {
+        if (valid(exe.parent_path().parent_path() / "share/pictur/resources"))
+            return exe.parent_path().parent_path() / "share/pictur/resources";
+        for (std::filesystem::path dir = exe.parent_path(); !dir.empty(); dir = dir.parent_path()) {
+            if (valid(dir / "resources"))
+                return dir / "resources";
+            if (dir == dir.root_path())
+                break;
+        }
     }
-    return PICTUR_SOURCE_DIR;
+    return std::filesystem::path(PICTUR_SOURCE_DIR) / "resources";
 }
 
 } // namespace
 
 int main(int argc, char** argv)
 {
-    const std::filesystem::path root = ProjectRoot();
-    const std::string resources = (root / "resources").string();
-    const std::string screenshot = argc > 2 && std::strcmp(argv[1], "--screenshot") == 0 ? argv[2] : "";
+    const std::string resources = ResourceDir().string();
+    const std::string screenshot = argc > 2 && std::strcmp(argv[1], "--screenshot") == 0 ? ArgumentPath(argv[2]) : "";
     std::vector<std::string> script;
     if (argc > 2 && std::strcmp(argv[1], "--script") == 0) {
-        std::ifstream in(argv[2]);
+        std::ifstream in(ArgumentPath(argv[2]));
         for (std::string line; std::getline(in, line);)
             if (!line.empty() && line[0] != '#')
                 script.push_back(line);
@@ -334,6 +363,10 @@ int main(int argc, char** argv)
         return 1;
     }
     glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
+#ifdef _WIN32
+    // Through EGL, so the context is ANGLE's (libEGL.dll beside pictur.exe), not the graphics driver's.
+    glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
+#endif
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
@@ -404,10 +437,15 @@ int main(int argc, char** argv)
 
         int ww, wh;
         glfwGetWindowSize(window, &ww, &wh);
-        g.context = Rml::CreateContext("main", {ww, wh});
+        pictur::UiScale() = std::clamp(std::atoi(pictur::Db().Get("ui.scale", "100").c_str()), 50, 300) / 100.f;
+        g.context = Rml::CreateContext("main", LayoutSize(ww, wh));
         Rml::Debugger::Initialise(g.context);
 
-        pictur::SvgIcons icons((root / "vendor/tabler-icons-main/icons").string());
+        // The icons: a packaged Pictur's resources/icons, or the project's tabler-icons.
+        std::filesystem::path iconDir = std::filesystem::path(resources) / "icons";
+        if (!std::filesystem::is_directory(iconDir))
+            iconDir = std::filesystem::path(resources).parent_path() / "vendor/tabler-icons-main/icons";
+        pictur::SvgIcons icons(iconDir.string());
         pictur::NvgRenderer renderer(vg, fonts, icons);
         pictur::RegisterPainters(renderer);
 
@@ -437,7 +475,7 @@ int main(int argc, char** argv)
                 ++i; // --script / --screenshot take a value
                 continue;
             }
-            app->OpenFile(argv[i]);
+            app->OpenFile(ArgumentPath(argv[i]));
         }
 
         glfwSetKeyCallback(window, OnKey);
@@ -479,8 +517,12 @@ int main(int argc, char** argv)
             glClearColor(0.83f, 0.82f, 0.78f, 1.f);
             glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
-            // NanoVG: orthographic projection, one unit per CSS pixel, scaled to the framebuffer.
+            // NanoVG: orthographic projection, one unit per CSS pixel, scaled to the framebuffer; the interface
+            // drawn UiScale() times larger (the layout follows a scale changed in Preferences).
+            if (g.context->GetDimensions() != LayoutSize(ww, wh))
+                g.context->SetDimensions(LayoutSize(ww, wh));
             nvgBeginFrame(vg, float(ww), float(wh), ww > 0 ? float(fbw) / float(ww) : 1.f);
+            nvgScale(vg, pictur::UiScale(), pictur::UiScale());
             renderer.Render(g.context);
             nvgEndFrame(vg);
             glFinish(); // so the timing includes the GPU work

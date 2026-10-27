@@ -1,5 +1,6 @@
 #include "ui/ImageDialogs.hpp"
 
+#include "app/Platform.hpp"
 #include "doc/Transform.hpp"
 #include "ui/ToolOptions.hpp"
 #include "ui/UiUtil.hpp"
@@ -36,8 +37,7 @@ int Half(int diff)
 // "Monday, October 19, 2026 5:50:50 PM", as PSP writes dates.
 std::string LongDate(std::time_t t)
 {
-    std::tm tm{};
-    localtime_r(&t, &tm);
+    const std::tm tm = platform::LocalTime(t);
     static const char* days[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     static const char* months[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
         "November", "December"};

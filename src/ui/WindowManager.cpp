@@ -34,6 +34,7 @@ constexpr float kZoomLevels[] = {1 / 16.f, 1 / 12.f, 1 / 10.f, 1 / 8.f, 1 / 6.f,
 
 std::string WindowManager::ZoomLabel(float zoom)
 {
+    zoom = ShownZoom(zoom);
     return zoom >= 1 ? std::format("{}:1", int(std::lround(zoom))) : std::format("1:{}", int(std::lround(1 / zoom)));
 }
 
@@ -41,9 +42,10 @@ float WindowManager::StepZoom(float zoom, int steps)
 {
     const int n = int(std::size(kZoomLevels));
     int i = 0;
+    zoom = ShownZoom(zoom);
     while (i < n - 1 && kZoomLevels[i] < zoom - 1e-4f)
         ++i;
-    return kZoomLevels[std::clamp(i + steps, 0, n - 1)];
+    return LayoutZoom(kZoomLevels[std::clamp(i + steps, 0, n - 1)]);
 }
 
 WindowManager::WindowManager(Rml::ElementDocument* doc, std::function<void()> onChanged)
@@ -107,7 +109,8 @@ WindowManager::Image* WindowManager::CreateImage(std::unique_ptr<doc::Document> 
     const Rml::Vector2f ws = WorkspaceSize();
     const float offset = float((images_.size() % 8) * 24);
     const float room = rulers_ ? kRuler : 0;
-    while (image->zoom > kZoomLevels[0] &&
+    image->zoom = LayoutZoom(1); // 1:1 on screen
+    while (ShownZoom(image->zoom) > kZoomLevels[0] + 1e-4f &&
            (float(width) * image->zoom > ws.x - offset - 2 * kFrame - room - 20 || float(height) * image->zoom > ws.y - offset - 2 * kFrame - kCaption - room - 20))
         image->zoom = StepZoom(image->zoom, -1);
     const float w = std::min(float(width) * image->zoom + 2 * kFrame + room, std::max(160.f, ws.x - offset - 4));

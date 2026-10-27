@@ -1,4 +1,6 @@
 #include "doc/Document.hpp"
+
+#include "app/Platform.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/JxlFile.hpp"
 #include "doc/Palette.hpp"
@@ -156,7 +158,7 @@ std::unique_ptr<Document> Document::Load(const std::string& path, std::string& e
     std::error_code ec;
     if (const auto t = std::filesystem::last_write_time(path, ec); !ec)
         doc->created = doc->lastModified =
-            std::chrono::system_clock::to_time_t(std::chrono::clock_cast<std::chrono::system_clock>(t));
+            platform::FileTimeToTimeT(t);
     doc->Invalidate(doc->Bounds());
     return doc;
 }

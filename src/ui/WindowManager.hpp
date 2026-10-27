@@ -1,6 +1,7 @@
 #pragma once
 // MDI image windows inside the workspace, and the floating roll-up palettes.
 
+#include "app/UiScale.hpp"
 #include "doc/Document.hpp"
 
 #include <RmlUi/Core/Types.h>
@@ -37,9 +38,13 @@ public:
         std::string Title() const;
     };
 
-    // "1:1", "3:1", "1:4".
+    // An image's zoom is in layout units (the interface's, see UiScale): image pixels to interface pixels. As
+    // shown, 1 is one image pixel to one screen pixel at any UI scale.
+    static float ShownZoom(float zoom) { return zoom * UiScale(); }
+    static float LayoutZoom(float shown) { return shown / UiScale(); }
+    // "1:1", "3:1", "1:4", as shown.
     static std::string ZoomLabel(float zoom);
-    // Next zoom level up (steps > 0) or down, as PSP's zoom tool steps.
+    // Next zoom level up (steps > 0) or down, as PSP's zoom tool steps (the levels as shown).
     static float StepZoom(float zoom, int steps);
 
     // onChanged runs when images are created, closed or activated.

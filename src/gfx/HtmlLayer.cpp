@@ -4,6 +4,7 @@
 
 #include "gfx/HtmlLayer.hpp"
 
+#include "app/Platform.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/SvgDraw.hpp"
 
@@ -335,8 +336,7 @@ bool HtmlLayerRenderer::RenderShader(const std::string& source, int width, int h
     glUseProgram(program);
     // Shadertoy's inputs, for a still picture: time 0, frame 0, no mouse, today's date.
     const std::time_t now = std::time(nullptr);
-    std::tm local{};
-    localtime_r(&now, &local);
+    const std::tm local = platform::LocalTime(now);
     glUniform3f(glGetUniformLocation(program, "iResolution"), float(width), float(height), 1.f);
     glUniform1f(glGetUniformLocation(program, "iTime"), 0.f);
     glUniform1f(glGetUniformLocation(program, "iTimeDelta"), 0.f);

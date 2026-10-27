@@ -3,7 +3,7 @@
 // in SQLite. Hand-edited tweaks live in pictur.conf instead (see Config).
 //
 // Location: a pictur.db next to the executable when one exists there (portable mode), otherwise
-// $XDG_CONFIG_HOME/pictur/pictur.db (~/.config/pictur/pictur.db).
+// $XDG_CONFIG_HOME/pictur/pictur.db (~/.config/pictur/pictur.db), or %APPDATA%\Pictur\pictur.db on Windows.
 //
 // Schema (PRAGMA user_version = 1):
 //   settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)

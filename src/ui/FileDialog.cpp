@@ -1,5 +1,6 @@
 #include "ui/FileDialog.hpp"
 
+#include "app/Platform.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/JxlFile.hpp"
@@ -129,10 +130,8 @@ std::string TypeText(const std::string& name)
 
 std::string DateText(fs::file_time_type t)
 {
-    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
-    const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
-    std::tm tm{};
-    localtime_r(&tt, &tm);
+    const std::time_t tt = platform::FileTimeToTimeT(t);
+    const std::tm tm = platform::LocalTime(tt);
     char buf[32];
     std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
     return buf;
@@ -194,7 +193,7 @@ void FileDialog::Prepare(Mode mode, const std::string& title, const fs::path& di
     updating_ = false;
 
     std::error_code ec;
-    Navigate(fs::is_directory(dir, ec) ? dir : fs::path(std::getenv("HOME") ? std::getenv("HOME") : "/"));
+    Navigate(fs::is_directory(dir, ec) ? dir : platform::HomeDir());
 }
 
 int FileDialog::TypeIndex() const
@@ -238,14 +237,22 @@ void FileDialog::Navigate(const fs::path& dir)
                 break;
         }
         std::reverse(chain.begin(), chain.end());
-        for (size_t i = 0; i < chain.size(); ++i) {
-            std::string indent;
-            for (size_t k = 0; k < i; ++k)
-                indent += "&#160;&#160;";
-            const std::string label = chain[i] == chain[i].root_path() ? chain[i].string() : chain[i].filename().string();
-            look->Add("<span class=\"indent\">" + indent + "</span>" + Escape(label), chain[i].string());
+        // Every root (Windows: each drive), the current one opened down to here.
+        int selection = 0;
+        for (const fs::path& root : platform::Roots()) {
+            if (root != chain.front()) {
+                look->Add(Escape(root.string()), root.string());
+                continue;
+            }
+            for (size_t i = 0; i < chain.size(); ++i) {
+                std::string indent;
+                for (size_t k = 0; k < i; ++k)
+                    indent += "&#160;&#160;";
+                const std::string label = chain[i] == chain[i].root_path() ? chain[i].string() : chain[i].filename().string();
+                selection = look->Add("<span class=\"indent\">" + indent + "</span>" + Escape(label), chain[i].string());
+            }
         }
-        look->SetSelection(int(chain.size()) - 1);
+        look->SetSelection(selection);
         updating_ = false;
     }
     Refresh();
@@ -482,8 +489,8 @@ FileDialog::Result FileDialog::Accept(std::string& outPath)
             Navigate(dir_ / entries_[size_t(selected_)].name);
         return Result::Stay;
     }
-    if (name[0] == '~' && std::getenv("HOME"))
-        name = std::getenv("HOME") + name.substr(1);
+    if (name[0] == '~')
+        name = platform::HomeDir().string() + name.substr(1);
     fs::path p = fs::path(name).is_absolute() ? fs::path(name) : dir_ / name;
 
     std::error_code ec;
@@ -542,8 +549,7 @@ bool FileDialog::OnClick(Rml::Event& event)
             return true;
         }
         if (c == "fd.home") {
-            if (const char* home = std::getenv("HOME"))
-                Navigate(home);
+            Navigate(platform::HomeDir());
             return true;
         }
         if (c == "fd.newfolder") {

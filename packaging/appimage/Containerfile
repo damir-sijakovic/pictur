@@ -1,0 +1,18 @@
+# Build environment for Pictur's AppImage: Ubuntu 22.04, so the AppImage runs on its glibc (2.35) and newer
+# (Ubuntu 22.04 / Mint 21, Debian 12, Fedora 36...). GCC 13 for C++20's <format>; libjxl 0.7 (as Ubuntu 24.04's)
+# built here, with libstdc++ linked in, since 22.04 has no package.
+FROM docker.io/library/ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends software-properties-common gpg-agent \
+ && add-apt-repository -y ppa:ubuntu-toolchain-r/test && apt-get update \
+ && apt-get install -y --no-install-recommends g++-13 cmake ninja-build pkg-config git ca-certificates file python3 \
+    libglfw3-dev libgles-dev libegl-dev libwebp-dev libzip-dev libpng-dev zlib1g-dev libbrotli-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch v0.7.0 --recursive --shallow-submodules https://github.com/libjxl/libjxl /tmp/libjxl \
+ && cmake -S /tmp/libjxl -B /tmp/libjxl/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13 \
+    -DCMAKE_SHARED_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
+    -DBUILD_TESTING=OFF -DJPEGXL_ENABLE_TOOLS=OFF -DJPEGXL_ENABLE_MANPAGES=OFF -DJPEGXL_ENABLE_BENCHMARK=OFF \
+    -DJPEGXL_ENABLE_EXAMPLES=OFF -DJPEGXL_ENABLE_JNI=OFF -DJPEGXL_ENABLE_SJPEG=OFF -DJPEGXL_ENABLE_OPENEXR=OFF \
+    -DJPEGXL_ENABLE_PLUGINS=OFF -DJPEGXL_ENABLE_DOXYGEN=OFF -DJPEGXL_FORCE_SYSTEM_BROTLI=ON \
+ && cmake --build /tmp/libjxl/build && cmake --install /tmp/libjxl/build && ldconfig && rm -rf /tmp/libjxl

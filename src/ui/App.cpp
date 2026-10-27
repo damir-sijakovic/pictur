@@ -1,5 +1,7 @@
 #include "ui/App.hpp"
 #include "app/Config.hpp"
+#include "app/Platform.hpp"
+#include "app/UiScale.hpp"
 #include "app/SettingsDb.hpp"
 
 #include "gfx/FontLibrary.hpp"
@@ -11,6 +13,7 @@
 #include "ui/UiUtil.hpp"
 #include "doc/EditOps.hpp"
 #include "doc/ImageFile.hpp"
+#include "doc/Channels.hpp"
 #include "doc/Palette.hpp"
 #include "doc/Selection.hpp"
 
@@ -22,6 +25,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -161,6 +165,46 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients", resourceDir + "/textures",
         [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; });
     styles_->RegisterPainters(renderer);
+    {
+        GradientEditor::Host host;
+        host.colors = [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; };
+        host.gradients = [this] { return styles_->Gradients(); };
+        host.reload = [this] { styles_->ReloadGradients(); };
+        host.setCurrent = [this](const doc::GradientDef& def) { styles_->SetCurrentGradient(def); };
+        host.askName = [this](const std::string& title, const std::string& value, std::function<void(const std::string&)> done) {
+            AskName(title, "Gradient name:", value, std::move(done));
+        };
+        host.confirm = [this](const std::string& text, std::function<void()> yes) {
+            MessageBox("Gradient Editor", text, "question", {"Yes", "No"}, [yes](int button) {
+                if (button == 0)
+                    yes();
+            });
+        };
+        host.error = [this](const std::string& text) { MessageBox("Gradient Editor", Escape(text), "warning", {"OK"}, {}); };
+        host.pickColor = [this](unsigned rgb, std::function<void(unsigned)> done) {
+            colors_->Prepare("Color", rgb, std::move(done));
+            ShowDialog("dlg-color");
+        };
+        host.importFile = [this](std::function<void(const std::string&)> done) {
+            const std::string home = platform::HomeDir().string();
+            files_->Prepare(FileDialog::Mode::Open, "Import Gradient", Db().Get("gradient.importdir", home), "",
+                [this, done](const std::string& path) {
+                    Db().Set("gradient.importdir", std::filesystem::path(path).parent_path().string());
+                    done(path);
+                },
+                {{"Gradients (*.ggr, *.gradient)", {"ggr", "gradient"}}, {"GIMP Gradient (*.ggr)", {"ggr"}}, {"Pictur Gradient (*.gradient)", {"gradient"}},
+                    {"All Files (*.*)", {}}});
+            ShowDialog("dlg-file");
+        };
+        host.exportFile = [this](const std::string& name, std::function<void(const std::string&)> done) {
+            const std::string home = platform::HomeDir().string();
+            files_->Prepare(FileDialog::Mode::Save, "Export Gradient", Db().Get("gradient.importdir", home), name + ".ggr", std::move(done),
+                {{"GIMP Gradient (*.ggr)", {"ggr"}}, {"Pictur Gradient (*.gradient)", {"gradient"}}});
+            ShowDialog("dlg-file");
+        };
+        gradientEditor_ = std::make_unique<GradientEditor>(doc_, styles_->GradientDir(), std::move(host));
+        gradientEditor_->RegisterPainters(renderer);
+    }
     vector_ = std::make_unique<VectorDialog>(doc_, *styles_);
     text_ = std::make_unique<TextDialog>(doc_, *styles_);
     text_->RegisterPainters(renderer);
@@ -186,8 +230,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     }
     // "Registered To:" the person logged in.
     if (Rml::Element* user = doc_->GetElementById("sp-user")) {
-        const char* name = std::getenv("USER");
-        user->SetInnerRML(Escape(name ? name : ""));
+        user->SetInnerRML(Escape(platform::UserName()));
     }
     // Preset shape thumbnails (the picker and the Tool Options preview): the shape on white, fitted with a margin.
     renderer.SetPainter("shape-thumb", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) {
@@ -406,8 +449,16 @@ void App::RefreshImageState()
     // colour-only adjustments are not for greyscale images.
     const bool paletted = d && d->Paletted(), grey = d && d->colorMode == doc::ColorMode::Greyscale;
     SetEnabled("col.grey", d && !grey);
+    // As PSP: 16 colours from 2, 256 from 2 or 16; 16 million from any palette.
+    const bool indexed = d && d->colorMode == doc::ColorMode::Palette;
+    SetEnabled("depth.inc16", indexed && d->palette.size() <= 2);
+    SetEnabled("depth.inc256", indexed && d->palette.size() <= 16);
     SetEnabled("depth.inc24", paletted);
     SetEnabled("col.editpal", paletted);
+    SetEnabled("col.savepal", paletted);
+    // As PSP: the histogram functions on greyscale and 16 million colour images.
+    SetEnabled("hist.equalize", d && d->colorMode != doc::ColorMode::Palette);
+    SetEnabled("hist.stretch", d && d->colorMode != doc::ColorMode::Palette);
     for (const char* c : {"col.colorize", "adj.mixer", "adj.balance", "adj.hsl", "adj.huemap", "adj.rgb"})
         SetEnabled(c, d && !grey);
     // The colour panel shows the image's palette, and the swatches the colours it can hold.
@@ -459,10 +510,19 @@ void App::RefreshImageState()
     SetEnabled("layer.promote", d && d->Current().background);
     SetEnabled("merge.visible", d && d->LayerCount() > 1);
     SetEnabled("merge.all", d && d->LayerCount() > 1);
+    // Layers only in 16 million colour images: after the rules above, which these override.
+    const bool layersAllowed = d && !d->Paletted();
+    for (const char* c : {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.duplicate", "adjlayer.brightness",
+             "adjlayer.mixer", "adjlayer.balance", "adjlayer.curves", "adjlayer.hsl", "adjlayer.invert", "adjlayer.levels", "adjlayer.posterize",
+             "adjlayer.threshold"})
+        SetEnabled(c, layersAllowed);
+    if (d && d->Paletted())
+        for (const char* c : {"layer.promote", "sel.promote", "paste.newlayer"})
+            SetEnabled(c, false);
     RebuildLayerMenu(d);
     // Tool Options zoom box follows the active image.
     if (auto* zoom = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-zoom")); zoom && active) {
-        const std::string v = std::format("{}", active->zoom);
+        const std::string v = std::format("{:g}", std::round(WindowManager::ShownZoom(active->zoom) * 1000) / 1000);
         if (zoom->GetValue() != v)
             zoom->SetValue(v);
     }
@@ -675,6 +735,7 @@ void App::LoadSettings()
     menus_->SetChecked("view.wrap", doc::Symmetry().wrap);
     histogram_->LoadState();
     menus_->SetChecked("view.rulers", windows_->Rulers());
+    ShowUiScale();
     {
         CanvasController::GridGuides& g = canvas_->Grid();
         auto flag = [&](const char* key, bool fallback) { return db.Get(key, fallback ? "1" : "0") == "1"; };
@@ -818,7 +879,7 @@ void App::ImportTube()
 {
     std::string dir = Db().Get("tube.importdir", "");
     if (dir.empty())
-        dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
+        dir = platform::HomeDir().string();
     files_->Prepare(FileDialog::Mode::Open, "Import Picture Tube", dir, "",
         [this](const std::string& path) {
             Db().Set("tube.importdir", std::filesystem::path(path).parent_path().string());
@@ -858,7 +919,7 @@ void App::ShowOpenDialog()
 {
     std::string dir = lastDir_.empty() ? Conf().String("files.start_dir", "") : lastDir_;
     if (dir.empty())
-        dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
+        dir = platform::HomeDir().string();
     files_->Prepare(FileDialog::Mode::Open, "Open", dir, "", [this](const std::string& path) { OpenFile(path); });
     ShowDialog("dlg-file");
 }
@@ -911,7 +972,7 @@ void App::SaveAs(WindowManager::Image* image, bool copy, std::function<void()> t
     if (dir.empty())
         dir = Conf().String("files.start_dir", "");
     if (dir.empty())
-        dir = std::getenv("HOME") ? std::getenv("HOME") : "/";
+        dir = platform::HomeDir().string();
     files_->Prepare(FileDialog::Mode::Save, copy ? "Save Copy As" : "Save As", dir, name,
         [this, image, copy, then = std::move(then)](const std::string& path) {
             if (WriteImage(image, path, copy) && then)
@@ -977,6 +1038,13 @@ void App::EditImage(const char* name, const std::function<doc::IRect(doc::Docume
 
 // ---- commands ----------------------------------------------------------------
 
+bool App::IsLayerAddingCommand(const std::string& cmd)
+{
+    static const char* const commands[] = {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.duplicate",
+        "layer.promote", "sel.promote", "paste.newlayer"};
+    return cmd.starts_with("adjlayer.") || std::find(std::begin(commands), std::end(commands), cmd) != std::end(commands);
+}
+
 void App::Execute(const std::string& cmd, Rml::Element* source)
 {
     if (cmd.starts_with("palette.") || cmd == "win.min" || cmd == "win.max") {
@@ -987,6 +1055,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         CloseImage(windows_->FindByElement(source));
         return;
     }
+    // Layers only in 16 million colour images (Increase Color Depth first).
+    if (IsLayerAddingCommand(cmd))
+        if (const doc::Document* d = ActiveDocument(); d && d->Paletted()) {
+            SetStatus("Layers need a 16 million color image: use Colors > Increase Color Depth > 16 Million Colors first.");
+            return;
+        }
     if (cmd.starts_with("msg.")) {
         const int buttons = doc_->GetElementById("dlg-msg")->GetAttribute<int>("buttons", 1);
         const int index = cmd == "msg.cancel" ? buttons - 1 : std::atoi(cmd.c_str() + 4);
@@ -1091,6 +1165,20 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 action(value);
         } else if (cmd == "dialog.ok" && top == "dlg-layer") {
             ApplyLayerDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-depth2") {
+            ApplyDepth2Dialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-depthn") {
+            ApplyDepthDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-depthk") {
+            ApplyHighColorDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-depthx") {
+            ApplyXColorsDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-gradedit") {
+            const std::string chosen = gradientEditor_->Accept();
+            CloseDialog();
+            styles_->ChooseEditedGradient(chosen);
+        } else if (cmd == "dialog.ok" && top == "dlg-loadpal") {
+            ApplyLoadedPalette();
         } else if (cmd == "dialog.ok" && top == "dlg-file") {
             std::string path;
             switch (files_->Accept(path)) {
@@ -1166,9 +1254,18 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         SetFullScreen(!fullScreen_);
     } else if (cmd == "view.fullpreview") {
         StartPreview();
+    } else if (cmd == "depth.inc16" || cmd == "depth.inc256") {
+        doc::Document* d = ActiveDocument();
+        const int colors = cmd == "depth.inc16" ? 16 : 256, from = cmd == "depth.inc16" ? 2 : 16;
+        if (!d || d->colorMode != doc::ColorMode::Palette || int(d->palette.size()) > from)
+            return;
+        d->PushCanvasUndo("Increase Color Depth");
+        doc::IncreasePalette(*d, colors);
+        RefreshImageState();
     } else if (cmd == "col.grey" || cmd == "depth.inc24") {
         doc::Document* d = ActiveDocument();
-        if (!d || (cmd == "col.grey") == (d->colorMode == doc::ColorMode::Greyscale) || (cmd == "depth.inc24" && !d->Paletted()))
+        // Grey Scale: not on a greyscale image; 16 million colours: only from a Greyscale or Palette image.
+        if (!d || (cmd == "col.grey" && d->colorMode == doc::ColorMode::Greyscale) || (cmd == "depth.inc24" && !d->Paletted()))
             return;
         d->PushCanvasUndo(cmd == "col.grey" ? "Grey Scale" : "Increase Color Depth");
         if (cmd == "col.grey")
@@ -1176,6 +1273,69 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         else
             doc::ConvertToRgb(*d);
         RefreshImageState();
+    } else if (cmd == "split.rgb" || cmd == "split.hsl" || cmd == "split.cmyk") {
+        // One new greyscale image per channel, named after the image: "photo-red", "photo-green"...
+        WindowManager::Image* source = windows_->Active();
+        if (!source)
+            return;
+        const doc::ChannelSpace space = cmd == "split.rgb" ? doc::ChannelSpace::Rgb : cmd == "split.hsl" ? doc::ChannelSpace::Hsl : doc::ChannelSpace::Cmyk;
+        const std::string base = std::filesystem::path(source->name).stem().string();
+        for (doc::SplitChannel& channel : doc::SplitChannels(*source->doc, space)) {
+            std::string suffix = channel.name;
+            std::transform(suffix.begin(), suffix.end(), suffix.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            if (WindowManager::Image* image = windows_->CreateImage(std::move(channel.image))) {
+                image->name = base + "-" + suffix;
+                windows_->UpdateTitle(image);
+            }
+        }
+        RefreshImageState();
+    } else if (cmd == "depth.2") {
+        if (ActiveDocument())
+            ShowDepth2Dialog();
+    } else if (cmd.starts_with("ui.scale.")) {
+        // Applied from the next frame (main.cpp lays the interface out at the window's size over the scale).
+        const int percent = std::clamp(std::atoi(cmd.c_str() + 9), 50, 300);
+        // Open images keep their zoom as shown.
+        const float before = UiScale();
+        UiScale() = percent / 100.f;
+        for (const auto& image : windows_->Images())
+            windows_->SetZoom(image.get(), image->zoom * before / UiScale());
+        Db().Set("ui.scale", std::to_string(percent));
+        ShowUiScale();
+    } else if (cmd == "grad.edit") {
+        gradientEditor_->Prepare(styles_->EditedGradient());
+        ShowDialog("dlg-gradedit");
+    } else if (cmd == "col.loadpal") {
+        if (ActiveDocument())
+            ShowLoadPalette();
+    } else if (cmd == "col.savepal") {
+        if (const doc::Document* d = ActiveDocument(); d && d->Paletted())
+            ShowSavePalette();
+    } else if (cmd == "depth.x") {
+        if (ActiveDocument())
+            ShowXColorsDialog();
+    } else if (cmd == "depth.32k" || cmd == "depth.64k") {
+        if (ActiveDocument())
+            ShowHighColorDialog(cmd == "depth.64k");
+    } else if (cmd == "depth.16" || cmd == "depth.256") {
+        if (ActiveDocument())
+            ShowDepthDialog(cmd == "depth.16" ? 16 : 256);
+    } else if (cmd == "col.count") {
+        // As in PSP: the current layer's distinct RGB colours (fully clear pixels are not counted).
+        doc::Document* d = ActiveDocument();
+        if (!d)
+            return;
+        std::vector<bool> seen(size_t(1) << 24);
+        size_t count = 0;
+        for (const doc::Rgba& p : d->Current().px)
+            if (p.a > 0) {
+                const size_t i = p.Rgb() & 0xFFFFFF;
+                if (!seen[i]) {
+                    seen[i] = true;
+                    ++count;
+                }
+            }
+        MessageBox("Pictur", std::format("The number of unique colors in this layer is {}.", count), "info", {"OK"}, {});
     } else if (cmd == "col.negative") {
         doc::Document* d = ActiveDocument();
         if (!d)
@@ -1193,6 +1353,15 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 return doc::AdjustLayer(doc, before, doc::NegativeOp());
             });
         }
+    } else if (cmd == "hist.equalize" || cmd == "hist.stretch") {
+        doc::Document* d = ActiveDocument();
+        if (!d || d->colorMode == doc::ColorMode::Palette || RefuseHtmlLayer())
+            return;
+        const bool equalize = cmd == "hist.equalize";
+        EditImage(equalize ? "Equalize" : "Stretch", [equalize](doc::Document& doc) {
+            const std::vector<doc::Rgba> before = doc.Current().px;
+            return doc::AdjustLayer(doc, before, equalize ? doc::EqualizeOp(doc) : doc::StretchOp(doc));
+        });
     } else if (cmd == "col.editpal") {
         if (doc::Document* d = ActiveDocument(); d && d->Paletted()) {
             palettes_->PrepareEdit(*d);
@@ -1926,6 +2095,329 @@ void SetInputValue(Rml::ElementDocument* doc, const char* id, const std::string&
 
 } // namespace
 
+namespace {
+
+// Decrease Color Depth - 2 Colors: each radio group's buttons, in the order of their values.
+const std::array<std::vector<const char*>, 4> kDepth2Groups{{{"dd2-grey", "dd2-red", "dd2-green", "dd2-blue"},
+    {"dd2-nearest", "dd2-ordered", "dd2-error"}, {"dd2-floyd", "dd2-burkes", "dd2-stucki"}, {"dd2-nonweighted", "dd2-weighted"}}};
+const char* const kDepth2Keys[] = {"depth2.component", "depth2.method", "depth2.diffusion", "depth2.weighted"};
+
+} // namespace
+
+void App::ShowDepth2Dialog()
+{
+    // As PSP: the choices made last time.
+    static const char* const defaults[] = {"0", "0", "0", "1"};
+    for (size_t g = 0; g < kDepth2Groups.size(); ++g) {
+        const int chosen = std::clamp(std::atoi(Db().Get(kDepth2Keys[g], defaults[g]).c_str()), 0, int(kDepth2Groups[g].size()) - 1);
+        for (size_t i = 0; i < kDepth2Groups[g].size(); ++i)
+            SetChecked(doc_, kDepth2Groups[g][i], int(i) == chosen);
+    }
+    SyncDepth2Dialog();
+    ShowDialog("dlg-depth2");
+}
+
+void App::SyncDepth2Dialog()
+{
+    // The error diffusion kinds only with Error diffusion.
+    const bool diffusion = IsChecked(doc_, "dd2-error");
+    for (const char* id : kDepth2Groups[2]) {
+        if (Rml::Element* radio = doc_->GetElementById(id)) {
+            if (diffusion)
+                radio->RemoveAttribute("disabled");
+            else
+                radio->SetAttribute("disabled", "");
+        }
+        if (Rml::Element* row = doc_->GetElementById(std::string(id) + "-row"))
+            row->SetClass("disabled", !diffusion);
+    }
+}
+
+namespace {
+
+void EnableControl(Rml::ElementDocument* doc, const std::string& id, bool on)
+{
+    if (Rml::Element* el = doc->GetElementById(id)) {
+        if (on)
+            el->RemoveAttribute("disabled");
+        else
+            el->SetAttribute("disabled", "");
+    }
+    if (Rml::Element* row = doc->GetElementById(id + "-row"))
+        row->SetClass("disabled", !on);
+}
+
+const char* const kDepthPalettes[] = {"dn-median", "dn-octree", "dn-standard"};
+const char* const kDepthMethods[] = {"dn-nearest", "dn-ordered", "dn-error"};
+
+} // namespace
+
+void App::ShowDepthDialog(int colors)
+{
+    depthColors_ = colors;
+    const std::string key = std::format("depth{}.", colors);
+    if (Rml::Element* title = doc_->GetElementById("dn-title"))
+        title->SetInnerRML(std::format("Decrease Color Depth - {} Colors", colors));
+    if (Rml::Element* label = doc_->GetElementById("dn-standard-label"))
+        label->SetInnerRML(colors == 16 ? "<u>W</u>indows'" : "<u>S</u>tandard / Web-safe");
+    // At 16 colours PSP has no Include Windows' colors; Reduce color bleeding takes its place.
+    if (Rml::Element* row = doc_->GetElementById("dn-windows-row")) {
+        if (colors == 16)
+            row->SetProperty("display", "none");
+        else
+            row->RemoveProperty("display");
+    }
+    if (Rml::Element* row = doc_->GetElementById("dn-bleed-row"))
+        row->SetProperty("top", colors == 16 ? "72px" : "93px");
+    // As PSP: the choices made last time at this depth.
+    const int palette = std::clamp(std::atoi(Db().Get(key + "palette", "0").c_str()), 0, 2);
+    const int method = std::clamp(std::atoi(Db().Get(key + "method", "0").c_str()), 0, 2);
+    for (int i = 0; i < 3; ++i) {
+        SetChecked(doc_, kDepthPalettes[i], i == palette);
+        SetChecked(doc_, kDepthMethods[i], i == method);
+    }
+    SetChecked(doc_, "dn-windows", colors == 256 && Db().Get(key + "windows", "0") == "1");
+    SetChecked(doc_, "dn-bleed", Db().Get(key + "bleed", "0") == "1");
+    SetChecked(doc_, "dn-boost", false);
+    if (auto* boost = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("dn-boostby")))
+        boost->SetValue(Db().Get(key + "boost", "1"));
+    SyncDepthDialog();
+    ShowDialog("dlg-depthn");
+}
+
+void App::SyncDepthDialog()
+{
+    const doc::Document* d = ActiveDocument();
+    const bool standard = IsChecked(doc_, "dn-standard");
+    // Ordered dither only with the fixed palette; an optimized one falls back to Nearest color.
+    EnableControl(doc_, "dn-ordered", standard);
+    if (!standard && IsChecked(doc_, "dn-ordered")) {
+        SetChecked(doc_, "dn-ordered", false);
+        SetChecked(doc_, "dn-nearest", true);
+    }
+    EnableControl(doc_, "dn-windows", !standard);
+    EnableControl(doc_, "dn-bleed", IsChecked(doc_, "dn-error"));
+    // Marked colors are the selection's.
+    const bool boost = !standard && d && d->HasSelection();
+    EnableControl(doc_, "dn-boost", boost);
+    EnableControl(doc_, "dn-boostby", boost && IsChecked(doc_, "dn-boost"));
+    if (Rml::Element* range = doc_->GetElementById("dn-boost-range"))
+        range->SetClass("disabled-text", !boost);
+}
+
+void App::ApplyDepthDialog()
+{
+    doc::DepthOptions o;
+    o.colors = depthColors_;
+    for (int i = 0; i < 3; ++i) {
+        if (IsChecked(doc_, kDepthPalettes[i]))
+            o.palette = doc::DepthPalette(i);
+        if (IsChecked(doc_, kDepthMethods[i]))
+            o.method = doc::DepthMethod(i);
+    }
+    o.windowsColors = IsChecked(doc_, "dn-windows") && o.palette != doc::DepthPalette::Standard;
+    o.reduceBleeding = IsChecked(doc_, "dn-bleed") && o.method == doc::DepthMethod::ErrorDiffusion;
+    o.boost = std::clamp(std::atoi(InputValue(doc_, "dn-boostby").c_str()), 1, 10);
+    const std::string key = std::format("depth{}.", depthColors_);
+    Db().Set(key + "palette", std::to_string(int(o.palette)));
+    Db().Set(key + "method", std::to_string(int(o.method)));
+    Db().Set(key + "windows", IsChecked(doc_, "dn-windows") ? "1" : "0");
+    Db().Set(key + "bleed", IsChecked(doc_, "dn-bleed") ? "1" : "0");
+    Db().Set(key + "boost", std::to_string(o.boost));
+    CloseDialog();
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    const bool boost = IsChecked(doc_, "dn-boost") && d->HasSelection() && o.palette != doc::DepthPalette::Standard;
+    if (!boost)
+        o.boost = 1;
+    o.selection = boost ? &d->SelectionMask() : nullptr;
+    d->PushCanvasUndo("Decrease Color Depth");
+    doc::DecreaseColors(*d, o);
+    RefreshImageState();
+}
+
+std::string App::PaletteFolder() const
+{
+    const std::string last = Db().Get("palette.dir", "");
+    std::error_code ec;
+    return !last.empty() && std::filesystem::is_directory(last, ec) ? last : resourceDir_ + "/palettes";
+}
+
+void App::ShowLoadPalette()
+{
+    files_->Prepare(FileDialog::Mode::Open, "Load Palette", PaletteFolder(), "",
+        [this](const std::string& path) {
+            Db().Set("palette.dir", std::filesystem::path(path).parent_path().string());
+            std::string error;
+            if (!doc::ReadPaletteFile(path, loadedPalette_, error)) {
+                MessageBox("Load Palette", std::format("Unable to load {}:<br/>{}", Escape(FileName(path)), Escape(error)), "warning", {"OK"}, {});
+                return;
+            }
+            if (Rml::Element* file = doc_->GetElementById("lp-file"))
+                file->SetInnerRML(std::format("{} ({} colors)", Escape(std::filesystem::path(path).stem().string()), loadedPalette_.size()));
+            // Maintain indexes: only an image that has palette entries to keep.
+            const doc::Document* d = ActiveDocument();
+            const bool indexed = d && d->Paletted();
+            const int mode = std::clamp(std::atoi(Db().Get("palette.apply", "0").c_str()), 0, indexed ? 2 : 1);
+            SetChecked(doc_, "lp-nearest", mode == 0);
+            SetChecked(doc_, "lp-error", mode == 1);
+            SetChecked(doc_, "lp-maintain", mode == 2);
+            EnableControl(doc_, "lp-maintain", indexed);
+            ShowDialog("dlg-loadpal");
+        },
+        {{"Palette Files (*.gpl, *.pal)", {"gpl", "pal"}}, {"GIMP Palette (*.gpl)", {"gpl"}}, {"PAL - Jasc or Microsoft Palette (*.pal)", {"pal"}},
+            {"All Files (*.*)", {}}});
+    ShowDialog("dlg-file");
+}
+
+void App::ApplyLoadedPalette()
+{
+    const int mode = IsChecked(doc_, "lp-maintain") ? 2 : IsChecked(doc_, "lp-error") ? 1 : 0;
+    Db().Set("palette.apply", std::to_string(mode));
+    CloseDialog();
+    doc::Document* d = ActiveDocument();
+    if (!d || loadedPalette_.empty())
+        return;
+    d->PushCanvasUndo("Load Palette");
+    doc::ApplyPalette(*d, loadedPalette_, doc::ApplyPaletteMode(mode));
+    RefreshImageState();
+}
+
+void App::ShowSavePalette()
+{
+    const doc::Document* d = ActiveDocument();
+    const std::string name = d && !d->path.empty() ? std::filesystem::path(d->path).stem().string() : std::string("Palette");
+    files_->Prepare(FileDialog::Mode::Save, "Save Palette As", PaletteFolder(), name + ".gpl",
+        [this](const std::string& path) {
+            doc::Document* d = ActiveDocument();
+            if (!d)
+                return;
+            Db().Set("palette.dir", std::filesystem::path(path).parent_path().string());
+            std::string error;
+            if (!doc::WritePaletteFile(path, d->palette, std::filesystem::path(path).stem().string(), error)) {
+                MessageBox("Save Palette", std::format("Unable to save {}:<br/>{}", Escape(FileName(path)), Escape(error)), "error", {"OK"}, {});
+                return;
+            }
+            swatches_->Load(); // a palette saved to resources/palettes is in the Color Palette window's list
+            SetStatus(std::format("Saved the palette to {}.", FileName(path)));
+        },
+        {{"GIMP Palette (*.gpl)", {"gpl"}}, {"PAL - Jasc Palette (*.pal)", {"pal"}}});
+    ShowDialog("dlg-file");
+}
+
+void App::ShowUiScale()
+{
+    for (int percent : {100, 125, 150, 175, 200})
+        menus_->SetChecked(std::format("ui.scale.{}", percent), std::lround(UiScale() * 100) == percent);
+}
+
+void App::ShowXColorsDialog()
+{
+    // As PSP: the choices made last time.
+    Rml::Element* dialog = doc_->GetElementById("dlg-depthx");
+    ToolOptions::BuildNumEdits(dialog);
+    if (Rml::Element* count = doc_->GetElementById("dx-count"))
+        ToolOptions::SetNumEditValue(count, std::atoi(Db().Get("depthx.colors", "256").c_str()));
+    const bool standard = Db().Get("depthx.palette", "0") == "2";
+    SetChecked(doc_, "dx-median", !standard);
+    SetChecked(doc_, "dx-standard", standard);
+    const bool diffusion = Db().Get("depthx.method", "0") == "2";
+    SetChecked(doc_, "dx-nearest", !diffusion);
+    SetChecked(doc_, "dx-error", diffusion);
+    SetChecked(doc_, "dx-windows", Db().Get("depthx.windows", "0") == "1");
+    SetChecked(doc_, "dx-bleed", Db().Get("depthx.bleed", "0") == "1");
+    SetChecked(doc_, "dx-boost", false);
+    if (auto* boost = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("dx-boostby")))
+        boost->SetValue(Db().Get("depthx.boost", "1"));
+    SyncXColorsDialog();
+    ShowDialog("dlg-depthx");
+}
+
+void App::SyncXColorsDialog()
+{
+    const doc::Document* d = ActiveDocument();
+    const bool standard = IsChecked(doc_, "dx-standard");
+    EnableControl(doc_, "dx-windows", !standard);
+    EnableControl(doc_, "dx-bleed", IsChecked(doc_, "dx-error"));
+    const bool boost = !standard && d && d->HasSelection();
+    EnableControl(doc_, "dx-boost", boost);
+    EnableControl(doc_, "dx-boostby", boost && IsChecked(doc_, "dx-boost"));
+    if (Rml::Element* range = doc_->GetElementById("dx-boost-range"))
+        range->SetClass("disabled-text", !boost);
+}
+
+void App::ApplyXColorsDialog()
+{
+    doc::DepthOptions o;
+    if (Rml::Element* count = doc_->GetElementById("dx-count"))
+        o.colors = std::clamp(ToolOptions::NumEditValue(count), 2, 256);
+    o.palette = IsChecked(doc_, "dx-standard") ? doc::DepthPalette::Standard : doc::DepthPalette::MedianCut;
+    o.method = IsChecked(doc_, "dx-error") ? doc::DepthMethod::ErrorDiffusion : doc::DepthMethod::Nearest;
+    o.windowsColors = IsChecked(doc_, "dx-windows") && o.palette != doc::DepthPalette::Standard;
+    o.reduceBleeding = IsChecked(doc_, "dx-bleed") && o.method == doc::DepthMethod::ErrorDiffusion;
+    o.boost = std::clamp(std::atoi(InputValue(doc_, "dx-boostby").c_str()), 1, 10);
+    Db().Set("depthx.colors", std::to_string(o.colors));
+    Db().Set("depthx.palette", std::to_string(int(o.palette)));
+    Db().Set("depthx.method", std::to_string(int(o.method)));
+    Db().Set("depthx.windows", IsChecked(doc_, "dx-windows") ? "1" : "0");
+    Db().Set("depthx.bleed", IsChecked(doc_, "dx-bleed") ? "1" : "0");
+    Db().Set("depthx.boost", std::to_string(o.boost));
+    CloseDialog();
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    const bool boost = IsChecked(doc_, "dx-boost") && d->HasSelection() && o.palette != doc::DepthPalette::Standard;
+    if (!boost)
+        o.boost = 1;
+    o.selection = boost ? &d->SelectionMask() : nullptr;
+    d->PushCanvasUndo("Decrease Color Depth");
+    doc::DecreaseColors(*d, o);
+    RefreshImageState();
+}
+
+void App::ShowHighColorDialog(bool sixtyFourK)
+{
+    highColor64_ = sixtyFourK;
+    if (Rml::Element* title = doc_->GetElementById("dk-title"))
+        title->SetInnerRML(sixtyFourK ? "Decrease Color Depth-64K Colors" : "Decrease Color Depth-32K Colors");
+    const bool diffusion = Db().Get(sixtyFourK ? "depth64k.method" : "depth32k.method", "0") == "1";
+    SetChecked(doc_, "dk-nearest", !diffusion);
+    SetChecked(doc_, "dk-error", diffusion);
+    ShowDialog("dlg-depthk");
+}
+
+void App::ApplyHighColorDialog()
+{
+    const bool diffusion = IsChecked(doc_, "dk-error");
+    Db().Set(highColor64_ ? "depth64k.method" : "depth32k.method", diffusion ? "1" : "0");
+    CloseDialog();
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    d->PushCanvasUndo("Decrease Color Depth");
+    doc::DecreaseToHighColor(*d, highColor64_, diffusion);
+    RefreshImageState();
+}
+
+void App::ApplyDepth2Dialog()
+{
+    int chosen[4] = {};
+    for (size_t g = 0; g < kDepth2Groups.size(); ++g) {
+        for (size_t i = 0; i < kDepth2Groups[g].size(); ++i)
+            if (IsChecked(doc_, kDepth2Groups[g][i]))
+                chosen[g] = int(i);
+        Db().Set(kDepth2Keys[g], std::to_string(chosen[g]));
+    }
+    CloseDialog();
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    d->PushCanvasUndo("Decrease Color Depth");
+    doc::DecreaseTo2Colors(*d, doc::TwoColorComponent(chosen[0]), doc::TwoColorMethod(chosen[1]), doc::TwoColorDiffusion(chosen[2]), chosen[3] == 1);
+    RefreshImageState();
+}
+
 void App::ShowPrefsColors()
 {
     SetSwatch(doc_, "pr-color1", prefsLight_);
@@ -2183,8 +2675,11 @@ void App::AcceptTextDialog()
         return;
     }
     doc::Document& d = *image->doc;
-    const TextSettings s = text_->Settings();
+    TextSettings s = text_->Settings();
     text_->Remember(s);
+    // A palette or greyscale image has no vector layers: the text floats instead.
+    if (s.createAs == 0 && d.Paletted() && !(textLayer_ >= 0 && textLayer_ < d.LayerCount()))
+        s.createAs = 2;
     const bool editing = textLayer_ >= 0 && textLayer_ < d.LayerCount();
     if (editing)
         d.Layers()[size_t(textLayer_)].markup = textMarkupBefore_; // as it was, so the undo step holds it
@@ -2331,10 +2826,9 @@ void App::LoadSplashConf()
             if (Rml::Element* el = doc_->GetElementById(id))
                 el->SetInnerRML(text(it->second));
     if (Rml::Element* user = doc_->GetElementById("sp-user")) {
-        const char* name = std::getenv("USER");
         const auto show = conf.find("show_user");
         const bool on = show == conf.end() || show->second == "true" || show->second == "1" || show->second == "yes";
-        user->SetInnerRML(on ? Escape(name ? name : "") : std::string());
+        user->SetInnerRML(on ? Escape(platform::UserName()) : std::string());
     }
     if (const auto it = conf.find("image"); it != conf.end()) {
         const std::string& f = it->second;
@@ -2555,10 +3049,10 @@ void App::StartPreview()
     const doc::Document& d = *image->doc;
     previewCenter_ = {d.Width() / 2.f, d.Height() / 2.f};
     // 1:1, or smaller to fit the screen.
-    int sw = 0, sh = 0;
-    glfwGetWindowSize(window_, &sw, &sh);
+    // The interface's size (the window's over the UI scale).
+    const int sw = doc_->GetContext()->GetDimensions().x, sh = doc_->GetContext()->GetDimensions().y;
     const float fit = std::min(float(sw) / float(d.Width()), float(sh) / float(d.Height()));
-    previewZoom_ = fit < 1 ? fit : 1.f;
+    previewZoom_ = std::min(fit, WindowManager::LayoutZoom(1));
     if (Rml::Element* el = doc_->GetElementById("fullpreview"))
         el->SetClass("shown", true);
     ZoomPreview(previewZoom_, mouse_);
@@ -2577,22 +3071,23 @@ void App::EndPreview()
 void App::ZoomPreview(float zoom, Rml::Vector2f around)
 {
     // The image point under 'around' stays put.
-    int sw = 0, sh = 0;
-    glfwGetWindowSize(window_, &sw, &sh);
+    // The interface's size (the window's over the UI scale).
+    const int sw = doc_->GetContext()->GetDimensions().x, sh = doc_->GetContext()->GetDimensions().y;
     const Rml::Vector2f middle{sw / 2.f, sh / 2.f};
     zoom = std::clamp(zoom, 0.01f, 32.f);
     const Rml::Vector2f under = previewCenter_ + (around - middle) / previewZoom_;
     previewZoom_ = zoom;
     previewCenter_ = under - (around - middle) / previewZoom_;
     if (Rml::Element* info = doc_->GetElementById("fp-info"))
-        info->SetInnerRML(std::format("{:.0f}%  -  wheel or + / - to zoom, 1 for 1:1, 0 to fit, drag to pan, Esc to return", zoom * 100));
+        info->SetInnerRML(std::format("{:.0f}%  -  wheel or + / - to zoom, 1 for 1:1, 0 to fit, drag to pan, Esc to return",
+            WindowManager::ShownZoom(zoom) * 100));
 }
 
 bool App::PreviewKey(int key, int mods)
 {
     WindowManager::Image* image = windows_->Active();
-    int sw = 0, sh = 0;
-    glfwGetWindowSize(window_, &sw, &sh);
+    // The interface's size (the window's over the UI scale).
+    const int sw = doc_->GetContext()->GetDimensions().x, sh = doc_->GetContext()->GetDimensions().y;
     const Rml::Vector2f middle{sw / 2.f, sh / 2.f};
     switch (key) {
     case GLFW_KEY_ESCAPE: EndPreview(); break;
@@ -2605,7 +3100,7 @@ bool App::PreviewKey(int key, int mods)
     case GLFW_KEY_MINUS:
     case GLFW_KEY_KP_SUBTRACT: ZoomPreview(WindowManager::StepZoom(previewZoom_, -1), middle); break;
     case GLFW_KEY_1:
-    case GLFW_KEY_KP_1: ZoomPreview(1, middle); break;
+    case GLFW_KEY_KP_1: ZoomPreview(WindowManager::LayoutZoom(1), middle); break;
     case GLFW_KEY_0:
     case GLFW_KEY_KP_0:
         if (image) {
@@ -2623,7 +3118,7 @@ void App::DrawPreview(NVGcontext* vg, const Rect& r)
     WindowManager::Image* image = windows_->Active();
     if (!image)
         return;
-    const int texture = previewZoom_ < 1 && image->smoothTexture >= 0 ? image->smoothTexture : image->texture;
+    const int texture = WindowManager::ShownZoom(previewZoom_) < 0.999f && image->smoothTexture >= 0 ? image->smoothTexture : image->texture;
     if (texture < 0)
         return;
     const doc::Document& d = *image->doc;
@@ -2693,6 +3188,10 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    if (TopDialog() == "dlg-gradedit" && gradientEditor_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+        event.StopPropagation();
+        return;
+    }
     if ((dialogs_.empty() || TopDialog() == "dlg-pattern" || TopDialog() == "dlg-gradient" || TopDialog() == "dlg-texture" || TopDialog() == "dlg-vector" ||
             TopDialog() == "dlg-text") &&
         styles_->OnMouseDown(event, mouse_.x, mouse_.y)) {
@@ -2739,6 +3238,10 @@ void App::OnClick(Rml::Event& event)
         return;
     }
     if ((TopDialog() == "dlg-palpick" || TopDialog() == "dlg-paledit") && palettes_->OnClick(event, mouse_.x, mouse_.y)) {
+        event.StopPropagation();
+        return;
+    }
+    if (TopDialog() == "dlg-gradedit" && gradientEditor_->OnClick(event)) {
         event.StopPropagation();
         return;
     }
@@ -2976,6 +3479,18 @@ void App::OnChange(Rml::Event& event)
         return;
     if (TopDialog() == "dlg-colorscheme" && colorScheme_->OnChange(target))
         return;
+    if (TopDialog() == "dlg-depth2" && target->GetAttribute<Rml::String>("name", "") == "dd2-method") {
+        SyncDepth2Dialog();
+        return;
+    }
+    if (TopDialog() == "dlg-depthx" && target->GetId().starts_with("dx-")) {
+        SyncXColorsDialog();
+        return;
+    }
+    if (TopDialog() == "dlg-depthn" && target->GetId().starts_with("dn-")) {
+        SyncDepthDialog();
+        return;
+    }
     if (target->GetId() == "pr-scheme") {
         // A scheme: its colours (Custom keeps the colours there are).
         static const std::map<std::string, std::pair<unsigned, unsigned>> schemes{{"none", {0xFFFFFF, 0xFFFFFF}},
@@ -3050,6 +3565,7 @@ void App::OnRawMouseMove(float x, float y)
     colors_->OnMouseMove(x, y);
     styles_->OnMouseMove(x, y);
     adjust_->OnMouseMove(x, y);
+    gradientEditor_->OnMouseMove(x, y);
 }
 
 bool App::OnWheel(double steps)
@@ -3092,6 +3608,7 @@ void App::OnRawMouseUp()
     colors_->OnMouseUp();
     styles_->OnMouseUp();
     adjust_->OnMouseUp();
+    gradientEditor_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)
@@ -3193,6 +3710,8 @@ void App::Update(double now)
         adjust_->Update(TopDialog());
     if (TopDialog() == "dlg-palpick" || TopDialog() == "dlg-paledit")
         palettes_->Update(TopDialog());
+    if (TopDialog() == "dlg-gradedit")
+        gradientEditor_->Update();
     SyncHtmlEdit();
     if (TopDialog() == "dlg-tube") {
         // Cell size follows the arrangement being edited.

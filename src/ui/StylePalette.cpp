@@ -71,7 +71,29 @@ StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, st
     : doc_(doc), patternDir_(std::move(patternDir)), textureDir_(std::move(textureDir)), gradientDir_(std::move(gradientDir)),
       colors_(std::move(colors))
 {
+    ReloadGradients();
+}
+
+void StylePalette::ReloadGradients()
+{
     fileGradients_ = doc::LoadGradients(gradientDir_);
+    std::string name;
+    if (!doc::ReadGradientDef(Db().Get("gradient.current", ""), name, currentGradient_))
+        currentGradient_ = doc::ColorGradient(0, {0, 0, 0, 255}, {255, 255, 255, 255}).def;
+    ++gradientsVersion_;
+}
+
+void StylePalette::SetCurrentGradient(const doc::GradientDef& def)
+{
+    currentGradient_ = def;
+    Db().Set("gradient.current", doc::WriteGradientDef(kCurrentGradient, def));
+    ++gradientsVersion_;
+}
+
+void StylePalette::ChooseEditedGradient(const std::string& name)
+{
+    edit_.gradient = FindGradient(name).name;
+    ShowGradientState();
 }
 
 std::vector<doc::Gradient> StylePalette::Gradients() const
@@ -80,6 +102,7 @@ std::vector<doc::Gradient> StylePalette::Gradients() const
     std::vector<doc::Gradient> list;
     for (int i = 0; i < 3; ++i)
         list.push_back(doc::ColorGradient(i, doc::Rgba::FromRgb(fg), doc::Rgba::FromRgb(bg)));
+    list.push_back(doc::BuildGradient(kCurrentGradient, currentGradient_, doc::Rgba::FromRgb(fg), doc::Rgba::FromRgb(bg)));
     // Presets whose ends follow the current colours take them now.
     for (const doc::Gradient& g : fileGradients_)
         list.push_back(g.WithColors(doc::Rgba::FromRgb(fg), doc::Rgba::FromRgb(bg)));
@@ -897,8 +920,8 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
             return;
         vg_ = vg;
         const int w = int(std::lround(r.w)), h = int(std::lround(r.h));
-        const std::string key = std::format("g/{}/{}x{}/{}/{}/{}/{}/{}/{}/{}", gradient.name, w, h, int(g.style), g.angle, g.repeats,
-            g.centerX, g.centerY, g.invert, extra);
+        const std::string key = std::format("g/{}/{}/{}x{}/{}/{}/{}/{}/{}/{}/{}", gradient.name, gradientsVersion_, w, h, int(g.style), g.angle,
+            g.repeats, g.centerX, g.centerY, g.invert, extra);
         Thumb& t = thumbs_[slot];
         if (t.key != key || !t.image) {
             if (t.image)
@@ -1039,7 +1062,9 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
     renderer.SetPainter("gradient-style", [this, drawGradient](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         doc::GradientSettings g;
         g.style = doc::GradientStyle(std::clamp(ParseInt(Attr(el, "gstyle"), 0), 0, 3));
-        const doc::Gradient bw{"bw", {{0, {0, 0, 0, 255}}, {1, {255, 255, 255, 255}}}};
+        doc::Gradient bw;
+        bw.name = "bw";
+        bw.stops = {{0, {0, 0, 0, 255}}, {1, {255, 255, 255, 255}}};
         const float size = std::min(r.w, r.h) - 4;
         drawGradient(vg, "gstyle" + Attr(el, "gstyle"), bw, g, {std::round(r.x + (r.w - size) / 2), std::round(r.y + (r.h - size) / 2), size, size}, "");
     });

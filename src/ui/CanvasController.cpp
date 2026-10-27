@@ -109,8 +109,12 @@ void CanvasController::DrawAntsPolygon(NVGcontext* vg, const Rect& r, float zoom
     nvgStroke(vg);
 }
 
-void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& r)
+void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& content)
 {
+    // On whole screen pixels: with the interface scaled, a layout position can fall between them, and 1:1 would
+    // then show some image pixels twice.
+    const float scale = UiScale();
+    const Rect r{std::round(content.x * scale) / scale, std::round(content.y * scale) / scale, content.w, content.h};
     WindowManager::Image* image = windows_.FindByElement(el);
     if (!image)
         return;
@@ -131,7 +135,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     // Keep the textures in sync, uploading only the changed rectangle. Zoomed-out views sample a
     // linear-filtered copy so they don't shimmer; 1:1 and closer show crisp pixels.
     const auto* bytes = reinterpret_cast<const unsigned char*>(px.data());
-    const bool smooth = image->zoom < 1.f && Conf().Bool("canvas.smooth_zoom_out", true);
+    const bool smooth = WindowManager::ShownZoom(image->zoom) < 0.999f && Conf().Bool("canvas.smooth_zoom_out", true);
     int& wanted = smooth ? image->smoothTexture : image->texture;
     const doc::IRect dirty = d.TakeDisplayDirty();
     NVGparams* params = nvgInternalParams(vg);
@@ -172,7 +176,8 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
             const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding), s = vp->GetBox().GetSize(Rml::BoxArea::Padding);
             visible = visible.Intersect({p.x, p.y, s.x, s.y});
         }
-        const int step = image->zoom < 1.f ? int(std::lround(1.f / image->zoom)) : 1;
+        const float shown = WindowManager::ShownZoom(image->zoom);
+        const int step = shown < 0.999f ? int(std::lround(1.f / shown)) : 1;
         DrawAnts(vg, r, image->zoom, d.SelectionOutline(step), visible);
     }
     DrawGridGuides(vg, image, r);
@@ -1580,7 +1585,8 @@ void CanvasController::FinishDraw()
     }
     doc::Document& d = *image->doc;
     static const char* const names[] = {"Line", "Curve", "Freehand", "Path"};
-    if (ReadCheck("opt-vector", true)) {
+    // A palette or greyscale image has no vector layers: drawn as pixels.
+    if (ReadCheck("opt-vector", true) && !d.Paletted()) {
         // The layer's own units (it may have a viewBox); checked before anything changes.
         const std::string& current = d.Current().kind == doc::LayerKind::Vector ? d.Current().markup : std::string();
         float sx = 1, sy = 1, ox = 0, oy = 0;
@@ -2469,7 +2475,7 @@ void CanvasController::CommitShape()
         return;
     }
     const int w = d.Width(), h = d.Height();
-    if (ReadCheck("opt-vector", true)) {
+    if (ReadCheck("opt-vector", true) && !d.Paletted()) {
         doc::Layer& layer = VectorLayerForObject(d, "Preset Shapes");
         // The box in the layer's own SVG units (it may have a viewBox).
         float sx = 1, sy = 1, ox = 0, oy = 0;
@@ -2852,7 +2858,7 @@ void CanvasController::ZoomBy(int steps)
 void CanvasController::SetZoom(float zoom)
 {
     if (WindowManager::Image* im = windows_.Active())
-        windows_.SetZoom(im, zoom);
+        windows_.SetZoom(im, WindowManager::LayoutZoom(zoom));
 }
 
 } // namespace pictur::ui

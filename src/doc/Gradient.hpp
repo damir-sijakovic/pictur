@@ -33,10 +33,31 @@ struct GradientSegment {
     Source sources[2] = {Source::Fixed, Source::Fixed};
 };
 
+// The Gradient Editor's description of a gradient, as Paint Shop Pro's: colour markers, each its own colour or
+// the foreground or background colour, and transparency markers, each an opacity. Between a marker and the next
+// is a midpoint (0..1 of the way) where the two mix half and half.
+struct GradientMarker {
+    enum class Source { Custom, Foreground, Background };
+    float position = 0;    // 0..1
+    float midpoint = 0.5f; // towards the next marker
+    Source source = Source::Custom;
+    Rgba color{0, 0, 0, 255}; // a Custom colour marker's colour
+    int opacity = 100;        // a transparency marker's, percent
+};
+
+struct GradientDef {
+    std::vector<GradientMarker> colors, alphas; // each sorted by position, at least one
+    bool UsesColors() const;
+    Rgba ColorAt(float position, Rgba foreground, Rgba background) const;
+    int OpacityAt(float position) const; // percent
+};
+
 struct Gradient {
     std::string name;
     std::vector<GradientStop> stops; // sorted by position
     std::vector<GradientSegment> segments; // a .ggr preset's; empty for the others
+    GradientDef def;  // for the Gradient Editor (a .ggr preset's: its segments as markers)
+    std::string file; // the preset's file; empty for the colour gradients and the current gradient
     Rgba At(float position) const;
     // True when a segment end follows the foreground or background colour.
     bool UsesColors() const;
@@ -77,7 +98,24 @@ private:
 // "Fading Background".
 Gradient ColorGradient(int which, Rgba foreground, Rgba background);
 
-// The gradient presets: every GIMP gradient (.ggr) in a folder, by name. Segment ends that follow the
+// The stops of a Gradient Editor gradient with these colours.
+Gradient BuildGradient(const std::string& name, const GradientDef& def, Rgba foreground, Rgba background);
+// The Gradient Editor's markers for a gradient: a .ggr's RGB segments as markers at their ends (those following the
+// colours too; a curved segment's bend only approximately); hue-turning ones, and gradients of plain stops, as one
+// colour marker per stop.
+GradientDef DefFromGradient(const Gradient& gradient);
+
+// Pictur's gradient files (.gradient), the Gradient Editor's markers as text:
+//   name NAME
+//   color POSITION MIDPOINT foreground|background|#rrggbb   (positions and midpoints in percent)
+//   alpha POSITION MIDPOINT OPACITY
+std::string WriteGradientDef(const std::string& name, const GradientDef& def);
+bool ReadGradientDef(const std::string& text, std::string& name, GradientDef& def);
+// A gradient as a GIMP gradient (.ggr) with these colours: the Gradient Editor's Export.
+std::string WriteGgr(const Gradient& gradient, Rgba foreground, Rgba background);
+
+// The gradient presets: every Pictur gradient (.gradient) and GIMP gradient (.ggr; skipped when a .gradient
+// of the same name is there) in a folder, by name. Segment ends that follow the
 // foreground or background colour start out in their stored colours (see Gradient::WithColors).
 std::vector<Gradient> LoadGradients(const std::string& dir);
 

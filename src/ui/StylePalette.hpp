@@ -52,6 +52,16 @@ public:
     ~StylePalette();
 
     void RegisterPainters(NvgRenderer& renderer);
+
+    // Gradients: the colour gradients, the Gradient Editor's current gradient, then the presets.
+    static constexpr const char* kCurrentGradient = "Current gradient";
+    std::vector<doc::Gradient> Gradients() const;
+    const std::string& GradientDir() const { return gradientDir_; }
+    void ReloadGradients(); // after the Gradient Editor changed the presets
+    void SetCurrentGradient(const doc::GradientDef& def);
+    // The gradient the Gradient dialog shows, and choosing another there.
+    const std::string& EditedGradient() const { return edit_.gradient; }
+    void ChooseEditedGradient(const std::string& name);
     void LoadState();
     void SaveState() const;
 
@@ -125,7 +135,6 @@ private:
     void SetAngle(int angle);
     void ShowDialogState();
     void AngleFromMouse(float x, float y);
-    std::vector<doc::Gradient> Gradients() const; // the colour gradients first, then the file's
     doc::Gradient FindGradient(const std::string& name) const;
     void ShowGradientState();
     void OpenGradientPicker();
@@ -167,6 +176,8 @@ private:
 
     std::string gradientDir_;
     std::vector<doc::Gradient> fileGradients_;
+    doc::GradientDef currentGradient_; // the Gradient Editor's "Current gradient"
+    int gradientsVersion_ = 0;         // in the thumbnails' keys: presets of the same name may have changed
     std::function<std::pair<unsigned, unsigned>()> colors_;
 
     // NanoVG thumbnails: entry id (or "swatch-fg"...) with the settings they were made for.

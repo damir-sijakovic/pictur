@@ -69,6 +69,14 @@
 <div class="menu" id="m-file-prefs">
     <mi cmd="prefs.colorscheme" icon="palette" status="The colors of Pictur's windows, menus and controls.">Color <u>S</u>cheme...</mi>
     <mi cmd="prefs.transparency" icon="settings" status="The checkerboard shown where images are transparent."><u>T</u>ransparency...</mi>
+    <mi sub="m-file-uiscale" status="Make Pictur's windows, menus, dialogs and text larger.">UI Sc<u>a</u>le</mi>
+</div>
+<div class="menu" id="m-file-uiscale">
+    <mi cmd="ui.scale.100">100%</mi>
+    <mi cmd="ui.scale.125">125%</mi>
+    <mi cmd="ui.scale.150">150%</mi>
+    <mi cmd="ui.scale.175">175%</mi>
+    <mi cmd="ui.scale.200">200%</mi>
 </div>
 
 <!-- ============ Edit ============ -->
@@ -274,8 +282,8 @@
     <mi sub="m-col-combine">Co<u>m</u>bine Channel</mi>
     <sep/>
     <mi cmd="col.editpal" icon="palette" key="Shift+P" disabled="1"><u>E</u>dit Palette...</mi>
-    <mi cmd="col.loadpal" icon="palette" key="Shift+O"><u>L</u>oad Palette...</mi>
-    <mi cmd="col.savepal" icon="palette" disabled="1">Sa<u>v</u>e Palette...</mi>
+    <mi cmd="col.loadpal" icon="palette" key="Shift+O" status="Give the image a palette from a file (resources/palettes has GIMP palettes)."><u>L</u>oad Palette...</mi>
+    <mi cmd="col.savepal" icon="palette" disabled="1" status="Save the image's palette (to resources/palettes for the Color Palette window).">Sa<u>v</u>e Palette...</mi>
     <mi cmd="col.paltrans" icon="square-half" key="Shift+Ctrl+V">Set Palette T<u>r</u>ansparency...</mi>
     <mi cmd="col.viewtrans" icon="square-half" key="Shift+V" disabled="1">V<u>i</u>ew Palette Transparency</mi>
     <sep/>
