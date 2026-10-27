@@ -45,6 +45,7 @@ target_compile_options(sqlite3 PRIVATE -w)
 add_library(pictur_doc STATIC
     src/app/Config.cpp
     src/app/Platform.cpp
+    src/doc/AbstractBrush.cpp
     src/doc/Blend.cpp
     src/doc/Channels.cpp
     src/doc/Document.cpp

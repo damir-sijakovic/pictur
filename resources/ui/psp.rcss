@@ -256,6 +256,7 @@ btn[disabled] { text-emboss: disabled; bevel: none; pattern: none; }
 .tabs tab.sel { height: 21px; border-bottom-width: 0; padding: 1px 0 1px 0; }
 .tabs .fill { flex: 1; height: 1px; border-bottom: 1px $highlight; box-sizing: border-box; }
 .tabs .help { box-sizing: border-box; width: 21px; height: 21px; border-bottom: 1px $highlight; padding-bottom: 1px; icon: help; icon-size: 15; }
+.tabs .reset { box-sizing: border-box; width: 21px; height: 21px; border-bottom: 1px $highlight; padding-bottom: 1px; icon: refresh; icon-size: 15; }
 .tabpage { border-width: 0 1px 1px 1px; border-color: transparent $darkshadow $darkshadow $highlight; padding: 7px 6px 6px 6px; }
 
 /* ---- form controls --------------------------------------------------------- */

@@ -1,6 +1,7 @@
 #pragma once
 // Draws image windows' canvases and runs the painting and selection tools on them.
 
+#include "doc/AbstractBrush.hpp"
 #include "doc/Deform.hpp"
 #include "doc/Paint.hpp"
 #include "doc/Retouch.hpp"
@@ -128,9 +129,16 @@ public:
 private:
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
     enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide,
-        Patch };
+        Patch, Abstract };
     // Smart Patch: the stroke painted over the flaw (image points), filled in when the mouse is let go.
     std::vector<doc::PointF> patchPoints_;
+    // Abstract Brush: the stroke being drawn (shown as it grows), painted when the mouse is let go.
+    std::unique_ptr<doc::AbstractStroke> abstract_;
+    WindowManager::Image* abstractImage_ = nullptr;
+    unsigned abstractColor_ = 0;
+    std::vector<doc::DabCopy> abstractCopies_; // Mirror and Wrap Around Edit: where the stroke is also painted
+    void FinishAbstract();
+    void DrawAbstract(NVGcontext* vg, const Rect& r, float zoom) const;
     WindowManager::Image* patchImage_ = nullptr;
     void FinishPatch();
 
