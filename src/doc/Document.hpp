@@ -66,6 +66,25 @@ struct Layer {
     bool lockAlpha = false;  // Lock transparency: painting keeps each pixel's alpha
     int group = 0;           // layer group number (0 = none)
     bool floating = false;   // a floating selection (moved with the Mover, merged down by Defloat)
+
+    // Layer mask: a grey picture the size of the image (r = g = b; white shows the layer, black hides it, greys
+    // let it partly through), empty when the layer has none. While it is painted (Document::SetEditMask) it and px
+    // trade places, so every tool and effect paints it; Colors() and MaskPx() find each wherever it is.
+    std::vector<Rgba> mask;
+    bool maskEnabled = true;   // off: the layer shows as if it had no mask
+    bool maskInverted = false; // black shows, white hides
+    bool maskSwapped = false;  // px holds the mask and mask the colours (the mask is being painted)
+    bool HasMask() const { return !mask.empty(); }
+    const std::vector<Rgba>& Colors() const { return maskSwapped ? mask : px; }
+    const std::vector<Rgba>& MaskPx() const { return maskSwapped ? px : mask; }
+    // How much of pixel i the mask lets through, 0..255 (255 without a mask, or with it switched off).
+    int MaskAt(size_t i) const
+    {
+        if (mask.empty() || !maskEnabled)
+            return 255;
+        const int v = MaskPx()[i].r;
+        return maskInverted ? 255 - v : v;
+    }
 };
 
 // Image type: 16 million colours, 256 greys, or a palette of up to 256 colours (see doc/Palette.hpp).
@@ -100,6 +119,7 @@ public:
     std::vector<Layer>& Layers() { return layers_; }
     int LayerCount() const { return int(layers_.size()); }
     Layer& Current() { return layers_[size_t(current_)]; }
+    const Layer& Current() const { return layers_[size_t(current_)]; }
     int CurrentIndex() const { return current_; }
     void SetCurrent(int index);
 
@@ -113,6 +133,18 @@ public:
     std::string NextLayerName();        // "Layer2", "Layer3", ...
     // Call after changing a layer's visibility, opacity or blend mode.
     void LayersChanged() { Invalidate(Bounds()); }
+
+    // Layer masks. AddMask gives the current layer one, all black (hiding it) or white, and paints it. Painting goes
+    // to the current layer's mask while EditingMask(); changing layer, or the layers, paints the layer again.
+    // Call PushStructureUndo() before AddMask and DeleteMask.
+    void AddMask(uint8_t value);
+    void AddMask(std::vector<uint8_t> values); // from grey values, one per pixel
+    void DeleteMask();
+    // Merge Mask: the mask (as it shows: off or inverted too) taken into the current raster layer's transparency,
+    // then removed. A Background layer that gains transparency becomes an ordinary layer.
+    void MergeMask();
+    bool EditingMask() const { return Current().maskSwapped; }
+    void SetEditMask(bool on);
 
     // Composite of the visible layers; recomputed lazily for the dirty area.
     const std::vector<Rgba>& Composite();
@@ -155,6 +187,8 @@ public:
     void Crop(const IRect& r);
     // New canvas size with new pixels for every layer (bottom to top); clears the selection.
     void SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels);
+    // The same with each layer's mask changed alike (an empty one for a layer without a mask).
+    void SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels, std::vector<std::vector<Rgba>> layerMasks);
     int Generation() const { return generation_; } // changes when the canvas size changes
     unsigned Changes() const { return changes_; }   // changes with every change of pixels or of the selection
 
@@ -207,6 +241,7 @@ private:
         std::string name;
         int layer = 0;
         IRect rect;
+        bool maskPixels = false;       // Pixels: the step changed the layer's mask, not its colours
         std::vector<Rgba> pixels;      // Pixels: the other state of rect; applying the step swaps it in
         std::vector<Layer> layers;     // Structure: the other layer stack
         int current = 0;
@@ -218,6 +253,7 @@ private:
         std::vector<Rgba> palette;
     };
     void Swap(UndoStep& step);
+    void GreyMask(const IRect& r); // the painted mask (in px) back to greys
     void PushUndo(UndoStep step);
 
     int width_, height_;

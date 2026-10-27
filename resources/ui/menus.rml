@@ -556,23 +556,17 @@
 
 <!-- ============ Masks ============ -->
 <div class="menu" id="m-masks">
-    <mi sub="m-mask-new"><u>N</u>ew</mi>
+    <mi cmd="nmask.fromimage" status="A mask made from an image's lightness, colors or transparency.">New <u>F</u>rom Image...</mi>
     <mi cmd="mask.delete" icon="trash" disabled="1"><u>D</u>elete</mi>
+    <mi cmd="mask.merge" icon="layers-subtract" disabled="1" status="Make the mask part of the layer: what it hides becomes transparent, and the mask goes."><u>M</u>erge Mask</mi>
     <mi cmd="mask.invert" icon="arrows-exchange" key="Shift+K" disabled="1"><u>I</u>nvert</mi>
     <mi cmd="mask.edit" icon="edit" key="Ctrl+K" disabled="1"><u>E</u>dit</mi>
-    <mi cmd="mask.view" icon="eye" key="Ctrl+Alt+V"><u>V</u>iew Mask</mi>
+    <mi cmd="mask.view" icon="eye" key="Ctrl+Alt+V" disabled="1"><u>V</u>iew Mask</mi>
     <sep/>
-    <mi cmd="mask.loaddisk" icon="file-import"><u>L</u>oad From Disk...</mi>
-    <mi cmd="mask.loadalpha" icon="file-import">Load <u>F</u>rom Alpha Channel...</mi>
+    <mi cmd="mask.loaddisk" icon="file-import" disabled="1"><u>L</u>oad From Disk...</mi>
+    <mi cmd="mask.loadalpha" icon="file-import" disabled="1">Load <u>F</u>rom Alpha Channel...</mi>
     <mi cmd="mask.savedisk" icon="file-export" disabled="1"><u>S</u>ave To Disk...</mi>
     <mi cmd="mask.savealpha" icon="file-export" disabled="1">Save To Alpha <u>C</u>hannel...</mi>
-</div>
-<div class="menu" id="m-mask-new">
-    <mi cmd="nmask.hideall"><u>H</u>ide All</mi>
-    <mi cmd="nmask.showall"><u>S</u>how All</mi>
-    <mi cmd="nmask.hidesel" disabled="1">H<u>i</u>de Selection</mi>
-    <mi cmd="nmask.showsel" disabled="1">Sh<u>o</u>w Selection</mi>
-    <mi cmd="nmask.fromimage"><u>F</u>rom Image...</mi>
 </div>
 
 <!-- ============ Window ============ -->

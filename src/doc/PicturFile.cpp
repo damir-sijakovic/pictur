@@ -250,16 +250,28 @@ bool SavePicturFile(Document& doc, const std::string& path, std::string& error, 
         Put(conf, "lock_alpha", l.lockAlpha ? "true" : "false");
         Put(conf, "background", l.background ? "true" : "false");
         Put(conf, "group", std::to_string(l.group));
+        if (l.HasMask()) {
+            Put(conf, "mask_enabled", l.maskEnabled ? "true" : "false");
+            Put(conf, "mask_inverted", l.maskInverted ? "true" : "false");
+        }
         add(dir + "layer.conf", conf, false);
         if (l.kind == LayerKind::Raster) {
             std::string jxl;
-            if (!EncodeJxl(l.px, w, h, effort, 0, jxl, error)) {
+            if (!EncodeJxl(l.Colors(), w, h, effort, 0, jxl, error)) {
                 error = std::format("{} ({})", error, l.name);
                 return false;
             }
             add(dir + "pixels.jxl", std::move(jxl), true);
         } else {
             add(dir + SourceName(l.kind), l.markup, false);
+        }
+        if (l.HasMask()) {
+            std::string jxl;
+            if (!EncodeJxl(l.MaskPx(), w, h, effort, 0, jxl, error)) {
+                error = std::format("{} ({} mask)", error, l.name);
+                return false;
+            }
+            add(dir + "mask.jxl", std::move(jxl), true);
         }
     }
 
@@ -373,6 +385,17 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
         } else {
             ReadEntry(za, dir + SourceName(l.kind), l.markup);
             l.px.assign(size_t(w) * h, Rgba{255, 255, 255, 0}); // drawn from the markup once open
+        }
+        // The layer mask, if it has one (one of the wrong size is left out).
+        if (ReadEntry(za, dir + "mask.jxl", text)) {
+            int mw = 0, mh = 0;
+            std::string maskError;
+            if (DecodeJxl(text, l.mask, mw, mh, maskError) && mw == w && mh == h) {
+                l.maskEnabled = GetBool(lc, "mask_enabled", true);
+                l.maskInverted = GetBool(lc, "mask_inverted", false);
+            } else {
+                l.mask.clear();
+            }
         }
         layers.push_back(std::move(l));
     }

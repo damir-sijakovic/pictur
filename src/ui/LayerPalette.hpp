@@ -66,6 +66,7 @@ private:
     Rml::Vector2f dragStart_{};
     Rml::Element* opacityBar_ = nullptr;
     int popupLayer_ = -1;
+    int tab_ = 0; // the properties tab shown: layer, mask, group links
 };
 
 } // namespace pictur::ui

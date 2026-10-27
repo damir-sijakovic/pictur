@@ -250,6 +250,8 @@ private:
     // Colors > Decrease Color Depth > 2 Colors.
     static bool IsLayerAddingCommand(const std::string& cmd); // new, duplicated, promoted, pasted and adjustment layers
     void ShowUiScale(); // the UI Scale menu's tick
+    void MaskCommand(const std::string& cmd); // the Masks menu and the Layer palette's mask button
+    void ApplyMaskFromImage();                // OK in New Mask From Image
     void ShowDepth2Dialog();
     void SyncDepth2Dialog(); // the error diffusion kinds follow the reduction method
     void ApplyDepth2Dialog();

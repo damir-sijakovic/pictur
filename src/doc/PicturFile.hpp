@@ -7,6 +7,7 @@
 //   layer_0_raster/         one folder per layer, bottom first:
 //       layer.conf          name, visibility, opacity, blend mode, locks, group
 //       pixels.jxl          raster layers: lossless JPEG XL
+//       mask.jxl            the layer mask, when it has one (greys; on and inverted in layer.conf)
 //   layer_1_vector/image.svg
 //   layer_2_html/index.html
 //

@@ -130,16 +130,16 @@
                 <btn cmd="layer.newraster" icon="copy" tip="Add New Layer" status="Create a new raster layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
                 <btn cmd="layer.delete" id="pal-layer-delete" icon="trash" tip="Delete Layer" status="Delete the current layer." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
                 <div style="width: 14px;"/>
-                <btn icon="mask" tip="Mask" status="Edit the layer mask." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
+                <btn cmd="mask.toggle" icon="mask" tip="Layer Mask" status="Give the layer a mask (black: paint white to show the layer), or remove its mask." style="width: 18px; height: 18px; padding: 1px; icon-size: 14;"/>
             </div>
             <div id="layer-list" style="flex: 1; bevel: sunken; padding: 2px; overflow: auto;"></div>
         </div>
         <div class="vsplit" status="Drag to share the width between the layer list and the layer properties."/>
         <div class="split-b" style="flex: 0.51 1 0; display: flex; flex-direction: column;">
             <div class="tabs" style="padding-left: 2px;">
-                <tab class="sel" icon="adjustments" tip="Layer properties"/>
-                <tab icon="mask" tip="Mask properties"/>
-                <tab icon="layers-linked" tip="Group links"/>
+                <tab class="sel" ltab="0" icon="adjustments" tip="Layer properties"/>
+                <tab ltab="1" icon="mask" tip="Mask properties"/>
+                <tab ltab="2" icon="layers-linked" tip="Group links"/>
                 <div class="fill"/>
             </div>
             <div id="layer-props" style="flex: 1; bevel: sunken; padding: 2px; overflow: hidden;"></div>
@@ -879,6 +879,23 @@
         <div class="button default" cmd="dialog.ok" style="left: 89px; top: 393px; width: 75px; height: 23px;">OK</div>
         <div class="button" cmd="dialog.cancel" style="left: 192px; top: 393px; width: 75px; height: 23px;">Cancel</div>
         <div class="button" cmd="dialog.help" style="left: 296px; top: 393px; width: 75px; height: 23px;">Help</div>
+    </div>
+</div>
+
+<!-- Masks > New From Image (App) -->
+<div class="dialog active" id="dlg-maskimg" style="width: 320px;">
+    <div class="caption"><div class="ctitle">New Mask From Image</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" id="mi-body" style="position: relative; height: 196px; padding: 0;">
+        <div style="left: 12px; top: 14px;"><u>S</u>ource window:</div>
+        <select id="mi-source" style="left: 112px; top: 10px; width: 196px;"></select>
+        <fieldset style="left: 10px; top: 44px; width: 200px; height: 96px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Create mask from</div></fieldset>
+        <div class="checkrow" style="left: 20px; top: 62px;"><input type="radio" class="radio" paint="radio" name="mi-from" value="0" id="mi-lum" checked=""/><span>Source <u>l</u>uminance</span></div>
+        <div class="checkrow" style="left: 20px; top: 86px;"><input type="radio" class="radio" paint="radio" name="mi-from" value="1" id="mi-nonzero"/><span><u>A</u>ny non-zero value</span></div>
+        <div class="checkrow" style="left: 20px; top: 110px;"><input type="radio" class="radio" paint="radio" name="mi-from" value="2" id="mi-opacity"/><span>Source <u>o</u>pacity</span></div>
+        <div class="checkrow" style="left: 20px; top: 152px;"><input type="checkbox" class="checkbox" id="mi-invert"/><span><u>I</u>nvert mask data</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 226px; top: 52px; width: 82px; height: 23px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 226px; top: 82px; width: 82px; height: 23px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 226px; top: 112px; width: 82px; height: 23px;">Help</div>
     </div>
 </div>
 

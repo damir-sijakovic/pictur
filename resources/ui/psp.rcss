@@ -455,6 +455,13 @@ mi[disabled]:hover .mi-icon, mi[disabled].hot .mi-icon { text-emboss: disabled; 
 .lblend-arrow { width: 10px; height: 16px; background-color: $face; color: $text; bevel: raised; icon: filled/caret-right; icon-size: 8; }
 .llock { width: 18px; height: 16px; icon-size: 14; color: #c00000; margin-left: 2px; }
 .llock.on { color: $text; }
+/* Layer masks: the row's mask icon (framed while painted), and the Mask tab's switches */
+.layer-row .lmask { width: 18px; height: 16px; icon-size: 14; margin-right: 1px; }
+.layer-row .lmask.on { bevel: sunken; background-color: $window; }
+.lmeye, .lminv, .lmmerge { width: 20px; height: 16px; icon-size: 14; position: relative; margin-left: 2px; }
+.lmeye .lx { display: none; position: absolute; left: 3px; top: 1px; width: 14px; height: 14px; icon-size: 14; icon-weight: 1.6; color: #e00000; }
+.lmeye.off .lx { display: block; }
+.lminv.on { bevel: sunken; background-color: $window; }
 .lblend-arrow:active { bevel: pressed; }
 
 /* ---- scrollbars (classic) -------------------------------------------------- */
@@ -610,6 +617,8 @@ input.checkbox[disabled] { background-color: $face; }
 #dk-body > div, #dk-body > fieldset { position: absolute; }
 /* Decrease Color Depth - X Colors */
 #dx-body > div, #dx-body > fieldset, #dx-body > input { position: absolute; }
+/* New Mask From Image */
+#mi-body > div, #mi-body > fieldset, #mi-body > select { position: absolute; }
 /* Load Palette */
 #lp-body > div, #lp-body > fieldset { position: absolute; }
 #lp-file { white-space: nowrap; overflow: hidden; }

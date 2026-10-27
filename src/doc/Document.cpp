@@ -247,9 +247,9 @@ const std::vector<Rgba>& Document::Composite()
     for (const Layer& l : layers_)
         if (l.visible)
             ++visible, only = &l;
-    if (visible == 1 && only->opacity >= 1.f && only->blend != BlendMode::Dissolve) {
+    if (visible == 1 && only->opacity >= 1.f && only->blend != BlendMode::Dissolve && !only->HasMask()) {
         for (int y = r.y0; y < r.y1; ++y)
-            std::copy_n(&only->px[size_t(y) * width_ + r.x0], r.W(), &composite_[size_t(y) * width_ + r.x0]);
+            std::copy_n(&only->Colors()[size_t(y) * width_ + r.x0], r.W(), &composite_[size_t(y) * width_ + r.x0]);
         return composite_;
     }
     for (int y = r.y0; y < r.y1; ++y) {
@@ -261,8 +261,8 @@ const std::vector<Rgba>& Document::Composite()
                 const Layer& l = layers_[li];
                 if (!l.visible)
                     continue;
-                const Rgba s = l.px[i];
-                float sa = s.a / 255.f * l.opacity;
+                const Rgba s = l.Colors()[i];
+                float sa = s.a / 255.f * l.opacity * (float(l.MaskAt(i)) / 255.f);
                 if (l.blend == BlendMode::Dissolve) {
                     // Each pixel is either fully shown or hidden, with probability = its opacity.
                     uint32_t h = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u ^ uint32_t(li) * 83492791u;
@@ -312,12 +312,15 @@ void Document::EndEdit(const std::string& name, const IRect& changed)
         snapshot_.clear();
         return;
     }
-    // Greyscale and Palette images keep to their colours.
+    // Greyscale and Palette images keep to their colours; a mask to greys.
     SnapToPalette(r);
+    if (EditingMask())
+        GreyMask(r);
     UndoStep step;
     step.name = name;
     step.layer = current_;
     step.rect = r;
+    step.maskPixels = EditingMask();
     step.pixels.resize(size_t(r.W()) * r.H());
     for (int y = r.y0; y < r.y1; ++y)
         std::copy_n(&snapshot_[size_t(y) * width_ + r.x0], r.W(), &step.pixels[size_t(y - r.y0) * r.W()]);
@@ -356,8 +359,12 @@ void Document::Swap(UndoStep& step)
     case UndoStep::Kind::Pixels: {
         Layer& layer = layers_[size_t(step.layer)];
         const IRect r = step.rect;
+        // The colours or the mask, wherever that is now (the two trade places while the mask is painted).
+        std::vector<Rgba>& target = layer.maskSwapped == step.maskPixels ? layer.px : layer.mask;
+        if (target.size() != size_t(width_) * height_)
+            break;
         for (int y = r.y0; y < r.y1; ++y)
-            std::swap_ranges(&layer.px[size_t(y) * width_ + r.x0], &layer.px[size_t(y) * width_ + r.x1], &step.pixels[size_t(y - r.y0) * r.W()]);
+            std::swap_ranges(&target[size_t(y) * width_ + r.x0], &target[size_t(y) * width_ + r.x1], &step.pixels[size_t(y - r.y0) * r.W()]);
         Invalidate(r);
         break;
     }
@@ -517,6 +524,7 @@ int Document::FloatingIndex() const
 
 bool Document::Float()
 {
+    SetEditMask(false);
     if (!HasSelection() || FloatingIndex() >= 0)
         return false;
     Layer& src = Current();
@@ -548,6 +556,7 @@ bool Document::Float()
 
 void Document::Defloat()
 {
+    SetEditMask(false);
     const int fi = FloatingIndex();
     if (fi < 0)
         return;
@@ -573,6 +582,7 @@ void Document::Defloat()
 
 bool Document::PromoteSelection()
 {
+    SetEditMask(false);
     if (!HasSelection())
         return false;
     const Layer& src = Current();
@@ -672,20 +682,35 @@ void Document::Crop(const IRect& rect)
     const IRect r = rect.Intersect(Bounds());
     if (r.Empty())
         return;
-    std::vector<std::vector<Rgba>> pixels;
-    for (const Layer& l : layers_) {
-        std::vector<Rgba> px(size_t(r.W()) * r.H());
+    SetEditMask(false);
+    auto cut = [&](const std::vector<Rgba>& from) {
+        std::vector<Rgba> out(size_t(r.W()) * r.H());
         for (int y = r.y0; y < r.y1; ++y)
-            std::copy_n(&l.px[size_t(y) * width_ + r.x0], r.W(), &px[size_t(y - r.y0) * r.W()]);
-        pixels.push_back(std::move(px));
+            std::copy_n(&from[size_t(y) * width_ + r.x0], r.W(), &out[size_t(y - r.y0) * r.W()]);
+        return out;
+    };
+    std::vector<std::vector<Rgba>> pixels, masks;
+    for (const Layer& l : layers_) {
+        pixels.push_back(cut(l.px));
+        masks.push_back(l.HasMask() ? cut(l.mask) : std::vector<Rgba>{});
     }
-    SetCanvas(r.W(), r.H(), std::move(pixels));
+    SetCanvas(r.W(), r.H(), std::move(pixels), std::move(masks));
 }
 
 void Document::SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels)
 {
-    for (size_t i = 0; i < layers_.size() && i < layerPixels.size(); ++i)
+    SetCanvas(width, height, std::move(layerPixels), {});
+}
+
+void Document::SetCanvas(int width, int height, std::vector<std::vector<Rgba>> layerPixels, std::vector<std::vector<Rgba>> layerMasks)
+{
+    SetEditMask(false);
+    for (size_t i = 0; i < layers_.size() && i < layerPixels.size(); ++i) {
         layers_[i].px = std::move(layerPixels[i]);
+        // A mask not resized with its layer would no longer fit: it goes.
+        std::vector<Rgba> m = i < layerMasks.size() ? std::move(layerMasks[i]) : std::vector<Rgba>{};
+        layers_[i].mask = m.size() == size_t(width) * height ? std::move(m) : std::vector<Rgba>{};
+    }
     width_ = width;
     height_ = height;
     mask_.clear();
@@ -714,7 +739,79 @@ void Document::PushPropertiesUndo(const std::string& name)
 
 void Document::SetCurrent(int index)
 {
-    current_ = std::clamp(index, 0, LayerCount() - 1);
+    index = std::clamp(index, 0, LayerCount() - 1);
+    if (index != current_)
+        SetEditMask(false);
+    current_ = index;
+}
+
+void Document::GreyMask(const IRect& rect)
+{
+    // Whatever was painted, as greys: its lightness, cleared parts black.
+    std::vector<Rgba>& px = Current().px;
+    const IRect r = rect.Intersect(Bounds());
+    for (int y = r.y0; y < r.y1; ++y)
+        for (int x = r.x0; x < r.x1; ++x) {
+            Rgba& p = px[size_t(y) * width_ + x];
+            const int v = (p.r * 299 + p.g * 587 + p.b * 114) / 1000 * p.a / 255;
+            p = {uint8_t(v), uint8_t(v), uint8_t(v), 255};
+        }
+}
+
+void Document::AddMask(uint8_t value)
+{
+    AddMask(std::vector<uint8_t>(size_t(width_) * height_, value));
+}
+
+void Document::AddMask(std::vector<uint8_t> values)
+{
+    SetEditMask(false);
+    Layer& l = Current();
+    l.mask.resize(size_t(width_) * height_);
+    for (size_t i = 0; i < l.mask.size() && i < values.size(); ++i)
+        l.mask[i] = {values[i], values[i], values[i], 255};
+    l.maskEnabled = true;
+    l.maskInverted = false;
+    SetEditMask(true);
+    Invalidate(Bounds());
+    modified = true;
+}
+
+void Document::DeleteMask()
+{
+    SetEditMask(false);
+    Current().mask.clear();
+    Invalidate(Bounds());
+    modified = true;
+}
+
+void Document::MergeMask()
+{
+    SetEditMask(false);
+    Layer& l = Current();
+    if (!l.HasMask())
+        return;
+    bool clear = false;
+    for (size_t i = 0; i < l.px.size(); ++i) {
+        Rgba& p = l.px[i];
+        p.a = uint8_t((p.a * l.MaskAt(i) + 127) / 255);
+        clear = clear || p.a < 255;
+    }
+    l.mask.clear();
+    if (l.background && clear)
+        l.background = false;
+    Invalidate(Bounds());
+    modified = true;
+}
+
+void Document::SetEditMask(bool on)
+{
+    Layer& l = Current();
+    if (!l.HasMask() || l.maskSwapped == on)
+        return;
+    std::swap(l.px, l.mask);
+    l.maskSwapped = on;
+    ++changes_;
 }
 
 std::string Document::NextLayerName()
@@ -728,6 +825,7 @@ std::string Document::NextLayerName()
 
 int Document::AddLayer(const std::string& name)
 {
+    SetEditMask(false);
     Layer layer;
     layer.name = name;
     layer.px.assign(size_t(width_) * height_, Rgba{255, 255, 255, 0});
@@ -741,6 +839,7 @@ void Document::DeleteLayer(int index)
 {
     if (LayerCount() <= 1 || index < 0 || index >= LayerCount())
         return;
+    SetEditMask(false);
     layers_.erase(layers_.begin() + index);
     current_ = std::clamp(index < current_ ? current_ - 1 : current_, 0, LayerCount() - 1);
     Invalidate(Bounds());
@@ -749,6 +848,7 @@ void Document::DeleteLayer(int index)
 
 int Document::DuplicateLayer(int index)
 {
+    SetEditMask(false);
     Layer copy = layers_[size_t(index)];
     copy.name = "Copy of " + copy.name;
     copy.background = false;
@@ -767,6 +867,7 @@ void Document::MoveLayer(int from, int to)
     // The Background layer can't be moved and nothing can go below it.
     if (layers_[size_t(from)].background || (to == 0 && layers_[0].background))
         return;
+    SetEditMask(false);
     Layer moving = std::move(layers_[size_t(from)]);
     layers_.erase(layers_.begin() + from);
     layers_.insert(layers_.begin() + to, std::move(moving));
@@ -782,6 +883,7 @@ void Document::MoveLayer(int from, int to)
 
 void Document::MergeVisible()
 {
+    SetEditMask(false);
     std::vector<Rgba> merged = Composite();
     int bottom = -1;
     for (int i = 0; i < LayerCount(); ++i)
@@ -793,6 +895,7 @@ void Document::MergeVisible()
         return;
     Layer result = layers_[size_t(bottom)];
     result.px = std::move(merged);
+    result.mask.clear(); // its mask is in the merged pixels
     result.opacity = 1.f;
     result.blend = BlendMode::Normal;
     result.name = layers_[size_t(bottom)].background ? "Background" : "Merged";
@@ -811,6 +914,7 @@ void Document::MergeVisible()
 
 void Document::MergeAll(unsigned background)
 {
+    SetEditMask(false);
     const std::vector<Rgba>& comp = Composite();
     const Rgba bg = Rgba::FromRgb(background);
     Layer flat;

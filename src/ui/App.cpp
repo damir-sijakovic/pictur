@@ -501,7 +501,7 @@ void App::RefreshImageState()
 
     const std::string layer = d ? d->Current().name : std::string();
     if (Rml::Element* title = doc_->GetElementById("layers-title")) {
-        const std::string t = d ? "Layer Palette - " + Escape(layer) : "Layer Palette";
+        const std::string t = d ? "Layer Palette - " + Escape(layer) + (d->EditingMask() ? " - Mask" : "") : "Layer Palette";
         if (title->GetInnerRML() != t)
             title->SetInnerRML(t);
     }
@@ -510,6 +510,14 @@ void App::RefreshImageState()
     SetEnabled("layer.promote", d && d->Current().background);
     SetEnabled("merge.visible", d && d->LayerCount() > 1);
     SetEnabled("merge.all", d && d->LayerCount() > 1);
+    // Masks: of the current layer.
+    const bool masked = d && d->Current().HasMask();
+    for (const char* c : {"mask.delete", "mask.invert", "mask.edit"})
+        SetEnabled(c, masked);
+    // Merging needs pixels of the layer's own (markup layers are drawn again from their markup).
+    SetEnabled("mask.merge", masked && d->Current().kind == doc::LayerKind::Raster);
+    menus_->SetChecked("mask.edit", masked && d->EditingMask());
+    menus_->SetChecked("mask.invert", masked && d->Current().maskInverted);
     // Layers only in 16 million colour images: after the rules above, which these override.
     const bool layersAllowed = d && !d->Paletted();
     for (const char* c : {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.duplicate", "adjlayer.brightness",
@@ -1177,6 +1185,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const std::string chosen = gradientEditor_->Accept();
             CloseDialog();
             styles_->ChooseEditedGradient(chosen);
+        } else if (cmd == "dialog.ok" && top == "dlg-maskimg") {
+            ApplyMaskFromImage();
         } else if (cmd == "dialog.ok" && top == "dlg-loadpal") {
             ApplyLoadedPalette();
         } else if (cmd == "dialog.ok" && top == "dlg-file") {
@@ -1302,6 +1312,9 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             windows_->SetZoom(image.get(), image->zoom * before / UiScale());
         Db().Set("ui.scale", std::to_string(percent));
         ShowUiScale();
+    } else if (cmd == "mask.toggle" || cmd.starts_with("nmask.") || cmd == "mask.delete" || cmd == "mask.invert" || cmd == "mask.edit" ||
+               cmd == "mask.merge") {
+        MaskCommand(cmd);
     } else if (cmd == "grad.edit") {
         gradientEditor_->Prepare(styles_->EditedGradient());
         ShowDialog("dlg-gradedit");
@@ -2306,6 +2319,92 @@ void App::ShowSavePalette()
     ShowDialog("dlg-file");
 }
 
+void App::MaskCommand(const std::string& cmd)
+{
+    doc::Document* d = ActiveDocument();
+    if (!d)
+        return;
+    doc::Layer& layer = d->Current();
+    auto add = [&](const char* undo, auto values) {
+        d->PushStructureUndo(undo);
+        d->AddMask(std::move(values));
+        RefreshImageState();
+    };
+    if (cmd == "mask.toggle") {
+        // The Layer palette's mask button: a black mask to paint white on, or the mask removed.
+        if (!layer.HasMask()) {
+            add("New Mask", uint8_t(0));
+            return;
+        }
+        MessageBox("Pictur", std::format("Delete the mask of {}?", Escape(layer.name)), "question", {"Yes", "No"}, [this](int button) {
+            if (button == 0)
+                MaskCommand("mask.delete");
+        });
+    } else if (cmd == "nmask.fromimage") {
+        // Every open image can be the source (a different size is stretched to fit).
+        if (auto* source = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mi-source"))) {
+            source->RemoveAll();
+            const auto& images = windows_->Images();
+            for (size_t i = 0; i < images.size(); ++i)
+                source->Add(Escape(images[i]->name), std::to_string(i));
+            for (size_t i = 0; i < images.size(); ++i)
+                if (images[i].get() == windows_->Active())
+                    source->SetSelection(int(i));
+        }
+        ShowDialog("dlg-maskimg");
+    } else if (cmd == "mask.merge" && layer.HasMask() && layer.kind == doc::LayerKind::Raster) {
+        d->PushStructureUndo("Merge Mask");
+        d->MergeMask();
+        RefreshImageState();
+    } else if (cmd == "mask.delete" && layer.HasMask()) {
+        d->PushStructureUndo("Delete Mask");
+        d->DeleteMask();
+        RefreshImageState();
+    } else if (cmd == "mask.invert" && layer.HasMask()) {
+        d->PushStructureUndo("Invert Mask");
+        layer.maskInverted = !layer.maskInverted;
+        d->LayersChanged();
+        d->modified = true;
+        RefreshImageState();
+    } else if (cmd == "mask.edit" && layer.HasMask()) {
+        d->SetEditMask(!d->EditingMask());
+        RefreshImageState();
+    }
+}
+
+void App::ApplyMaskFromImage()
+{
+    int from = 0;
+    if (IsChecked(doc_, "mi-nonzero"))
+        from = 1;
+    else if (IsChecked(doc_, "mi-opacity"))
+        from = 2;
+    const bool invert = IsChecked(doc_, "mi-invert");
+    auto* source = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mi-source"));
+    const size_t index = source ? size_t(std::max(0, std::atoi(source->GetValue().c_str()))) : 0;
+    CloseDialog();
+    doc::Document* d = ActiveDocument();
+    const auto& images = windows_->Images();
+    if (!d || index >= images.size())
+        return;
+    doc::Document& src = *images[index]->doc;
+    const std::vector<doc::Rgba>& px = src.Composite();
+    const int w = d->Width(), h = d->Height(), sw = src.Width(), sh = src.Height();
+    // PSP's choices: the source's lightness, any colour at all (white) against black, or its opacity.
+    std::vector<uint8_t> values(size_t(w) * h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const doc::Rgba p = px[size_t(y * sh / h) * sw + size_t(x * sw / w)];
+            int v = from == 0   ? (p.r * 299 + p.g * 587 + p.b * 114) / 1000 * p.a / 255
+                  : from == 1 ? (p.a > 0 && (p.r | p.g | p.b) ? 255 : 0)
+                              : p.a;
+            values[size_t(y) * w + x] = uint8_t(invert ? 255 - v : v);
+        }
+    d->PushStructureUndo("New Mask");
+    d->AddMask(std::move(values));
+    RefreshImageState();
+}
+
 void App::ShowUiScale()
 {
     for (int percent : {100, 125, 150, 175, 200})
@@ -2868,7 +2967,7 @@ void App::RenderHtmlLayers(NVGcontext* vg)
                     status->SetInnerRML(Escape(error));
                 continue;
             }
-            layer.px = std::move(px);
+            (layer.maskSwapped ? layer.mask : layer.px) = std::move(px); // its colours, wherever they are
             if (Rml::Element* status = doc_->GetElementById("html-status"))
                 status->SetInnerRML(Escape(std::format("{} - drawn at {} x {}", layer.name, d.Width(), d.Height())));
             d.Invalidate(d.Bounds());

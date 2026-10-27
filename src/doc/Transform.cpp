@@ -227,6 +227,9 @@ std::vector<Rgba> PlacePixels(const std::vector<Rgba>& src, int width, int heigh
 
 namespace {
 
+// New canvas in a layer mask: white, hiding nothing more.
+constexpr Rgba kMaskFill{255, 255, 255, 255};
+
 Rgba FillFor(const Layer& l, Rgba background)
 {
     return l.background ? Rgba{background.r, background.g, background.b, 255} : Rgba{0, 0, 0, 0};
@@ -236,46 +239,59 @@ Rgba FillFor(const Layer& l, Rgba background)
 
 void ResizeImage(Document& doc, int newWidth, int newHeight, ResizeType type, bool allLayers, Rgba background)
 {
+    doc.SetEditMask(false);
     const int w = doc.Width(), h = doc.Height();
     if (allLayers || doc.LayerCount() == 1) {
-        std::vector<std::vector<Rgba>> pixels;
-        for (const Layer& l : doc.Layers())
+        std::vector<std::vector<Rgba>> pixels, masks;
+        for (const Layer& l : doc.Layers()) {
             pixels.push_back(ResamplePixels(l.px, w, h, newWidth, newHeight, type));
-        doc.SetCanvas(newWidth, newHeight, std::move(pixels));
+            masks.push_back(l.HasMask() ? ResamplePixels(l.mask, w, h, newWidth, newHeight, type) : std::vector<Rgba>{});
+        }
+        doc.SetCanvas(newWidth, newHeight, std::move(pixels), std::move(masks));
         return;
     }
     // Only the current layer: scaled from the top-left corner, clipped to the canvas.
     Layer& l = doc.Current();
     l.px = PlacePixels(ResamplePixels(l.px, w, h, newWidth, newHeight, type), newWidth, newHeight, w, h, 0, 0, FillFor(l, background));
+    if (l.HasMask())
+        l.mask = PlacePixels(ResamplePixels(l.mask, w, h, newWidth, newHeight, type), newWidth, newHeight, w, h, 0, 0, kMaskFill);
     doc.Invalidate(doc.Bounds());
     doc.modified = true;
 }
 
 void RotateImage(Document& doc, double degrees, bool allLayers, Rgba background)
 {
+    doc.SetEditMask(false);
     const int w = doc.Width(), h = doc.Height();
     if (allLayers || doc.LayerCount() == 1) {
         int nw = w, nh = h;
         RotatedSize(w, h, degrees, nw, nh);
-        std::vector<std::vector<Rgba>> pixels;
-        for (const Layer& l : doc.Layers())
+        std::vector<std::vector<Rgba>> pixels, masks;
+        for (const Layer& l : doc.Layers()) {
             pixels.push_back(RotatePixels(l.px, w, h, degrees, nw, nh, FillFor(l, background)));
-        doc.SetCanvas(nw, nh, std::move(pixels));
+            masks.push_back(l.HasMask() ? RotatePixels(l.mask, w, h, degrees, nw, nh, kMaskFill) : std::vector<Rgba>{});
+        }
+        doc.SetCanvas(nw, nh, std::move(pixels), std::move(masks));
         return;
     }
     // Only the current layer, turned about the canvas centre and clipped to it.
     Layer& l = doc.Current();
     l.px = RotatePixels(l.px, w, h, degrees, w, h, FillFor(l, background));
+    if (l.HasMask())
+        l.mask = RotatePixels(l.mask, w, h, degrees, w, h, kMaskFill);
     doc.Invalidate(doc.Bounds());
     doc.modified = true;
 }
 
 void ResizeCanvas(Document& doc, int newWidth, int newHeight, int left, int top, Rgba background)
 {
-    std::vector<std::vector<Rgba>> pixels;
-    for (const Layer& l : doc.Layers())
+    doc.SetEditMask(false);
+    std::vector<std::vector<Rgba>> pixels, masks;
+    for (const Layer& l : doc.Layers()) {
         pixels.push_back(PlacePixels(l.px, doc.Width(), doc.Height(), newWidth, newHeight, left, top, FillFor(l, background)));
-    doc.SetCanvas(newWidth, newHeight, std::move(pixels));
+        masks.push_back(l.HasMask() ? PlacePixels(l.mask, doc.Width(), doc.Height(), newWidth, newHeight, left, top, kMaskFill) : std::vector<Rgba>{});
+    }
+    doc.SetCanvas(newWidth, newHeight, std::move(pixels), std::move(masks));
 }
 
 } // namespace pictur::doc

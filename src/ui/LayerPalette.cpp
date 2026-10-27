@@ -23,8 +23,9 @@ std::string Signature(doc::Document* d)
     if (d)
         for (int i = 0; i < d->LayerCount(); ++i) {
             const doc::Layer& l = d->Layers()[size_t(i)];
-            sig += std::format("{}|{}|{}|{}|{}|{}|{}|{}|{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
-                i == d->CurrentIndex(), int(l.kind), l.kind == doc::LayerKind::Vector ? std::hash<std::string>{}(l.markup) : 0, l.selectedObject);
+            sig += std::format("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}{}{}{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
+                i == d->CurrentIndex(), int(l.kind), l.kind == doc::LayerKind::Vector ? std::hash<std::string>{}(l.markup) : 0, l.selectedObject,
+                l.HasMask(), l.maskSwapped, l.maskEnabled, l.maskInverted);
         }
     return sig;
 }
@@ -64,10 +65,15 @@ void LayerPalette::Refresh()
     if (!list || !props)
         return;
 
-    const std::string sig = Shown(d);
+    const std::string sig = Shown(d) + std::format("#tab{}", tab_);
     if (sig == shown_)
         return;
     shown_ = sig;
+    // The properties tabs: layer, mask, group links.
+    Rml::ElementList tabs;
+    doc_->QuerySelectorAll(tabs, "#pal-layers tab[ltab]");
+    for (Rml::Element* t : tabs)
+        t->SetClass("sel", t->GetAttribute<int>("ltab", 0) == tab_);
 
     std::string left, right;
     if (d) {
@@ -84,17 +90,42 @@ void LayerPalette::Refresh()
                 : std::string();
             left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/>{}{})"
                                 R"(<div class="lcell"><div class="lname" status="Click to select the layer, drag to change the layer order, double click for properties.">{}</div>)"
-                                R"(<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div></div>)",
+                                R"({}<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div></div>)",
                 current ? " sel" : "", i, i == 0 ? " last" : "", fold,
                 l.kind == doc::LayerKind::Html     ? R"(<div class="ldots" icon="code" style="icon-size: 14; color: #0060c0;"/>)"
                 : l.kind == doc::LayerKind::Vector ? R"(<div class="ldots" icon="vector" style="icon-size: 14; color: #b04000;"/>)"
                 : l.kind == doc::LayerKind::Shader ? R"(<div class="ldots" icon="wand" style="icon-size: 14; color: #7030a0;"/>)"
                                                    : R"(<div class="ldots" paint="layer-raster"/>)",
-                Escape(l.name), l.visible ? "" : " hidden");
-            right += std::format(R"x(<div class="lprop-row" layer="{}"><div class="lopacity" paint="opacity-ramp" value="{}" tip="Layer Opacity (0 - 100%)" status="Drag to change the opacity of this layer."/>)x"
-                                 R"(<div class="lblend" tip="Layer Blend Mode" status="Choose how this layer blends with the layers below.">{}</div><div class="lblend-arrow"/>)"
-                                 R"(<div class="llock{}" icon="{}" tip="Lock Transparency" status="Lock the transparency of this layer."/></div>)",
-                i, int(std::lround(l.opacity * 100)), doc::BlendModeName(l.blend), l.lockAlpha ? " on" : "", l.lockAlpha ? "lock" : "lock-open-off");
+                Escape(l.name),
+                // The mask: framed while it is what gets painted.
+                l.HasMask() ? std::format(R"(<div class="lmask{}" icon="mask" tip="Layer Mask" status="{}"/>)", l.maskSwapped ? " on" : "",
+                                  l.maskSwapped ? "Painting the mask (black hides, white shows). Click the layer name to paint the layer."
+                                                : "Click to paint the mask: black hides the layer, white shows it.")
+                            : std::string(),
+                l.visible ? "" : " hidden");
+            if (tab_ == 1) {
+                // Mask tab: the mask switched on or off, and inverted.
+                right += l.HasMask()
+                    ? std::format(R"(<div class="lprop-row" layer="{}"><div class="lmeye{}" icon="eye" tip="Mask On / Off" status="Switch the mask off to see the whole layer, or on again."><div class="lx" icon="x"/></div>)"
+                                  R"(<div class="lminv{}" icon="arrows-exchange" tip="Invert Mask" status="Swap what the mask shows and hides (black shows, white hides)."/>{}</div>)",
+                          i, l.maskEnabled ? "" : " off", l.maskInverted ? " on" : "",
+                          // Merging needs pixels of the layer's own (markup layers are drawn again from their markup).
+                          l.kind == doc::LayerKind::Raster
+                              ? R"(<div class="lmmerge" icon="layers-subtract" tip="Merge Mask" status="Make the mask part of the layer: what it hides becomes transparent, and the mask goes."/>)"
+                              : "")
+                    : std::format(R"(<div class="lprop-row" layer="{}"/>)", i);
+                if (!open)
+                    continue;
+            } else if (tab_ == 2) {
+                right += std::format(R"(<div class="lprop-row" layer="{}"/>)", i);
+                if (!open)
+                    continue;
+            } else {
+                right += std::format(R"x(<div class="lprop-row" layer="{}"><div class="lopacity" paint="opacity-ramp" value="{}" tip="Layer Opacity (0 - 100%)" status="Drag to change the opacity of this layer."/>)x"
+                                     R"(<div class="lblend" tip="Layer Blend Mode" status="Choose how this layer blends with the layers below.">{}</div><div class="lblend-arrow"/>)"
+                                     R"(<div class="llock{}" icon="{}" tip="Lock Transparency" status="Lock the transparency of this layer."/></div>)",
+                    i, int(std::lround(l.opacity * 100)), doc::BlendModeName(l.blend), l.lockAlpha ? " on" : "", l.lockAlpha ? "lock" : "lock-open-off");
+            }
             if (!open)
                 continue;
             // The objects, top of the drawing first (SVG draws later elements on top), each group's members under it.
@@ -174,6 +205,11 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
     Rml::Element* target = event.GetTargetElement();
     if (!IsInside(target, doc_->GetElementById("pal-layers")))
         return false;
+    if (Rml::Element* tab = Closest(target, "ltab")) {
+        tab_ = std::clamp(tab->GetAttribute<int>("ltab", 0), 0, 2);
+        Refresh();
+        return true;
+    }
     doc::Document* d = host_.document();
     const int layer = RowIndex(target);
     if (!d || layer < 0 || layer >= d->LayerCount())
@@ -220,6 +256,37 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         return true;
     }
 
+    // The mask icon: paint the mask (of this layer, which becomes current).
+    if (ClosestClass(target, "lmask")) {
+        d->SetCurrent(layer);
+        d->SetEditMask(true);
+        host_.changed();
+        return true;
+    }
+    if (ClosestClass(target, "lmmerge")) {
+        d->SetCurrent(layer);
+        d->PushStructureUndo("Merge Mask");
+        d->MergeMask();
+        host_.changed();
+        return true;
+    }
+    if (ClosestClass(target, "lmeye") || ClosestClass(target, "lminv")) {
+        const bool eye = ClosestClass(target, "lmeye") != nullptr;
+        d->PushStructureUndo(eye ? "Mask On / Off" : "Invert Mask");
+        if (eye)
+            l.maskEnabled = !l.maskEnabled;
+        else
+            l.maskInverted = !l.maskInverted;
+        d->LayersChanged();
+        d->modified = true;
+        host_.changed();
+        return true;
+    }
+    // The name: paint the layer itself again.
+    if (ClosestClass(target, "lname") && layer == d->CurrentIndex() && d->EditingMask()) {
+        d->SetEditMask(false);
+        host_.changed();
+    }
     if (ClosestClass(target, "leye")) {
         d->PushPropertiesUndo("Layer View");
         l.visible = !l.visible;
