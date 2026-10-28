@@ -48,13 +48,13 @@
     <btn cmd="view.fullpreview" icon="device-desktop" tip="Full Screen Preview" status="Preview the image on a full screen." needs-image="1"/>
     <btn cmd="view.normal" icon="zoom-reset" tip="Normal Viewing (1:1)" status="View the image at its actual size." needs-image="1"/>
     <sep/>
-    <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette." class="checked"/>
-    <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window." class="checked"/>
+    <btn cmd="toggle.layers" id="tb-layers" icon="stack-2" tip="Toggle Layer Palette" status="Show or hide the Layer palette."/>
+    <btn cmd="toggle.tooloptions" id="tb-tooloptions" icon="adjustments-horizontal" tip="Toggle Tool Options Window" status="Show or hide the Tool Options window."/>
     <btn cmd="toggle.colorpanel" id="tb-colorpanel" icon="palette" tip="Toggle Color Panel" status="Show or hide the colour panel." class="checked"/>
     <btn cmd="toggle.swatches" id="tb-swatches" icon="color-swatch" tip="Toggle Color Palette" status="Show or hide the Color Palette: the colours of a palette in resources/palettes." class="checked"/>
     <btn cmd="toggle.histogram" id="tb-histogram" icon="chart-histogram" tip="Toggle Histogram Window" status="Show or hide the Histogram window."/>
     <btn cmd="toggle.htmledit" id="tb-html" icon="code" tip="Toggle Editor" status="Show or hide the Editor, where an HTML, vector or shader layer's source is written."/>
-    <btn cmd="toggle.overview" id="tb-overview" icon="zoom-pan" tip="Toggle Overview Window" status="Show or hide the Overview window." class="checked"/>
+    <btn cmd="toggle.overview" id="tb-overview" icon="zoom-pan" tip="Toggle Overview Window" status="Show or hide the Overview window."/>
     <btn cmd="toggle.toolstrip" id="tb-toolstrip" icon="layout-sidebar" tip="Toggle Tool Palette" status="Show or hide the Tool palette." class="checked"/>
     <sep/>
     <btn cmd="help.context" icon="help" tip="Context Help" status="Display help for clicked on buttons, menus and windows."/>
@@ -115,13 +115,13 @@
 </div>
 
 <!-- ======================= floating palettes ======================= -->
-<div class="palette" id="pal-tooloptions" style="left: 116px; top: 155px; width: 192px;">
+<div class="palette" id="pal-tooloptions" style="left: 116px; top: 155px; width: 192px; display: none;">
     <div class="caption"><div class="ctitle" id="tooloptions-title">Tool Options - Arrow</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-up"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
     <div class="pbody" id="tooloptions-body"></div>
 </div>
 
-<div class="palette rolled resizable" id="pal-layers" style="left: 146px; top: 188px; width: 437px;">
+<div class="palette rolled resizable" id="pal-layers" style="left: 146px; top: 188px; width: 437px; display: none;">
     <div class="caption"><div class="ctitle" id="layers-title">Layer Palette</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
     <div class="pbody" id="layers-body"><div class="layers-split stretch">
@@ -147,7 +147,7 @@
     </div></div>
 </div>
 
-<div class="palette rolled" id="pal-overview" style="left: 176px; top: 220px; width: 158px;">
+<div class="palette rolled" id="pal-overview" style="left: 176px; top: 220px; width: 158px; display: none;">
     <div class="caption"><div class="ctitle">Overview Window</div>
         <div class="cbtn pin" cmd="palette.pin" icon="filled/caret-down"/><div class="cbtn close" cmd="palette.close" icon="x"/></div>
     <div class="pbody" id="overview-body" style="height: 140px; padding: 4px;">

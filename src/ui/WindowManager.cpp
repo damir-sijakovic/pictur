@@ -450,8 +450,12 @@ void WindowManager::LoadState()
             if (Rml::Element* pin = p.el->QuerySelector(".pin"))
                 pin->SetAttribute("icon", on ? "filled/caret-up" : "filled/caret-down");
         }
-        if (auto visible = Db().Get(key + "visible"))
-            SetPaletteVisible(p.el->GetId(), *visible == "1");
+        // Tool Options, the Layer palette and the Overview start hidden every time (opened from the toolbar);
+        // the others come back as they were left.
+        const std::string id = p.el->GetId();
+        const bool startHidden = id == "pal-tooloptions" || id == "pal-layers" || id == "pal-overview";
+        if (auto visible = Db().Get(key + "visible"); visible && !startHidden)
+            SetPaletteVisible(id, *visible == "1");
         if (p.el->IsClassSet("resizable")) {
             if (auto w = Db().Get(key + "width"))
                 SetPx(p.el, "width", std::max(120.f, float(std::atoi(w->c_str()))));
