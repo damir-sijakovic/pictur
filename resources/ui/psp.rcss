@@ -94,6 +94,7 @@ btn[disabled] { text-emboss: disabled; bevel: none; pattern: none; }
     flex: 1;
     position: relative;
     background-color: $desktop;
+    pattern: stripes;
     overflow: hidden;
     bevel: thin-sunken;
 }

@@ -734,6 +734,9 @@ void App::LoadSettings()
     Checker().light = color("transparency.light", Checker().light);
     Checker().dark = color("transparency.dark", Checker().dark);
     Checker().wireOpacity = std::clamp(std::atoi(db.Get("transparency.wire", "50").c_str()), 0, 100);
+    Checker().stripes = db.Get("background.pattern", "plain") == "stripes";
+    Checker().stripe1 = color("background.stripe1", Checker().stripe1);
+    Checker().stripe2 = color("background.stripe2", Checker().stripe2);
     bg_ = color("colors.bg", bg_);
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
@@ -795,6 +798,9 @@ void App::SaveSettings() const
     db.Set("transparency.light", std::format("{:06x}", Checker().light & 0xFFFFFF));
     db.Set("transparency.dark", std::format("{:06x}", Checker().dark & 0xFFFFFF));
     db.Set("transparency.wire", std::to_string(Checker().wireOpacity));
+    db.Set("background.pattern", Checker().stripes ? "stripes" : "plain");
+    db.Set("background.stripe1", std::format("{:06x}", Checker().stripe1 & 0xFFFFFF));
+    db.Set("background.stripe2", std::format("{:06x}", Checker().stripe2 & 0xFFFFFF));
     {
         const CanvasController::GridGuides& g = canvas_->Grid();
         db.Set("grid.show", g.showGrid ? "1" : "0");
@@ -2522,6 +2528,8 @@ void App::ShowPrefsColors()
 {
     SetSwatch(doc_, "pr-color1", prefsLight_);
     SetSwatch(doc_, "pr-color2", prefsDark_);
+    SetSwatch(doc_, "pr-stripe1", prefsStripe1_);
+    SetSwatch(doc_, "pr-stripe2", prefsStripe2_);
     // The scheme these colours are, else Custom.
     static const std::pair<const char*, std::pair<unsigned, unsigned>> schemes[] = {{"none", {0xFFFFFF, 0xFFFFFF}},
         {"light", {0xFFFFFF, 0xE0E0E0}}, {"medium", {0xFFFFFF, 0xC0C0C0}}, {"dark", {0xFFFFFF, 0x666666}}, {"red", {0xFFFFFF, 0xFF9090}},
@@ -2547,6 +2555,10 @@ void App::ShowTransparencyPrefs()
                 best = s;
         sel->SetValue(std::to_string(best));
     }
+    prefsStripe1_ = c.stripe1 & 0xFFFFFF;
+    prefsStripe2_ = c.stripe2 & 0xFFFFFF;
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-outside")))
+        sel->SetValue(c.stripes ? "stripes" : "plain");
     ShowPrefsColors();
     ToolOptions::SetNumEditValue(doc_->GetElementById("pr-wire"), c.wireOpacity);
     ShowDialog("dlg-prefs");
@@ -2560,6 +2572,10 @@ void App::AcceptTransparencyPrefs()
     c.light = prefsLight_;
     c.dark = prefsDark_;
     c.wireOpacity = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("pr-wire")), 0, 100);
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("pr-outside")))
+        c.stripes = sel->GetValue() != "plain";
+    c.stripe1 = prefsStripe1_;
+    c.stripe2 = prefsStripe2_;
     CheckerChanged();
     SaveSettings();
 }
@@ -3407,9 +3423,10 @@ void App::OnClick(Rml::Event& event)
             return;
         }
     }
-    // Transparency Preferences: its colour boxes (a colour chosen there makes the scheme Custom).
-    if (TopDialog() == "dlg-prefs" && (target->GetId() == "pr-color1" || target->GetId() == "pr-color2")) {
-        unsigned* edit = target->GetId() == "pr-color1" ? &prefsLight_ : &prefsDark_;
+    // Transparency Preferences: its colour boxes (a colour chosen there makes the scheme Custom), and the stripes'.
+    if (const std::string box = target->GetId();
+        TopDialog() == "dlg-prefs" && (box == "pr-color1" || box == "pr-color2" || box == "pr-stripe1" || box == "pr-stripe2")) {
+        unsigned* edit = box == "pr-color1" ? &prefsLight_ : box == "pr-color2" ? &prefsDark_ : box == "pr-stripe1" ? &prefsStripe1_ : &prefsStripe2_;
         colors_->Prepare("Color", *edit, [this, edit](unsigned rgb) {
             *edit = rgb & 0xFFFFFF;
             ShowPrefsColors();

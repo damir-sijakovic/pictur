@@ -145,6 +145,37 @@ void FillCheckerColors(NVGcontext* vg, float x, float y, float w, float h, float
     nvgFill(vg);
 }
 
+void FillStripes(NVGcontext* vg, float x, float y, float w, float h, float originX, float originY, unsigned c1, unsigned c2, float width,
+    float degrees)
+{
+    auto color = [](unsigned c) { return nvgRGB((c >> 16) & 255, (c >> 8) & 255, c & 255); };
+    nvgBeginPath(vg);
+    nvgRect(vg, x, y, w, h);
+    nvgFillColor(vg, color(c2));
+    nvgFill(vg);
+    // The first colour's bands, drawn turned: along the turned x axis they repeat every two widths.
+    nvgSave(vg);
+    nvgIntersectScissor(vg, x, y, w, h);
+    nvgTranslate(vg, originX, originY);
+    const float a = degrees * 3.14159265f / 180.f;
+    nvgRotate(vg, a);
+    // How far along the turned axis the corners of the box are.
+    float lo = 1e9f, hi = -1e9f, reach = 0;
+    for (const auto [cx, cy] : {std::pair{x, y}, {x + w, y}, {x, y + h}, {x + w, y + h}}) {
+        const float dx = cx - originX, dy = cy - originY;
+        const float along = dx * std::cos(a) + dy * std::sin(a);
+        lo = std::min(lo, along), hi = std::max(hi, along);
+        reach = std::max(reach, std::abs(-dx * std::sin(a) + dy * std::cos(a)));
+    }
+    const float period = 2 * width;
+    nvgBeginPath(vg);
+    for (float band = std::floor(lo / period) * period; band < hi; band += period)
+        nvgRect(vg, band, -reach - 1, width, 2 * reach + 2);
+    nvgFillColor(vg, color(c1));
+    nvgFill(vg);
+    nvgRestore(vg);
+}
+
 void HslFieldColor(float u, float v, unsigned char rgb[3])
 {
     const float h = std::clamp(v, 0.f, 1.f) * 6.f;

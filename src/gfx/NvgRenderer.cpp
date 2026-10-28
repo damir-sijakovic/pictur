@@ -36,7 +36,7 @@ enum Bevel {
     BevelField,
     BevelFrame,
 };
-enum Pattern { PatternNone, PatternDither, PatternChecker, PatternWire };
+enum Pattern { PatternNone, PatternDither, PatternChecker, PatternWire, PatternStripes };
 enum Emboss { EmbossNone, EmbossDisabled, EmbossShadow };
 
 Rml::PropertyId g_bevel, g_gradientTo, g_pattern, g_textEmboss, g_icon, g_iconSize, g_iconWeight, g_dropShadow;
@@ -79,7 +79,7 @@ void NvgRenderer::RegisterProperties()
                       "grip-h, field, frame")
                   .GetId();
     g_gradientTo = Spec::RegisterProperty("gradient-to", "transparent", false).AddParser("color").GetId();
-    g_pattern = Spec::RegisterProperty("pattern", "none", false).AddParser("keyword", "none, dither, checker, wire").GetId();
+    g_pattern = Spec::RegisterProperty("pattern", "none", false).AddParser("keyword", "none, dither, checker, wire, stripes").GetId();
     g_textEmboss = Spec::RegisterProperty("text-emboss", "none", true).AddParser("keyword", "none, disabled, shadow").GetId();
     // drop-shadow: a soft shadow this many pixels wide all round the box (as CSS box-shadow: 0 0 Npx).
     g_dropShadow = Spec::RegisterProperty("drop-shadow", "0", false).AddParser("number").GetId();
@@ -270,7 +270,13 @@ void NvgRenderer::DrawBox(Rml::Element* el, const Rect& b, float alpha)
 
     // Patterns: classic 50% dither (checked toolbar buttons), transparency checkerboard or wire mesh.
     const int pattern = PropertyOr<int>(el, g_pattern, PatternNone);
-    if (pattern == PatternWire) {
+    if (pattern == PatternStripes) {
+        // The workspace: stripes when Preferences > Transparency has them, else its plain background colour.
+        if (Checker().stripes) {
+            const Rect inner{b.x + bl, b.y + bt, b.w - bl - br, b.h - bt - bb};
+            FillStripes(vg_, inner.x, inner.y, inner.w, inner.h, std::round(inner.x), std::round(inner.y), Checker().stripe1, Checker().stripe2);
+        }
+    } else if (pattern == PatternWire) {
         // PSP's background around an image: light grey diagonal wires on white, as one textured quad.
         static NVGcontext* owner = nullptr;
         static int texture = 0;

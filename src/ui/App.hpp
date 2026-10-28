@@ -193,6 +193,7 @@ private:
     void AcceptTransparencyPrefs();
     void ShowPrefsColors();
     unsigned prefsLight_ = 0xFFFFFF, prefsDark_ = 0xC0C0C0;
+    unsigned prefsStripe1_ = 0x666666, prefsStripe2_ = 0x555555; // the stripes around images, as the dialog has them
     WindowManager::Image* guideImage_ = nullptr;
     int guideIndex_ = -1;
     void ShowTextureDialog(bool background);

@@ -23,6 +23,10 @@ struct CheckerSettings {
     unsigned light = 0xFFFFFF, dark = 0xC0C0C0;
     // How much the wire pattern around images shows through the colour scheme's ruler background, 0..100.
     int wireOpacity = 50;
+    // The app background (the workspace behind the image windows): diagonal stripes in two colours (64 pixels
+    // wide, at 30 degrees), or plain.
+    bool stripes = false;
+    unsigned stripe1 = 0x666666, stripe2 = 0x555555;
 };
 CheckerSettings& Checker();
 void CheckerChanged();
@@ -30,6 +34,9 @@ void CheckerChanged();
 void FillCheckerColors(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY, unsigned light,
     unsigned dark);
 void FillChecker(NVGcontext* vg, float x, float y, float w, float h, float cell, float originX, float originY);
+// Diagonal stripes, 'width' wide in each colour, tilted 'degrees' (clockwise from vertical), from an origin.
+void FillStripes(NVGcontext* vg, float x, float y, float w, float h, float originX, float originY, unsigned c1, unsigned c2,
+    float width = 64, float degrees = 30);
 
 // Colour of the PSP colour field at (u, v) in [0,1]: hue runs top to bottom, lightness left to right.
 void HslFieldColor(float u, float v, unsigned char rgb[3]);

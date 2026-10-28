@@ -376,7 +376,7 @@
 <!-- File > Preferences > Transparency -->
 <div class="dialog active" id="dlg-prefs" style="width: 540px;">
     <div class="caption"><div class="ctitle">Transparency Preferences</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
-    <div class="dbody" id="pr-body" style="position: relative; height: 290px; padding: 0;">
+    <div class="dbody" id="pr-body" style="position: relative; height: 370px; padding: 0;">
         <div style="left: 22px; top: 28px;">Grid size:</div>
         <select id="pr-size" style="left: 104px; top: 24px; width: 132px;">
             <option value="4">Tiny</option>
@@ -406,9 +406,18 @@
         <div style="left: 456px; top: 195px;"><div class="numedit" id="pr-wire" value="50" min="0" max="100" style="width: 58px;"
             status="How much the wire pattern shows around images, over the color scheme's ruler background (0 to 100%)."/></div>
         <div style="left: 518px; top: 200px;">%</div>
-        <div class="button default" cmd="dialog.ok" style="left: 218px; top: 254px; width: 92px; height: 26px;">OK</div>
-        <div class="button" cmd="dialog.cancel" style="left: 322px; top: 254px; width: 92px; height: 26px;">Cancel</div>
-        <div class="button" cmd="dialog.help" style="left: 426px; top: 254px; width: 92px; height: 26px;">Help</div>
+        <fieldset style="left: 14px; top: 250px; width: 512px; height: 64px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">App background</div></fieldset>
+        <div style="left: 26px; top: 276px;">Pattern:</div>
+        <select id="pr-outside" style="left: 104px; top: 272px; width: 132px;">
+            <option value="stripes">Stripes</option>
+            <option value="plain">Plain</option>
+        </select>
+        <div style="left: 262px; top: 276px;">Stripe colors:</div>
+        <div class="gg-swatch" id="pr-stripe1" style="left: 352px; top: 266px; width: 44px; height: 32px;" tip="Click to choose the first stripe color"/>
+        <div class="gg-swatch" id="pr-stripe2" style="left: 404px; top: 266px; width: 44px; height: 32px;" tip="Click to choose the second stripe color"/>
+        <div class="button default" cmd="dialog.ok" style="left: 218px; top: 332px; width: 92px; height: 26px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 322px; top: 332px; width: 92px; height: 26px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 426px; top: 332px; width: 92px; height: 26px;">Help</div>
     </div>
 </div>
 
