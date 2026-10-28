@@ -2062,6 +2062,54 @@ void Raindrops(std::vector<Rgba>& px, int w, int h, int dropSize, int count, int
     }
 }
 
+void GeneratePattern(std::vector<Rgba>& px, int w, int h, PatternKind kind, int size, double degrees, Rgba first, Rgba second)
+{
+    const double s = std::clamp(size, 1, 1000);
+    const double a = degrees * std::numbers::pi / 180, ca = std::cos(a), sa = std::sin(a);
+    const double cx = w / 2.0, cy = h / 2.0;
+    // Whether a point (in the turned pattern's own coordinates) is the first colour.
+    auto inFirst = [&](double u, double v) {
+        switch (kind) {
+        case PatternKind::Checkers:
+            return ((int64_t(std::floor(u / s)) + int64_t(std::floor(v / s))) & 1) == 0;
+        case PatternKind::Stripes:
+            return u - std::floor(u / (2 * s)) * 2 * s < s;
+        case PatternKind::Waves: {
+            // Stripes swaying sideways: three quarters of their width either way, a wave every six widths.
+            const double sway = u + 0.75 * s * std::sin(2 * std::numbers::pi * v / (6 * s));
+            return sway - std::floor(sway / (2 * s)) * 2 * s < s;
+        }
+        case PatternKind::Zigzag: {
+            // As Waves, in straight lines: a triangle wave instead of the sine.
+            const double t = v / (6 * s), tri = 2 * std::abs(2 * (t - std::floor(t + 0.5))) - 1;
+            const double sway = u + 0.75 * s * tri;
+            return sway - std::floor(sway / (2 * s)) * 2 * s < s;
+        }
+        case PatternKind::Dots: {
+            const double p = 2 * s, du = u - (std::floor(u / p) + 0.5) * p, dv = v - (std::floor(v / p) + 0.5) * p;
+            return du * du + dv * dv < s * s / 4;
+        }
+        }
+        return false;
+    };
+    // 4 x 4 samples a pixel give the share of the first colour.
+    constexpr int kSamples = 4;
+    auto mix = [](uint8_t p, uint8_t q, double t) { return uint8_t(std::lround(q + (p - q) * t)); };
+    ParallelRows(h, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < w; ++x) {
+                int hits = 0;
+                for (int j = 0; j < kSamples; ++j)
+                    for (int i = 0; i < kSamples; ++i) {
+                        const double dx = x + (i + 0.5) / kSamples - cx, dy = y + (j + 0.5) / kSamples - cy;
+                        hits += inFirst(dx * ca + dy * sa, -dx * sa + dy * ca);
+                    }
+                const double t = double(hits) / (kSamples * kSamples);
+                px[size_t(y) * w + x] = {mix(first.r, second.r, t), mix(first.g, second.g, t), mix(first.b, second.b, t), mix(first.a, second.a, t)};
+            }
+    });
+}
+
 void Pixelize(std::vector<Rgba>& px, int w, int h, int blockWidth, int blockHeight)
 {
     const int bw = std::clamp(blockWidth, 1, 1000), bh = std::clamp(blockHeight, 1, 1000);

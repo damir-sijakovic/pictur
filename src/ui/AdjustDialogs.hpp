@@ -56,6 +56,12 @@ public:
     std::string Apply(const std::string& dialog);
     // Cancel: the image as it was.
     void Cancel();
+    // The foreground and background colours (Pattern Generator paints with them); set before Prepare.
+    void SetPaintColors(unsigned foreground, unsigned background)
+    {
+        foreground_ = foreground;
+        background_ = background;
+    }
     // Drop Shadow's colour (its colour box opens the Color dialog).
     unsigned ShadowColor() const { return shadowColor_; }
     // Colour boxes of the effect dialogs (Cutout's co-shadow and co-interior): the colour, and setting it.
@@ -91,6 +97,7 @@ private:
     bool Effect(const std::string& dialog, doc::AreaFn& fn) const;
     doc::DropShadowSettings ShadowSettings() const;
     unsigned shadowColor_ = 0x000000;
+    unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.
     int imageW_ = 0, imageH_ = 0;

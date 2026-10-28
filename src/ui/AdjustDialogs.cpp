@@ -171,7 +171,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.highpass", "dlg-fx-highpass"},
         {"fx.sharpen.nl", "dlg-fx-nl"}, {"fx.edge.dog", "dlg-fx-dog"}, {"fx.edge.edge", "dlg-fx-edge"}, {"fx.edge.gradient", "dlg-fx-gradient"},
         {"fx.noise.cielch", "dlg-fx-cielch"}, {"fx.3d.shadow", "dlg-fx-shadow"},
-        {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.art.canvas", "dlg-fx-canvas"}, {"fx.art.cartoon", "dlg-fx-cartoon"}, {"fx.art.glasstile", "dlg-fx-glasstile"}, {"fx.art.oilify", "dlg-fx-oilify"}, {"fx.art.photocopy", "dlg-fx-photocopy"}, {"fx.art.slic", "dlg-fx-slic"}, {"fx.art.softglow", "dlg-fx-softglow"}, {"fx.art.waterpixels", "dlg-fx-waterpixels"}, {"fx.blur.pixelize", "dlg-fx-pixelize"}, {"fx.art.raindrops", "dlg-fx-raindrops"}, {"fx.art.blockism", "dlg-fx-blockism"}, {"fx.art.kuwahara", "dlg-fx-kuwahara"},
+        {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.art.canvas", "dlg-fx-canvas"}, {"fx.art.cartoon", "dlg-fx-cartoon"}, {"fx.art.glasstile", "dlg-fx-glasstile"}, {"fx.art.oilify", "dlg-fx-oilify"}, {"fx.art.photocopy", "dlg-fx-photocopy"}, {"fx.art.slic", "dlg-fx-slic"}, {"fx.art.softglow", "dlg-fx-softglow"}, {"fx.art.waterpixels", "dlg-fx-waterpixels"}, {"fx.blur.pixelize", "dlg-fx-pixelize"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"fx.art.raindrops", "dlg-fx-raindrops"}, {"fx.art.blockism", "dlg-fx-blockism"}, {"fx.art.kuwahara", "dlg-fx-kuwahara"},
         {"fx.art.posterize", "dlg-fx-posterize"}, {"col.dither", "dlg-adj-dither"}, {"col.recolor", "dlg-adj-recolor"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -544,6 +544,14 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         const int size = int(std::lround(box("rd-size", 1, 200, 80))), count = int(std::lround(box("rd-count", 1, 500, 80)));
         const int fish = int(std::lround(box("rd-fish", 1, 100, 30)));
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Raindrops(px, w, h, size, count, fish); };
+        return true;
+    }
+    if (dialog == "dlg-fx-pattern") {
+        const int size = int(std::lround(box("pg-size", 1, 1000, 16)));
+        const double angle = box("pg-angle", -360, 360, 0);
+        const auto kind = doc::PatternKind(std::clamp(Selected("pg-type"), 0, 4));
+        const doc::Rgba first = doc::Rgba::FromRgb(foreground_), second = doc::Rgba::FromRgb(background_);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::GeneratePattern(px, w, h, kind, size, angle, first, second); };
         return true;
     }
     if (dialog == "dlg-fx-pixelize") {
@@ -1380,7 +1388,7 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             dialog == "dlg-fx-gradient" || dialog == "dlg-fx-cielch" || dialog == "dlg-fx-shadow" || dialog == "dlg-fx-cartoon" ||
             dialog == "dlg-fx-glasstile" || dialog == "dlg-fx-oilify" || dialog == "dlg-fx-photocopy" ||
             dialog == "dlg-fx-slic" || dialog == "dlg-fx-softglow" ||
-            dialog == "dlg-fx-waterpixels" || dialog == "dlg-fx-pixelize" ||
+            dialog == "dlg-fx-waterpixels" || dialog == "dlg-fx-pixelize" || dialog == "dlg-fx-pattern" ||
             dialog == "dlg-fx-raindrops" || dialog == "dlg-fx-blockism" || dialog == "dlg-fx-kuwahara" || dialog == "dlg-fx-posterize" ||
             dialog == "dlg-adj-recolor") {
             static const std::pair<const char*, const char*> defaults[] = {{"um-radius", "3.00"}, {"um-amount", "0.500"},
@@ -1388,13 +1396,13 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
                 {"dog-r1", "1.00"}, {"dog-r2", "2.00"}, {"ed-amount", "2.000"}, {"cn-dull", "2"}, {"cn-light", "40.00"},
                 {"cn-chroma", "40.00"}, {"cn-hue", "3.00"}, {"cn-seed", "0"}, {"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"ct-radius", "7.000"}, {"ct-black", "0.200"}, {"gt-w", "25"}, {"gt-h", "25"}, {"oi-radius", "4"}, {"oi-exp", "8"}, {"oi-bins", "128"}, {"pc-radius", "10.000"}, {"pc-sharp", "0.500"}, {"pc-black", "0.200"},
                 {"pc-white", "0.200"}, {"sl-size", "32"}, {"sl-comp", "20"}, {"sl-iter", "1"}, {"sg-radius", "10.000"}, {"sg-bright", "0.300"},
-                {"sg-sharp", "0.850"}, {"wp-size", "32"}, {"wp-smooth", "1.000"}, {"wp-reg", "0"}, {"px-w", "16"}, {"px-h", "16"}, {"rd-size", "80"}, {"rd-count", "80"}, {"rd-fish", "30"}, {"bk-size", "3.00"}, {"bk-ratio", "1.60"}, {"bk-var", "0.50"},
+                {"sg-sharp", "0.850"}, {"wp-size", "32"}, {"wp-smooth", "1.000"}, {"wp-reg", "0"}, {"px-w", "16"}, {"px-h", "16"}, {"pg-size", "16"}, {"pg-angle", "0"}, {"rd-size", "80"}, {"rd-count", "80"}, {"rd-fish", "30"}, {"bk-size", "3.00"}, {"bk-ratio", "1.60"}, {"bk-var", "0.50"},
                 {"bk-count", "50"}, {"bk-op", "0.50"}, {"bk-flip", "64"}, {"ku-iter", "2"}, {"ku-radius", "5"}, {"po-smooth", "150.0"},
                 {"po-edges", "30.0"}, {"po-paint", "1.00"}, {"po-colors", "12"}, {"po-area", "0"}, {"po-outline", "0.0"}, {"rc-amount", "100"},
                 {"rc-clean", "0"}};
             if (dialog == "dlg-fx-shadow")
                 SetShadowColor(0x000000);
-            for (const char* id : {"ed-alg", "ed-border", "ig-mode", "wp-color", "bk-space", "rc-method"})
+            for (const char* id : {"ed-alg", "ed-border", "ig-mode", "wp-color", "bk-space", "rc-method", "pg-type"})
                 if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(id)))
                     select->SetSelection(0);
             for (const auto& [id, value] : defaults)
@@ -1510,7 +1518,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
         {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-highpass", "High Pass"}, {"dlg-fx-nl", "NL Filter"},
         {"dlg-fx-dog", "Difference of Gaussians"}, {"dlg-fx-edge", "Edge Detect"}, {"dlg-fx-gradient", "Image Gradient"},
-        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-canvas", "Apply Canvas"}, {"dlg-fx-cartoon", "Cartoon"}, {"dlg-fx-glasstile", "Glass Tile"}, {"dlg-fx-oilify", "Oilify"}, {"dlg-fx-photocopy", "Photocopy"}, {"dlg-fx-slic", "Simple Linear Iterative Clustering"}, {"dlg-fx-softglow", "Softglow"}, {"dlg-fx-waterpixels", "Waterpixels"}, {"dlg-fx-pixelize", "Pixelize"}, {"dlg-fx-raindrops", "Raindrops"}, {"dlg-fx-blockism", "Blockism"}, {"dlg-fx-kuwahara", "Kuwahara"}, {"dlg-fx-posterize", "Posterize"}, {"dlg-adj-dither", "Dither to Palette"}, {"dlg-adj-recolor", "Recolor to Palette"}};
+        {"dlg-fx-cielch", "CIE lch Noise"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-canvas", "Apply Canvas"}, {"dlg-fx-cartoon", "Cartoon"}, {"dlg-fx-glasstile", "Glass Tile"}, {"dlg-fx-oilify", "Oilify"}, {"dlg-fx-photocopy", "Photocopy"}, {"dlg-fx-slic", "Simple Linear Iterative Clustering"}, {"dlg-fx-softglow", "Softglow"}, {"dlg-fx-waterpixels", "Waterpixels"}, {"dlg-fx-pixelize", "Pixelize"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-fx-raindrops", "Raindrops"}, {"dlg-fx-blockism", "Blockism"}, {"dlg-fx-kuwahara", "Kuwahara"}, {"dlg-fx-posterize", "Posterize"}, {"dlg-adj-dither", "Dither to Palette"}, {"dlg-adj-recolor", "Recolor to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);

@@ -1390,13 +1390,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.art.canvas" || cmd == "fx.art.cartoon" || cmd == "fx.art.glasstile" || cmd == "fx.art.oilify" || cmd == "fx.art.photocopy" || cmd == "fx.art.slic" || cmd == "fx.art.softglow" || cmd == "fx.art.waterpixels" || cmd == "fx.blur.pixelize" || cmd == "fx.art.raindrops" || cmd == "fx.art.blockism" || cmd == "fx.art.kuwahara" || cmd == "fx.art.posterize" || cmd == "col.dither" || cmd == "col.recolor" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.art.canvas" || cmd == "fx.art.cartoon" || cmd == "fx.art.glasstile" || cmd == "fx.art.oilify" || cmd == "fx.art.photocopy" || cmd == "fx.art.slic" || cmd == "fx.art.softglow" || cmd == "fx.art.waterpixels" || cmd == "fx.blur.pixelize" || cmd == "fx.tex.pattern" || cmd == "fx.art.raindrops" || cmd == "fx.art.blockism" || cmd == "fx.art.kuwahara" || cmd == "fx.art.posterize" || cmd == "col.dither" || cmd == "col.recolor" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") ||
-               cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.art.canvas" || cmd == "fx.art.cartoon" || cmd == "fx.art.glasstile" || cmd == "fx.art.oilify" || cmd == "fx.art.photocopy" || cmd == "fx.art.slic" || cmd == "fx.art.softglow" || cmd == "fx.art.waterpixels" || cmd == "fx.blur.pixelize" || cmd == "fx.art.raindrops" || cmd == "fx.art.blockism" || cmd == "fx.art.kuwahara" || cmd == "fx.art.posterize" || cmd == "col.dither" || cmd == "col.recolor") {
+               cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.art.canvas" || cmd == "fx.art.cartoon" || cmd == "fx.art.glasstile" || cmd == "fx.art.oilify" || cmd == "fx.art.photocopy" || cmd == "fx.art.slic" || cmd == "fx.art.softglow" || cmd == "fx.art.waterpixels" || cmd == "fx.blur.pixelize" || cmd == "fx.tex.pattern" || cmd == "fx.art.raindrops" || cmd == "fx.art.blockism" || cmd == "fx.art.kuwahara" || cmd == "fx.art.posterize" || cmd == "col.dither" || cmd == "col.recolor") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1409,6 +1409,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             return;
         adjust_->SetBackgroundColor(bg_);
         adjust_->SetBevelOuter(cmd == "fx.3d.outer");
+        adjust_->SetPaintColors(ImageColor(fg_), ImageColor(bg_));
         adjust_->Prepare(dialog, *d);
         ShowDialog(dialog);
     } else if (cmd == "image.info") {

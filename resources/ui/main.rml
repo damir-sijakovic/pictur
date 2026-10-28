@@ -1724,6 +1724,37 @@
     </div>
 </div>
 
+<!-- Effects > Texture Effects > Pattern Generator -->
+<div class="dialog active adj-dialog" id="dlg-fx-pattern" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Pattern Generator</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>P</u>attern:</div>
+        <select id="pg-type" style="left: 106px; top: 156px; width: 150px;">
+            <option value="0" selected="">Checkers</option>
+            <option value="1">Stripes</option>
+            <option value="2">Waves</option>
+            <option value="3">Dots</option>
+            <option value="4">Zigzag</option>
+        </select>
+        <div style="left: 18px; top: 196px;"><u>S</u>ize:</div>
+        <div class="trackbar" paint="trackbar" id="pg-size-t" orient="h" side="before" min="1" max="200" value="16" ticks="11" for="pg-size" style="left: 106px; top: 192px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="pg-size" value="16" style="left: 264px; top: 194px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 232px;"><u>R</u>otate:</div>
+        <div class="trackbar" paint="trackbar" id="pg-angle-t" orient="h" side="before" min="0" max="359" value="0" ticks="13" for="pg-angle" style="left: 106px; top: 228px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="pg-angle" value="0" style="left: 264px; top: 230px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 264px; width: 300px; color: #555;">Foreground and background colors.</div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 298px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 298px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 298px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-reset adj-btn" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 297px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > Artistic > Waterpixels (GIMP's) -->
 <div class="dialog active adj-dialog" id="dlg-fx-waterpixels" style="width: 342px;">
     <div class="caption"><div class="ctitle">Waterpixels</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>

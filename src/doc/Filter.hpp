@@ -179,6 +179,12 @@ void Raindrops(std::vector<Rgba>& px, int width, int height, int dropSize, int c
 // top-left corner, each its average colour (transparent pixels counting for nothing in the colour).
 void Pixelize(std::vector<Rgba>& px, int width, int height, int blockWidth, int blockHeight);
 
+// Effects > Texture Effects > Pattern Generator: the picture becomes a pattern in two colours, turned 'degrees'
+// clockwise about its centre, its edges smoothed. 'size' (1..1000 pixels) is the checker squares' side, the
+// stripes', waves' and zigzags' width (each colour) or the dots' diameter (on a grid twice that apart).
+enum class PatternKind { Checkers, Stripes, Waves, Dots, Zigzag };
+void GeneratePattern(std::vector<Rgba>& px, int width, int height, PatternKind kind, int size, double degrees, Rgba first, Rgba second);
+
 // Effects > Artistic > Glass Tile, as GIMP's: the picture seen through glass blocks of tileWidth x tileHeight pixels
 // (10..500). In each block a pixel shows the picture twice as far from the block's centre, so every block holds a
 // smaller view of the picture around it.
