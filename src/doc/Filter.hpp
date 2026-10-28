@@ -181,8 +181,10 @@ void Pixelize(std::vector<Rgba>& px, int width, int height, int blockWidth, int 
 
 // Effects > Texture Effects > Pattern Generator: the picture becomes a pattern in two colours, turned 'degrees'
 // clockwise about its centre, its edges smoothed. 'size' (1..1000 pixels) is the checker squares' side, the
-// stripes', waves' and zigzags' width (each colour) or the dots' diameter (on a grid twice that apart).
-enum class PatternKind { Checkers, Stripes, Waves, Dots, Zigzag };
+// stripes', waves' and zigzags' width (each colour), the dots' diameter (on a grid twice that apart), the grid's
+// spacing, the hexagons' radius, the bricks' height (twice that long), the rings' width, the number of sunburst
+// rays of each colour, or the houndstooth checks' side. Lines (grid, hexagon outlines, mortar) are the first colour.
+enum class PatternKind { Checkers, Stripes, Waves, Dots, Zigzag, Grid, Hexagons, Bricks, Rings, Sunburst, Houndstooth };
 void GeneratePattern(std::vector<Rgba>& px, int width, int height, PatternKind kind, int size, double degrees, Rgba first, Rgba second);
 
 // Effects > Artistic > Glass Tile, as GIMP's: the picture seen through glass blocks of tileWidth x tileHeight pixels

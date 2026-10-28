@@ -2085,6 +2085,50 @@ void GeneratePattern(std::vector<Rgba>& px, int w, int h, PatternKind kind, int 
             const double sway = u + 0.75 * s * tri;
             return sway - std::floor(sway / (2 * s)) * 2 * s < s;
         }
+        case PatternKind::Grid: {
+            // Lines a sixth of the spacing thick (at least a pixel).
+            const double t = std::max(1.0, s / 6);
+            return u - std::floor(u / s) * s < t || v - std::floor(v / s) * s < t;
+        }
+        case PatternKind::Hexagons: {
+            // Pointy-topped hexagons of radius s: the nearest centre (axial coordinates, rounded as cube ones), then
+            // how near the outline the point is.
+            const double sq3 = std::sqrt(3.0);
+            const double q = (sq3 / 3 * u - v / 3) / s, r = (2.0 / 3 * v) / s;
+            double rx = std::round(q), rz = std::round(r), ry = std::round(-q - r);
+            const double dx = std::abs(rx - q), dz = std::abs(rz - r), dy = std::abs(ry + q + r);
+            if (dx > dy && dx > dz)
+                rx = -ry - rz;
+            else if (dz > dy)
+                rz = -rx - ry;
+            const double hx = u - s * sq3 * (rx + rz / 2), hy = v - s * 1.5 * rz;
+            const double apothem = s * sq3 / 2, edge = std::max(std::abs(hx), 0.5 * std::abs(hx) + sq3 / 2 * std::abs(hy));
+            return edge > apothem - std::max(1.0, s / 8);
+        }
+        case PatternKind::Bricks: {
+            // Rows s high of bricks 2s long, every other row moved half a brick; mortar an eighth of s.
+            const double t = std::max(1.0, s / 8);
+            const double row = std::floor(v / s), along = u + (int64_t(row) & 1 ? s : 0);
+            return v - row * s < t || along - std::floor(along / (2 * s)) * 2 * s < t;
+        }
+        case PatternKind::Rings: {
+            const double d = std::sqrt(u * u + v * v);
+            return (int64_t(std::floor(d / s)) & 1) == 0;
+        }
+        case PatternKind::Sunburst: {
+            // 'size' rays of each colour around the centre.
+            const double turn = (std::atan2(v, u) + std::numbers::pi) / (2 * std::numbers::pi);
+            return (int64_t(std::floor(turn * 2 * s)) & 1) == 0;
+        }
+        case PatternKind::Houndstooth: {
+            // Woven, as the cloth is: threads s/4 wide, four of the first colour then four of the second, both ways,
+            // in a 2/2 twill (each thread over two, under two, a step along each row). Where the vertical thread is
+            // on top its colour shows, else the horizontal one's.
+            const int64_t tx = int64_t(std::floor(u * 4 / s)), ty = int64_t(std::floor(v * 4 / s));
+            auto mod = [](int64_t a, int64_t m) { return ((a % m) + m) % m; };
+            const bool vertical = mod(tx - ty, 4) < 2;
+            return vertical ? mod(tx, 8) < 4 : mod(ty, 8) < 4;
+        }
         case PatternKind::Dots: {
             const double p = 2 * s, du = u - (std::floor(u / p) + 0.5) * p, dv = v - (std::floor(v / p) + 0.5) * p;
             return du * du + dv * dv < s * s / 4;

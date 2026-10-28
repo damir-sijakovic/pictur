@@ -251,7 +251,7 @@
     <mi cmd="fx.refl.mirror"><u>R</u>otating Mirror...</mi>
 </div>
 <div class="menu" id="m-fx-texture">
-    <mi cmd="fx.tex.pattern" status="Fill the image or selection with checkers, stripes, waves, zigzags or dots in the foreground and background colors.">Pattern <u>G</u>enerator...</mi>
+    <mi cmd="fx.tex.pattern" status="Fill the image or selection with checkers, stripes, waves, dots, grids, hexagons, bricks, rings and more in the foreground and background colors.">Pattern <u>G</u>enerator...</mi>
     <mi cmd="fx.tex.blinds"><u>B</u>linds...</mi>
     <mi cmd="fx.tex.emboss"><u>E</u>mboss</mi>
     <mi cmd="fx.tex.leather"><u>F</u>ine Leather...</mi>

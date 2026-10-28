@@ -549,7 +549,7 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
     if (dialog == "dlg-fx-pattern") {
         const int size = int(std::lround(box("pg-size", 1, 1000, 16)));
         const double angle = box("pg-angle", -360, 360, 0);
-        const auto kind = doc::PatternKind(std::clamp(Selected("pg-type"), 0, 4));
+        const auto kind = doc::PatternKind(std::clamp(Selected("pg-type"), 0, 10));
         const doc::Rgba first = doc::Rgba::FromRgb(foreground_), second = doc::Rgba::FromRgb(background_);
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::GeneratePattern(px, w, h, kind, size, angle, first, second); };
         return true;
