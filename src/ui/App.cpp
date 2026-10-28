@@ -1062,6 +1062,9 @@ void App::CloseAllImages(std::function<void()> then)
 void App::RequestQuit()
 {
     glfwSetWindowShouldClose(window_, GLFW_FALSE);
+    // The splash screen (and Help > About, the same) goes with the window; other dialogs keep it open.
+    if (TopDialog() == "dlg-splash")
+        CloseDialog();
     if (!dialogs_.empty())
         return;
     CloseAllImages([this] {

@@ -110,37 +110,37 @@ Rgba RetouchStroke::Source(int x, int y)
     return sampleMerged_ ? doc_.CompositeAt(x, y) : doc_.Current().px[size_t(y) * doc_.Width() + x];
 }
 
-void RetouchStroke::Pick(int left, int top)
+void RetouchStroke::Pick(int left, int top, size_t copy)
 {
-    carried_.resize(size_t(tip_.width) * tip_.height);
+    if (carried_.size() <= copy)
+        carried_.resize(copy + 1);
+    std::vector<Rgba>& carried = carried_[copy];
+    carried.resize(size_t(tip_.width) * tip_.height);
     for (int y = 0; y < tip_.height; ++y)
         for (int x = 0; x < tip_.width; ++x)
-            carried_[size_t(y) * tip_.width + x] = Source(left + x, top + y);
+            carried[size_t(y) * tip_.width + x] = Source(left + x, top + y);
 }
 
 void RetouchStroke::Dab(float cx, float cy)
 {
-    // Smudge and Push carry the pixels they pick up: their copies would smear the wrong ones, so they stay single.
-    if (mode_ == RetouchMode::Smudge || mode_ == RetouchMode::Push) {
-        DabAt(cx, cy);
-        return;
-    }
-    for (const DabCopy& c : DabCopies(cx, cy, doc_.Width(), doc_.Height()))
-        DabAt(c.X(cx, doc_.Width()), c.Y(cy));
+    // Every copy (Mirror and Wrap Around Edit) dabs; Smudge and Push copies each carry their own pixels, picked up
+    // where that copy goes.
+    const std::vector<DabCopy> copies = DabCopies(cx, cy, doc_.Width(), doc_.Height());
+    for (size_t i = 0; i < copies.size(); ++i)
+        DabAt(copies[i].X(cx, doc_.Width()), copies[i].Y(cy), i);
+    first_ = false;
 }
 
-void RetouchStroke::DabAt(float cx, float cy)
+void RetouchStroke::DabAt(float cx, float cy, size_t copy)
 {
     // Same placement as the paint brush: the tip sits on whole pixels.
     const int left = int(std::floor(cx)) + tip_.offsetX, top = int(std::floor(cy)) + tip_.offsetY;
     const bool carries = mode_ == RetouchMode::Smudge || mode_ == RetouchMode::Push;
-    if (carries && first_) {
+    if (carries && (first_ || copy >= carried_.size() || carried_[copy].empty())) {
         // The first dab only picks up the pixels under the brush.
-        Pick(left, top);
-        first_ = false;
+        Pick(left, top, copy);
         return;
     }
-    first_ = false;
     const IRect box = IRect{left, top, left + tip_.width, top + tip_.height}.Intersect(area_);
     if (box.Empty())
         return;
@@ -216,7 +216,7 @@ void RetouchStroke::DabAt(float cx, float cy)
             }
             case RetouchMode::Smudge:
             case RetouchMode::Push:
-                r = Mix(out, carried_[size_t(ty) * tip_.width + tx], k);
+                r = Mix(out, carried_[copy][size_t(ty) * tip_.width + tx], k);
                 break;
             case RetouchMode::Dodge:
             case RetouchMode::Burn: {
@@ -252,7 +252,7 @@ void RetouchStroke::DabAt(float cx, float cy)
             out = carries ? r : Rgba{r.r, r.g, r.b, out.a == 0 ? c.a : out.a};
         }
     if (mode_ == RetouchMode::Smudge)
-        Pick(left, top); // Smudge picks up what it just smeared; Push keeps carrying the first pixels
+        Pick(left, top, copy); // Smudge picks up what it just smeared; Push keeps carrying the first pixels
     changed_ = changed_.Union(box);
     doc_.Invalidate(box);
 }

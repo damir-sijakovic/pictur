@@ -287,8 +287,8 @@
         <span class="sp-psp" id="sp-product">Paint Shop Pro</span><span class="sp-tm" id="sp-product-mark">™</span>
     </div>
     <div class="sp-buttons">
-        <div class="button default" cmd="dialog.ok">OK</div>
-        <div class="button" cmd="splash.sysinfo">System Info...</div>
+        <div class="button default classic" cmd="dialog.ok">OK</div>
+        <div class="button classic" cmd="splash.sysinfo">System Info...</div>
     </div>
     <div class="sp-footer" id="sp-footer">
         ©1991-2001 Jasc Software, Inc. All rights reserved. Portions ©Access Softek 1991-1999<br/>

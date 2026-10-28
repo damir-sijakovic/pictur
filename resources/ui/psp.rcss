@@ -689,6 +689,8 @@ textarea.text { bevel: sunken; background-color: $window; color: $windowtext; pa
 .splash .sp-tm { font-size: 12px; font-weight: normal; position: relative; top: -14px; }
 .splash .sp-buttons { display: flex; flex-direction: row; justify-content: center; margin-top: -25px; position: relative; }
 .splash .sp-buttons .button { width: 108px; height: 29px; margin: 0 6px; font-size: 14px; line-height: 25px; box-sizing: border-box; }
+/* The splash is white in every colour scheme: its buttons keep the classic grey (their bevels too, class "classic"). */
+.splash .sp-buttons .button.classic { background-color: #d4d0c8; color: #000000; }
 .splash .sp-footer { padding: 5px 10px 2px 10px; text-align: center; font-size: 12px; line-height: 14px; color: #222222; }
 
 /* ---- Editor palette (HTML, SVG, GLSL) ------------------------------------------------------------ */

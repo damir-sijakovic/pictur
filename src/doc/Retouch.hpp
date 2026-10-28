@@ -46,10 +46,11 @@ public:
 
 private:
     void Dab(float x, float y);
-    void DabAt(float x, float y); // one dab, where it is
+    void DabAt(float x, float y, size_t copy); // one dab, where it is; copy: which of the Mirror/Wrap copies
     Rgba Source(int x, int y);
-    // Copies the tip-sized area at the dab's top-left corner (Smudge and Push carry it along).
-    void Pick(int left, int top);
+    // Copies the tip-sized area at the dab's top-left corner into a copy's carried pixels (Smudge and Push carry
+    // them along).
+    void Pick(int left, int top, size_t copy);
 
     Document& doc_;
     BrushSettings brush_;
@@ -62,7 +63,7 @@ private:
     float lastX_ = 0, lastY_ = 0;
     float carry_ = 0;
     bool first_ = true;
-    std::vector<Rgba> carried_; // Smudge/Push: pixels carried by the brush
+    std::vector<std::vector<Rgba>> carried_; // Smudge/Push: pixels carried by the brush, each Mirror/Wrap copy its own
     std::vector<Rgba> source_;  // filter modes: the dab area (plus a 1 pixel border) before the dab
 };
 

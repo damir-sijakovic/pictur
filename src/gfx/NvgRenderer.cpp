@@ -11,6 +11,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 
 #include <algorithm>
+#include <tuple>
 #include <cstdio>
 #include <limits>
 #include <cmath>
@@ -340,8 +341,17 @@ void NvgRenderer::DrawBox(Rml::Element* el, const Rect& b, float alpha)
     }
 
     const int bevel = PropertyOr<int>(el, g_bevel, BevelNone);
-    if (bevel != BevelNone)
-        DrawBevel(bevel, b, alpha);
+    if (bevel != BevelNone) {
+        // Class "classic": the classic greys whatever the colour scheme (things on the splash screen's white).
+        if (el->IsClassSet("classic")) {
+            const auto scheme = std::tuple{kLight, kHighlight, kShadow, kDarkShadow};
+            kLight = 0xD4D0C8, kHighlight = 0xFFFFFF, kShadow = 0x808080, kDarkShadow = 0x404040;
+            DrawBevel(bevel, b, alpha);
+            std::tie(kLight, kHighlight, kShadow, kDarkShadow) = scheme;
+        } else {
+            DrawBevel(bevel, b, alpha);
+        }
+    }
 }
 
 void NvgRenderer::DrawBevel(int kind, const Rect& r, float alpha)
