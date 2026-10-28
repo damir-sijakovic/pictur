@@ -66,6 +66,13 @@ struct Layer {
     bool lockAlpha = false;  // Lock transparency: painting keeps each pixel's alpha
     int group = 0;           // layer group number (0 = none)
     bool floating = false;   // a floating selection (moved with the Mover, merged down by Defloat)
+    // A floating selection keeps all of itself, also what lies outside the image: its pixels and selection mask
+    // (floatW x floatH), its top-left corner at (floatX, floatY). px and the document's selection hold the part
+    // inside the image. None (floatW 0) after the canvas changes size: then px is all there is.
+    std::vector<Rgba> floatPx;
+    std::vector<uint8_t> floatMask;
+    int floatX = 0, floatY = 0, floatW = 0, floatH = 0;
+    bool HasFloatContent() const { return floating && floatW > 0 && floatH > 0; }
 
     // Layer mask: a grey picture the size of the image (r = g = b; white shows the layer, black hides it, greys
     // let it partly through), empty when the layer has none. While it is painted (Document::SetEditMask) it and px
@@ -175,6 +182,16 @@ public:
     bool Float();              // cut the selection from the current layer into a floating layer
     void Defloat();            // merge the floating layer into the layer below
     bool PromoteSelection();   // copy the selection into a new layer
+    // A floating layer's whole content (see Layer::floatPx), w x h with its top-left corner at (x, y); the part
+    // inside the image becomes the layer's pixels and the selection.
+    void SetFloatingContent(int index, std::vector<Rgba> px, std::vector<uint8_t> mask, int w, int h, int x, int y);
+    // The same from what the layer and the selection hold now (the selection's bounds).
+    void CaptureFloating(int index);
+    // Moves it so its top-left corner is at (x, y). What was done to its part inside the image since it was
+    // placed (painted, the selection changed) goes with it.
+    void PlaceFloating(int index, int x, int y);
+    // The marching ants around all of it, relative to its top-left corner (empty without one).
+    const std::vector<OutlineRun>& FloatingOutline();
     // Replaces a layer's pixels with 'from' moved by (dx, dy); uncovered pixels become transparent.
     void ShiftLayer(int index, const std::vector<Rgba>& from, int dx, int dy);
     void ShiftSelection(const std::vector<uint8_t>& from, int dx, int dy);
@@ -268,6 +285,8 @@ private:
     IRect selBounds_;
     std::vector<OutlineRun> outline_;
     bool outlineDirty_ = true;
+    std::vector<OutlineRun> floatOutline_; // FloatingOutline, traced when the floating mask is set
+    bool floatOutlineDirty_ = true;
     int outlineStep_ = 1;
     int generation_ = 0;
     unsigned changes_ = 0;

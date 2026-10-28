@@ -26,6 +26,7 @@ public:
     void Request(const std::string& line);
     void Update(); // once a frame
     bool Stroking() const { return stroke_.active; } // a stroke is being drawn (the real mouse leaves the canvas alone)
+    bool Busy() const { return stroke_.active || !queue_.empty(); }
 
 private:
     void Run(const json::Value& request);

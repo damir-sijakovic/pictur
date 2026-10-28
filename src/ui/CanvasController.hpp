@@ -101,6 +101,9 @@ public:
     void OnMouseMove(Rml::Vector2f mouse);
     void OnMouseUp();
     void Update(double now);
+    // Seconds until the canvas needs drawing again by itself (0: now, as while a tool works; huge: not until
+    // something changes): marching ants drawn in the frame drawn at lastFrame take their next step.
+    double FrameDue(double now, double lastFrame) const;
     bool Busy() const { return action_ != Action::None || !points_.empty() || draw_.image; }
     // Esc: cancels a point-to-point selection in progress. Returns true when something was cancelled.
     bool Cancel();
@@ -144,7 +147,9 @@ private:
     std::unique_ptr<doc::AbstractStroke> abstract_;
     WindowManager::Image* abstractImage_ = nullptr;
     unsigned abstractColor_ = 0;
-    std::vector<doc::DabCopy> abstractCopies_; // Mirror and Wrap Around Edit: where the stroke is also painted
+    std::vector<doc::DabCopy> abstractCopies_;
+    double antsDrawnAt_ = -1;
+    int floatStartX_ = 0, floatStartY_ = 0; // a floating selection's top-left corner when its move began // the frame time marching ants were last drawn at // Mirror and Wrap Around Edit: where the stroke is also painted
     void FinishAbstract();
     void DrawAbstract(NVGcontext* vg, const Rect& r, float zoom) const;
     WindowManager::Image* patchImage_ = nullptr;

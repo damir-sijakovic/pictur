@@ -50,9 +50,11 @@ int AntsTexture(NVGcontext* vg)
     return texture;
 }
 
+constexpr double kAntsSteps = 12; // marching ants: steps a second
+
 NVGpaint AntsPaint(NVGcontext* vg, double time)
 {
-    const float phase = float(int(time * 12) % 8);
+    const float phase = float(int(time * kAntsSteps) % 8);
     return nvgImagePattern(vg, phase, 0, 8, 8, 0, AntsTexture(vg), 1);
 }
 
@@ -89,6 +91,7 @@ void CanvasController::DrawAnts(NVGcontext* vg, const Rect& r, float zoom, const
         return;
     // Pixel-aligned rectangles need no anti-aliasing fringe, which saves most of the geometry.
     nvgShapeAntiAlias(vg, 0);
+    antsDrawnAt_ = now_;
     nvgFillPaint(vg, AntsPaint(vg, now_));
     nvgFill(vg);
     nvgShapeAntiAlias(vg, 1);
@@ -104,6 +107,7 @@ void CanvasController::DrawAntsPolygon(NVGcontext* vg, const Rect& r, float zoom
         nvgLineTo(vg, std::floor(r.x + pts[i].x * zoom) + .5f, std::floor(r.y + pts[i].y * zoom) + .5f);
     if (closed)
         nvgClosePath(vg);
+    antsDrawnAt_ = now_;
     nvgStrokePaint(vg, AntsPaint(vg, now_));
     nvgStrokeWidth(vg, 1);
     nvgStroke(vg);
@@ -170,7 +174,9 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
 
     nvgSave(vg);
     nvgIntersectScissor(vg, r.x, r.y, w, h);
-    if (d.HasSelection() && !d.marqueeHidden) {
+    const int floating = d.FloatingIndex();
+    const bool floatAnts = floating >= 0 && d.Layers()[size_t(floating)].HasFloatContent();
+    if (d.HasSelection() && !d.marqueeHidden && !floatAnts) {
         Rect visible{r.x, r.y, w, h};
         if (Rml::Element* vp = windows_.Viewport(image)) {
             const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding), s = vp->GetBox().GetSize(Rml::BoxArea::Padding);
@@ -181,6 +187,22 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         DrawAnts(vg, r, image->zoom, d.SelectionOutline(step), visible);
     }
     DrawGridGuides(vg, image, r);
+    // A floating selection: the ants around all of it, also where it reaches past the image's edges.
+    if (floatAnts && !d.marqueeHidden) {
+        const doc::Layer& f = d.Layers()[size_t(floating)];
+        Rect visible{r.x + float(f.floatX) * image->zoom, r.y + float(f.floatY) * image->zoom, float(f.floatW) * image->zoom, float(f.floatH) * image->zoom};
+        nvgSave(vg);
+        nvgResetScissor(vg);
+        if (Rml::Element* vp = windows_.Viewport(image)) {
+            const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding), s = vp->GetBox().GetSize(Rml::BoxArea::Padding);
+            visible = visible.Intersect({p.x, p.y, s.x, s.y});
+            nvgScissor(vg, p.x, p.y, s.x, s.y);
+        }
+        // The outline is traced inside its box; one pixel more each way lets the right and bottom edges show.
+        visible = {visible.x - 1, visible.y - 1, visible.w + 2, visible.h + 2};
+        DrawAnts(vg, {r.x + float(f.floatX) * image->zoom, r.y + float(f.floatY) * image->zoom, 0, 0}, image->zoom, d.FloatingOutline(), visible);
+        nvgRestore(vg);
+    }
     // Mirror Edit: the line strokes are mirrored across (dashed, to show on any picture).
     if (doc::Symmetry().mirror) {
         const float x = std::round(r.x + float(d.Width()) / 2 * image->zoom) + 0.5f;
@@ -508,14 +530,22 @@ void CanvasController::StartPasteFollow(WindowManager::Image* image, Rml::Vector
     if (index < 0)
         return;
     moveLayer_ = index;
-    moveFrom_ = d.Layers()[size_t(index)].px;
-    moveMaskFrom_ = d.SelectionMask();
-    moveMaskContent_ = d.SelectionBounds();
-    moveContent_ = doc::ContentBounds(moveFrom_, d.Width(), d.Height());
     pasteImage_ = image;
     pasteDx_ = pasteDy_ = 0;
-    pasteCx_ = float(moveMaskContent_.x0 + moveMaskContent_.x1) / 2;
-    pasteCy_ = float(moveMaskContent_.y0 + moveMaskContent_.y1) / 2;
+    // The whole paste follows the mouse by its centre (it may be bigger than the image).
+    if (const doc::Layer& f = d.Layers()[size_t(index)]; f.HasFloatContent()) {
+        pasteCx_ = float(f.floatX) + float(f.floatW) / 2;
+        pasteCy_ = float(f.floatY) + float(f.floatH) / 2;
+        floatStartX_ = f.floatX;
+        floatStartY_ = f.floatY;
+    } else {
+        moveFrom_ = d.Layers()[size_t(index)].px;
+        moveMaskFrom_ = d.SelectionMask();
+        moveMaskContent_ = d.SelectionBounds();
+        moveContent_ = doc::ContentBounds(moveFrom_, d.Width(), d.Height());
+        pasteCx_ = float(moveMaskContent_.x0 + moveMaskContent_.x1) / 2;
+        pasteCy_ = float(moveMaskContent_.y0 + moveMaskContent_.y1) / 2;
+    }
     host_.status("Move the pasted selection where it should go and click to place it. Esc takes it back.");
     // Already under the mouse when that is over the image.
     if (Rml::Element* hover = doc_->GetContext()->GetHoverElement(); hover && hover->IsClassSet("canvas") && windows_.FindByElement(hover) == image)
@@ -531,8 +561,12 @@ void CanvasController::FollowPaste(Rml::Vector2f mouse)
     const int dx = int(std::lround(ip.x - pasteCx_)), dy = int(std::lround(ip.y - pasteCy_));
     if (dx == pasteDx_ && dy == pasteDy_)
         return;
-    d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, pasteDx_, pasteDy_);
-    d.MoveSelectionContent(moveMaskFrom_, moveMaskContent_, dx, dy, pasteDx_, pasteDy_);
+    if (d.Layers()[size_t(moveLayer_)].HasFloatContent()) {
+        d.PlaceFloating(moveLayer_, floatStartX_ + dx, floatStartY_ + dy);
+    } else {
+        d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, pasteDx_, pasteDy_);
+        d.MoveSelectionContent(moveMaskFrom_, moveMaskContent_, dx, dy, pasteDx_, pasteDy_);
+    }
     pasteDx_ = dx;
     pasteDy_ = dy;
 }
@@ -562,6 +596,14 @@ bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const ch
         d.Float();
     const int layer = d.FloatingIndex() >= 0 ? d.FloatingIndex() : d.CurrentIndex();
     moveLayer_ = layer;
+    // A floating selection moves whole (its part outside the image too).
+    if (const doc::Layer& f = d.Layers()[size_t(layer)]; f.HasFloatContent()) {
+        floatStartX_ = f.floatX;
+        floatStartY_ = f.floatY;
+        action_ = Action::Move;
+        host_.documentChanged();
+        return true;
+    }
     moveFrom_ = d.Layers()[size_t(layer)].px;
     moveMaskFrom_ = d.Layers()[size_t(layer)].floating ? d.SelectionMask() : std::vector<uint8_t>{};
     moveMaskContent_ = moveMaskFrom_.empty() ? doc::IRect{} : d.SelectionBounds();
@@ -1177,9 +1219,13 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         const int dx = int(std::lround(ip.x - startImage_.x)), dy = int(std::lround(ip.y - startImage_.y));
         const int ldx = int(std::lround(lastImage_.x - startImage_.x)), ldy = int(std::lround(lastImage_.y - startImage_.y));
         if (dx != ldx || dy != ldy) {
-            d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, ldx, ldy);
-            if (!moveMaskFrom_.empty())
-                d.MoveSelectionContent(moveMaskFrom_, moveMaskContent_, dx, dy, ldx, ldy);
+            if (moveLayer_ >= 0 && moveLayer_ < d.LayerCount() && d.Layers()[size_t(moveLayer_)].HasFloatContent()) {
+                d.PlaceFloating(moveLayer_, floatStartX_ + dx, floatStartY_ + dy);
+            } else {
+                d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, ldx, ldy);
+                if (!moveMaskFrom_.empty())
+                    d.MoveSelectionContent(moveMaskFrom_, moveMaskContent_, dx, dy, ldx, ldy);
+            }
             host_.status(std::format("Move: {}, {}", dx, dy));
         }
         break;
@@ -2659,6 +2705,17 @@ bool CanvasController::PaintSvgOnLayer(doc::Document& d, const std::string& elem
     d.EndEdit(undoName, changed);
     host_.documentChanged();
     return true;
+}
+
+double CanvasController::FrameDue(double now, double lastFrame) const
+{
+    if (Busy())
+        return 0; // a tool at work (the airbrush sprays while the mouse is still)
+    // Ants drawn in the last frame march on: due when they take their next step.
+    if (antsDrawnAt_ < 0 || antsDrawnAt_ != lastFrame)
+        return 1e9;
+    const double step = std::floor(antsDrawnAt_ * kAntsSteps);
+    return std::max(0.0, (step + 1) / kAntsSteps - now);
 }
 
 void CanvasController::Update(double now)

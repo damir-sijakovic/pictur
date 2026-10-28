@@ -70,6 +70,8 @@ public:
 
     // Opens an image file in a new window (also used for files given on the command line).
     bool OpenFile(const std::string& path);
+    // Files dropped on the window: each opens (folders are skipped); those that cannot are named in one message.
+    void OpenDropped(const std::vector<std::string>& paths);
 
     void ProcessEvent(Rml::Event& event) override;
 
@@ -88,6 +90,11 @@ public:
     void ShowSplash();
     void SetSystemInfo(std::string info) { systemInfo_ = std::move(info); }
     void FinishCapture(const std::vector<unsigned char>& rgba, int width, int height);
+
+    // Drawing on demand: seconds until a frame is needed without input (0: now, as while a tool works; huge: not
+    // until something happens): marching ants stepping, a tooltip's delay. lastFrame: the time the last frame
+    // was drawn for.
+    double FrameDue(double now, double lastFrame) const;
 
     // Remote control (--remote): requests from app/Remote's server, and where their replies go.
     void EnableRemote(std::function<void(const std::string& line)> send);

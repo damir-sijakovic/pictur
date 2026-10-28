@@ -38,6 +38,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -45,6 +46,7 @@ namespace {
 struct Globals {
     Rml::Context* context = nullptr;
     pictur::ui::App* app = nullptr;
+    bool input = false; // something happened (input, a resize, the window uncovered) since the last loop
 };
 Globals g;
 
@@ -124,6 +126,7 @@ private:
 
 void OnKey(GLFWwindow*, int key, int, int action, int mods)
 {
+    g.input = true;
     if (key == GLFW_KEY_F8 && action == GLFW_PRESS) {
         Rml::Debugger::SetVisible(!Rml::Debugger::IsVisible());
         return;
@@ -135,11 +138,13 @@ void OnKey(GLFWwindow*, int key, int, int action, int mods)
 
 void OnChar(GLFWwindow*, unsigned int codepoint)
 {
+    g.input = true;
     RmlGLFW::ProcessCharCallback(g.context, codepoint);
 }
 
 void OnCursorPos(GLFWwindow* window, double x, double y)
 {
+    g.input = true;
     // RmlUi works in window coordinates (CSS pixels); NanoVG scales to the framebuffer.
     int mods = 0;
     if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
@@ -156,6 +161,7 @@ void OnCursorPos(GLFWwindow* window, double x, double y)
 
 void OnMouseButton(GLFWwindow*, int button, int action, int mods)
 {
+    g.input = true;
     RmlGLFW::ProcessMouseButtonCallback(g.context, button, action, mods);
     if (action == GLFW_RELEASE && g.app)
         g.app->OnRawMouseUp();
@@ -163,6 +169,7 @@ void OnMouseButton(GLFWwindow*, int button, int action, int mods)
 
 void OnScroll(GLFWwindow*, double, double yoffset)
 {
+    g.input = true;
     // Over an image window the wheel zooms (as in PSP); elsewhere it scrolls.
     if (g.app && g.app->OnWheel(yoffset))
         return;
@@ -171,6 +178,7 @@ void OnScroll(GLFWwindow*, double, double yoffset)
 
 void OnCursorEnter(GLFWwindow*, int entered)
 {
+    g.input = true;
     RmlGLFW::ProcessCursorEnterCallback(g.context, entered);
 }
 
@@ -182,6 +190,7 @@ Rml::Vector2i LayoutSize(int width, int height)
 
 void OnWindowSize(GLFWwindow*, int width, int height)
 {
+    g.input = true;
     g.context->SetDimensions(LayoutSize(width, height));
 }
 
@@ -201,7 +210,7 @@ void SaveScreenshot(const std::string& path, int fbw, int fbh)
 
 // Test automation (--script file): one command per line, run between frames.
 //   move X Y | down [right] | up [right] | click X Y [right] | dblclick X Y | key NAME [ctrl|shift|alt...]
-//   type TEXT | wait FRAMES | shot FILE.ppm | quit
+//   type TEXT | wait FRAMES | shot FILE.ppm | drop FILE... | quit
 // Returns false when the script ends with quit.
 bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_t& pos, int& wait, int fbw, int fbh)
 {
@@ -300,6 +309,20 @@ bool RunScript(GLFWwindow* window, const std::vector<std::string>& script, size_
         } else if (cmd == "save") {
             if (g.app)
                 g.app->SaveSettings();
+        } else if (cmd == "drop") {
+            // Files dropped on the window, as from a file manager.
+            std::vector<std::string> files;
+            for (std::string f; in >> f;)
+                files.push_back(f);
+            std::vector<const char*> paths;
+            for (const std::string& f : files)
+                paths.push_back(f.c_str());
+            if (GLFWdropfun drop = glfwSetDropCallback(window, nullptr)) {
+                glfwSetDropCallback(window, drop);
+                drop(window, int(paths.size()), paths.data());
+            }
+            wait = 1;
+            return true;
         } else if (cmd == "quit") {
             return false;
         }
@@ -507,6 +530,17 @@ int main(int argc, char** argv)
         glfwSetScrollCallback(window, OnScroll);
         glfwSetCursorEnterCallback(window, OnCursorEnter);
         glfwSetWindowSizeCallback(window, OnWindowSize);
+        // Files dropped on the window open (UTF-8 paths; on Windows too, see packaging/windows/pictur.manifest).
+        glfwSetDropCallback(window, [](GLFWwindow*, int count, const char** paths) {
+            g.input = true;
+            if (g.app)
+                g.app->OpenDropped(std::vector<std::string>(paths, paths + count));
+        });
+        // Drawn again when uncovered, focused or moved to another screen.
+        glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { g.input = true; });
+        glfwSetWindowFocusCallback(window, [](GLFWwindow*, int) { g.input = true; });
+        glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int, int) { g.input = true; });
+        glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float, float) { g.input = true; });
         glfwSetWindowCloseCallback(window, [](GLFWwindow*) {
             if (g.app)
                 g.app->RequestQuit();
@@ -519,13 +553,33 @@ int main(int argc, char** argv)
             int frames;
             double since;
         } perf{std::getenv("PICTUR_PERF") != nullptr || pictur::Conf().Bool("performance.show_frame_times", false), 0, 0, 0, 0, glfwGetTime()};
+        // Frames on demand: at the full rate while something happens (and a second after), then only when
+        // something is due (marching ants, a tooltip, RmlUi's caret and animations), and twice a second at least.
+        // Scripts and frame timing always run at the full rate.
+        constexpr double kActiveTail = 1.0, kIdleFrame = 0.5, kRemotePoll = 0.02;
+        double lastActivity = glfwGetTime(), lastFrame = -1, dueAt = 0;
         while (!glfwWindowShouldClose(window)) {
-            glfwWaitEventsTimeout(frameTime);
+            const double before = glfwGetTime();
+            const bool idle = !automated && !perf.enabled && before - lastActivity > kActiveTail;
+            if (!idle) {
+                glfwWaitEventsTimeout(frameTime);
+            } else {
+                // Until what is due, the next idle frame, or (with the remote control on) the next look for requests.
+                double wait = std::min(dueAt, lastFrame + kIdleFrame) - before;
+                if (server)
+                    wait = std::min(wait, kRemotePoll);
+                glfwWaitEventsTimeout(std::max(wait, 0.001));
+            }
 
             const double t0 = glfwGetTime();
-            if (server)
-                for (const std::string& line : server->Poll())
-                    app->RemoteRequest(line);
+            std::vector<std::string> requests = server ? server->Poll() : std::vector<std::string>{};
+            if (std::exchange(g.input, false) || !requests.empty())
+                lastActivity = t0;
+            // Idle and nothing due: back to waiting, nothing updated or drawn.
+            if (idle && lastActivity != t0 && t0 < dueAt && t0 < lastFrame + kIdleFrame)
+                continue;
+            for (const std::string& line : requests)
+                app->RemoteRequest(line);
             app->Update(t0);
             g.context->Update();
             const double t1 = glfwGetTime();
@@ -550,8 +604,8 @@ int main(int argc, char** argv)
             nvgScale(vg, pictur::UiScale(), pictur::UiScale());
             renderer.Render(g.context);
             nvgEndFrame(vg);
-            glFinish(); // so the timing includes the GPU work
             if (perf.enabled) {
+                glFinish(); // so the timing includes the GPU work
                 const double t3 = glfwGetTime();
                 perf.update += t1 - t0;
                 perf.rml += t2 - t1;
@@ -575,6 +629,8 @@ int main(int argc, char** argv)
             if (!script.empty() && !RunScript(window, script, scriptPos, scriptWait, fbw, fbh))
                 break;
             glfwSwapBuffers(window);
+            lastFrame = t0;
+            dueAt = t0 + std::min(app->FrameDue(glfwGetTime(), t0), g.context->GetNextUpdateDelay());
         }
 
         // Remember the window (its normal size, not the maximized one) and the session.

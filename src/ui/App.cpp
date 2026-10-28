@@ -930,6 +930,36 @@ bool App::OpenFile(const std::string& path)
     return true;
 }
 
+void App::OpenDropped(const std::vector<std::string>& paths)
+{
+    glfwFocusWindow(window_);
+    if (!dialogs_.empty()) {
+        SetStatus("Close the dialog first to open the dropped files.");
+        return;
+    }
+    std::string failed;
+    for (const std::string& path : paths) {
+        std::error_code ec;
+        if (std::filesystem::is_directory(path, ec))
+            continue;
+        const auto& images = windows_->Images();
+        if (const auto open = std::find_if(images.begin(), images.end(), [&](const auto& im) { return im->doc->path == path; }); open != images.end()) {
+            windows_->Activate(open->get());
+            continue;
+        }
+        std::string error;
+        auto document = doc::Document::Load(path, error);
+        if (!document) {
+            failed += std::format("<br/>{}: {}", Escape(FileName(path)), Escape(error));
+            continue;
+        }
+        windows_->CreateImage(std::move(document));
+        AddRecent(path);
+    }
+    if (!failed.empty())
+        MessageBox("Pictur", "Unable to open:" + failed, "error", {"OK"}, {});
+}
+
 void App::ShowOpenDialog()
 {
     std::string dir = lastDir_.empty() ? Conf().String("files.start_dir", "") : lastDir_;
@@ -3759,6 +3789,18 @@ void App::UpdateTooltip(double now)
         tooltip->SetClass("shown", false);
         tipShown_ = false;
     }
+}
+
+double App::FrameDue(double now, double lastFrame) const
+{
+    if (refreshPending_ || restoreFrames_ > 0 || (remote_ && remote_->Busy()))
+        return 0;
+    double due = canvas_->FrameDue(now, lastFrame);
+    // The tooltip shows after its delay and goes after its time.
+    // (Past those times, nothing is waited for.)
+    if (const double at = tipSince_ + (tipShown_ ? TooltipDuration() : TooltipDelay()); tipTarget_ && at > now)
+        due = std::min(due, at - now);
+    return due;
 }
 
 void App::EnableRemote(std::function<void(const std::string& line)> send)

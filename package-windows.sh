@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Pictur for 64-bit Windows from Linux and packs it as dist/Pictur-windows-x64.zip: pictur.exe, the
-# DLLs it needs, and resources/ (with the icons). Unzip anywhere and run pictur.exe.
+# DLLs it needs, and resources/ (with the icons). Unzip anywhere and run pictur.exe. With NSIS installed, also
+# dist/Pictur-Setup-x64.exe, an installer (see packaging/windows/pictur.nsi).
 #
 # Needs:
 #   ~/tools/llvm-mingw   llvm-mingw (UCRT, x86_64 host), or set LLVM_MINGW
@@ -9,6 +10,7 @@
 #   ~/tools/msys2/angle-old  optional: MSYS2's angleproject r21358 unpacked; its libEGL/libGLESv2 run on Windows 7
 #                        (the current ones need Windows 8: WaitOnAddress). Used when there, or set ANGLE_DIR.
 #   python3 with Pillow  for the program icon (skipped without it)
+#   makensis             NSIS, for the installer (skipped without it)
 #
 #   ./package-windows.sh          build and pack
 #   ./package-windows.sh clean    start the Windows build folder afresh
@@ -87,3 +89,15 @@ cp -r vendor/tabler-icons-main/icons "$dist/resources/icons"
 rm -f "$root/dist/Pictur-windows-x64.zip"
 (cd "$root/dist" && zip -qr Pictur-windows-x64.zip Pictur-windows-x64)
 echo "Packed $root/dist/Pictur-windows-x64.zip ($(du -h "$root/dist/Pictur-windows-x64.zip" | cut -f1))"
+
+# The installer (packaging/windows/pictur.nsi), when NSIS is there. The version: $PICTUR_VERSION, else today's date.
+if command -v makensis >/dev/null; then
+    version=${PICTUR_VERSION:-$(date +%Y.%-m.%-d)}
+    setup=$root/dist/Pictur-Setup-x64.exe
+    nsis=(-V2 -DDIST="$dist" -DVERSION="$version" -DOUTFILE="$setup")
+    [[ -f $build/pictur.ico ]] && nsis+=(-DICON="$build/pictur.ico")
+    makensis "${nsis[@]}" packaging/windows/pictur.nsi
+    echo "Installer $setup ($(du -h "$setup" | cut -f1)), version $version"
+else
+    echo "No installer: NSIS is not installed (sudo apt install nsis)."
+fi

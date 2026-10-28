@@ -162,8 +162,11 @@ if(WIN32)
     # A window, no console; the program icon when package-windows.sh made one (pictur.ico in the build folder).
     set_target_properties(pictur PROPERTIES WIN32_EXECUTABLE TRUE)
     target_link_libraries(pictur PRIVATE ws2_32) # the remote control's socket
+    # Resources: the manifest (UTF-8 paths, see packaging/windows/pictur.manifest), and the icon when there is one.
+    set(rc "1 24 \"${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/pictur.manifest\"\n")
     if(EXISTS ${CMAKE_BINARY_DIR}/pictur.ico)
-        file(WRITE ${CMAKE_BINARY_DIR}/pictur.rc "1 ICON \"${CMAKE_BINARY_DIR}/pictur.ico\"\n")
-        target_sources(pictur PRIVATE ${CMAKE_BINARY_DIR}/pictur.rc)
+        string(APPEND rc "1 ICON \"${CMAKE_BINARY_DIR}/pictur.ico\"\n")
     endif()
+    file(WRITE ${CMAKE_BINARY_DIR}/pictur.rc "${rc}")
+    target_sources(pictur PRIVATE ${CMAKE_BINARY_DIR}/pictur.rc)
 endif()

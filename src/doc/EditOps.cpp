@@ -30,6 +30,7 @@ void AddFloating(Document& doc, std::vector<Rgba> px)
     for (size_t i = 0; i < mask.size(); ++i)
         mask[i] = l.px[i].a;
     doc.SetSelection(std::move(mask));
+    doc.CaptureFloating(index);
     doc.Invalidate(doc.Bounds());
 }
 
@@ -91,7 +92,15 @@ void PasteAsSelection(Document& doc, const ClipImage& clip, bool transparent, Rg
                 p.a = 0;
     const int x = at ? int(std::lround(at->x - float(c.width) / 2)) : (doc.Width() - c.width) / 2;
     const int y = at ? int(std::lround(at->y - float(c.height) / 2)) : (doc.Height() - c.height) / 2;
-    AddFloating(doc, Place(doc, c, x, y));
+    // All of the clip floats, also what is outside the image (bigger than it, or placed over an edge).
+    if (doc.FloatingIndex() >= 0)
+        doc.Defloat();
+    const int index = doc.AddLayer("Floating Selection");
+    doc.Layers()[size_t(index)].floating = true;
+    Mask mask(c.px.size());
+    for (size_t i = 0; i < mask.size(); ++i)
+        mask[i] = c.px[i].a;
+    doc.SetFloatingContent(index, std::move(c.px), std::move(mask), c.width, c.height, x, y);
 }
 
 void PasteIntoSelection(Document& doc, const ClipImage& clip)
