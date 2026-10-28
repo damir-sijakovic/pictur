@@ -235,78 +235,65 @@ void Stroke::Spray(float x0, float y0, float x1, float y1, double seconds, int r
 
 void Stroke::SprayAt(float x0, float y0, float x1, float y1, double seconds, int rate)
 {
+    // The droplet spray of Paint Ship Pro's air brush: the nozzle fires pulses, each a burst of droplets scattered
+    // around it on a Gaussian (sigma half the radius, so most land inside it), each droplet laying down a little
+    // paint split over the four pixels around where it lands. Paint so builds up over time, thinning out
+    // naturally into overspray at the edge.
     if (seconds <= 0)
         return;
     const float radius = std::max(0.5f, brush_.size / 2.f);
-    const float hard = brush_.hardness / 100.f;
-    const float mist = brush_.density / 100.f; // share of the paint as smooth mist; the rest as droplets
-    // Paint per second at the centre; building up, the opacity thins the paint instead of capping it.
-    const float flow = std::clamp(rate, 1, 100) / 10.f * (brush_.buildUp ? brush_.opacity / 100.f : 1.f);
-    const float cap = brush_.buildUp ? 1.f : brush_.opacity / 100.f;
+    const float hard = brush_.hardness / 100.f; // an even disc instead of the Gaussian, in that share of droplets
     const float sigma = radius / 2;
-    // The cone: Gaussian (hardness 0) blended with an even disc (hardness 100). The Gaussian's tail is eased to
-    // nothing at twice the radius, so long sprays build up without a ring where it stops.
-    const float reach = radius * (hard >= 1 ? 1.f : 2.f) + 1;
-    auto profile = [&](float d) {
-        const float t = std::min(1.f, d / reach), window = (1 - t * t) * (1 - t * t);
-        const float gauss = std::exp(-d * d / (2 * sigma * sigma)) * window;
-        const float disc = std::clamp(radius + 0.5f - d, 0.f, 1.f);
-        return gauss * (1 - hard) + disc * hard;
-    };
+    // Droplets a pulse: by the spray's area, so a wide nozzle is as dense as a narrow one, and by Density.
+    const int droplets = std::max(1, int(brush_.density / 100.f * radius * radius * 0.15f));
+    // Paint a droplet; building up, the opacity thins the paint instead of capping it.
+    const float amount = 0.10f * (brush_.buildUp ? brush_.opacity / 100.f : 1.f);
+    const float cap = brush_.buildUp ? 1.f : brush_.opacity / 100.f;
     if (spray_.empty())
         spray_.assign(size_t(doc_.Width()) * doc_.Height(), 0.f);
-    // Paint k (0..1 more coverage) onto pixel (x, y). Coverage is kept in floating point and the pixel redrawn
-    // from the image before the stroke, so many thin layers of paint do not drift in colour through rounding.
+    // Coverage is kept in floating point and the pixel redrawn from the image before the stroke, so many thin
+    // layers of paint do not drift in colour through rounding.
     auto deposit = [&](int x, int y, float k) {
         if (k <= 0 || x < area_.x0 || y < area_.y0 || x >= area_.x1 || y >= area_.y1)
             return;
         float& c = spray_[size_t(y) * doc_.Width() + x];
-        c += (1 - c) * k;
+        c += (1 - c) * std::min(k, 1.f);
         ApplyFromSnapshot(x, y, c * cap);
     };
-    // Steps no longer than a quarter of the radius along the path, each spraying its share of the time.
+    // Pulses: Rate 30 fires about 60 a second (the old brush's pace); a fast move also gets one every quarter of
+    // the size along the way, so it leaves no gaps.
     const float len = std::hypot(x1 - x0, y1 - y0);
-    const int steps = std::max(1, int(std::ceil(len / std::max(1.f, radius / 4))));
-    const float dt = float(seconds) / float(steps);
-    // Droplets: sizes vary (half to one and a half times the typical size, which grows as density falls); enough
-    // of them to carry the droplet share of the paint.
-    const float dropRadius = 0.5f + (1 - mist) * radius * 0.07f;
-    constexpr float kMeanArea = 1.0833f; // mean of (0.5 + u)^2 for u uniform in 0..1
+    dropletCarry_ += float(seconds) * 60.f * float(std::clamp(rate, 1, 100)) / 30.f;
+    const int byTime = int(dropletCarry_);
+    dropletCarry_ -= float(byTime);
+    const int pulses = std::max(byTime, int(len / std::max(1.f, brush_.size * 0.25f)));
     std::normal_distribution<float> normal(0.f, sigma);
     std::uniform_real_distribution<float> unit(0.f, 1.f);
     IRect touched;
-    for (int s = 1; s <= steps; ++s) {
-        const float cx = x0 + (x1 - x0) * float(s) / float(steps), cy = y0 + (y1 - y0) * float(s) / float(steps);
-        const IRect box = IRect{int(std::floor(cx - reach)), int(std::floor(cy - reach)), int(std::ceil(cx + reach)) + 1, int(std::ceil(cy + reach)) + 1}
-                              .Intersect(area_);
-        touched = touched.Union(box);
-        if (mist > 0)
-            for (int y = box.y0; y < box.y1; ++y)
-                for (int x = box.x0; x < box.x1; ++x) {
-                    const float d = std::hypot(x + 0.5f - cx, y + 0.5f - cy);
-                    deposit(x, y, 1 - std::exp(-flow * dt * mist * profile(d)));
-                }
-        if (mist < 1) {
-            // Paint in the cone (integral of the profile) shared out between droplets of this size.
-            const float conePaint = (1 - hard) * 2 * 3.14159265f * sigma * sigma + hard * 3.14159265f * radius * radius;
-            dropletCarry_ += (1 - mist) * flow * dt * conePaint / (3.14159265f * dropRadius * dropRadius * kMeanArea);
-            for (; dropletCarry_ >= 1; dropletCarry_ -= 1) {
-                // Where the droplet lands: from the same cone.
-                float dx, dy;
-                if (unit(rng_) < hard) {
-                    const float r = radius * std::sqrt(unit(rng_)), a = 6.2831853f * unit(rng_);
-                    dx = r * std::cos(a), dy = r * std::sin(a);
-                } else {
-                    dx = normal(rng_), dy = normal(rng_);
-                }
-                const float px = cx + dx, py = cy + dy, dr = dropRadius * (0.5f + unit(rng_));
-                for (int y = int(std::floor(py - dr)); y <= int(std::ceil(py + dr)); ++y)
-                    for (int x = int(std::floor(px - dr)); x <= int(std::ceil(px + dr)); ++x)
-                        deposit(x, y, std::clamp(dr + 0.5f - std::hypot(x + 0.5f - px, y + 0.5f - py), 0.f, 1.f));
-                touched = touched.Union(IRect{int(std::floor(px - dr)), int(std::floor(py - dr)), int(std::ceil(px + dr)) + 1, int(std::ceil(py + dr)) + 1}
-                        .Intersect(area_));
+    for (int p = 1; p <= pulses; ++p) {
+        const float cx = x0 + (x1 - x0) * float(p) / float(pulses), cy = y0 + (y1 - y0) * float(p) / float(pulses);
+        for (int i = 0; i < droplets; ++i) {
+            float dx, dy;
+            if (hard > 0 && unit(rng_) < hard) {
+                const float r = radius * std::sqrt(unit(rng_)), a = 6.2831853f * unit(rng_);
+                dx = r * std::cos(a), dy = r * std::sin(a);
+            } else {
+                dx = normal(rng_), dy = normal(rng_);
             }
+            // The rare far-flung droplet is dropped, so the spray stays plausible.
+            if (std::abs(dx) > radius * 2 || std::abs(dy) > radius * 2)
+                continue;
+            const float px = cx + dx - 0.5f, py = cy + dy - 0.5f; // pixel centres at +0.5
+            const float fx = std::floor(px), fy = std::floor(py), tx = px - fx, ty = py - fy;
+            const int ix = int(fx), iy = int(fy);
+            deposit(ix, iy, amount * (1 - tx) * (1 - ty));
+            deposit(ix + 1, iy, amount * tx * (1 - ty));
+            deposit(ix, iy + 1, amount * (1 - tx) * ty);
+            deposit(ix + 1, iy + 1, amount * tx * ty);
         }
+        touched = touched.Union(IRect{int(std::floor(cx - 2 * radius)) - 1, int(std::floor(cy - 2 * radius)) - 1,
+                                    int(std::ceil(cx + 2 * radius)) + 2, int(std::ceil(cy + 2 * radius)) + 2}
+                .Intersect(area_));
     }
     lastX_ = x1;
     lastY_ = y1;

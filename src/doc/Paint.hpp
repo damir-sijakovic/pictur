@@ -77,12 +77,11 @@ public:
     void LineTo(float x, float y);
     void Dab(float x, float y);
 
-    // Airbrush: the nozzle moved from (x0, y0) to (x1, y1) over 'seconds', spraying all the while (a still
-    // nozzle keeps building up). Paint comes out at 'rate' (1..100; 30 covers the centre to about 95% in a
-    // second) in a cone of the brush size: a Gaussian falloff at hardness 0, an even disc at 100. Density sets
-    // how fine the spray is: 100 is a smooth mist, lower values put more of the paint into visible droplets,
-    // larger as density falls, like a spray can. Coverage builds up as 1 - exp(-paint), approaching the colour
-    // without a hard step, so a fast pass leaves a light mist and a slow one a solid line.
+    // Airbrush (Paint Ship Pro's droplet spray): the nozzle moved from (x0, y0) to (x1, y1) over 'seconds',
+    // firing pulses all the while (a still nozzle keeps building up): 'rate' (1..100) pulses at 2 x rate a second,
+    // and one every quarter of the size along a fast move. Each pulse scatters droplets on a Gaussian (sigma half
+    // the radius; hardness turns that share into an even disc), as many as density x radius^2 x 0.15, each laying
+    // down 10% of the opacity over the four pixels around it.
     void Spray(float x0, float y0, float x1, float y1, double seconds, int rate);
 
     IRect Changed() const { return changed_; }
@@ -109,7 +108,7 @@ private:
     float carry_ = 0; // distance travelled since the last dab
     std::vector<float> mask_; // per-pixel stroke coverage when not building up
     std::vector<float> spray_; // airbrush coverage so far, per pixel
-    float dropletCarry_ = 0;   // fractional droplets left from the last spray step
+    float dropletCarry_ = 0;   // fractional airbrush pulses left from the last spray step
     std::minstd_rand rng_{12345};
 };
 
