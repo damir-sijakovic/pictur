@@ -546,7 +546,10 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     auto pageRml = [&](const char* id, const std::string& content) {
         return std::format(R"(<div class="tabpage" id="tabpage-{}"{}>)", id, shown == id ? "" : R"( style="display: none;")") + content + "</div>";
     };
-    return Tabs(tabs, shown, t.kind == ToolKind::Abstract) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) +
+    // Reset for the tools with settings (not those with only buttons or the crop rectangle's live values).
+    const bool reset = t.kind != ToolKind::Arrow && t.kind != ToolKind::Zoom && t.kind != ToolKind::Deform && t.kind != ToolKind::Mover &&
+        t.kind != ToolKind::Object && t.kind != ToolKind::Crop;
+    return Tabs(tabs, shown, reset) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) +
         (import.empty() ? "" : pageRml("import", import)) + pageRml("cursor", cursorPage);
 }
 
@@ -711,6 +714,14 @@ bool ToolOptions::OnClick(Rml::Event& event)
         // The page built afresh, with nothing remembered to restore.
         const std::string id = current_->id;
         values_.erase(id);
+        // Retouch keeps a brush for each mode: they go too. What pictur.db remembers goes with them (saving only
+        // writes the values there are).
+        const bool retouch = current_->kind == ToolKind::Retouch;
+        if (retouch)
+            std::erase_if(values_, [](const auto& entry) { return entry.first.starts_with("retouch-"); });
+        for (const auto& [key, value] : Db().Prefixed("tool."))
+            if (key.starts_with("tool." + id + ".") || (retouch && key.starts_with("tool.retouch-")))
+                Db().Remove(key);
         current_ = nullptr;
         Select(id);
         return true;
