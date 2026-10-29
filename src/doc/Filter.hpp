@@ -16,6 +16,10 @@ using AreaFn = std::function<void(std::vector<Rgba>& px, int width, int height)>
 // kernel for small radii, Young and van Vliet's recursive Gaussian for larger ones; across and then down, on colours
 // premultiplied by alpha. clampEdges: past the edges the edge pixels repeat; else there is nothing (transparent).
 void GaussianBlur(std::vector<Rgba>& px, int width, int height, double radius, bool clampEdges = true);
+// The GPU's Gaussian Blur, when the program has one (gfx/GpuEffects sets it): GaussianBlur tries it first; it returns
+// false when it could not, and the CPU does it.
+using GpuGaussianBlurFn = bool (*)(std::vector<Rgba>& px, int width, int height, double radius, bool clampEdges);
+void SetGpuGaussianBlur(GpuGaussianBlurFn fn);
 
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.

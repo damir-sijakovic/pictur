@@ -45,7 +45,9 @@ public:
     // Keeps trackbars and their number boxes in step; call every frame while the dialog is on top.
     void Update(const std::string& dialog);
 
-    // Trackbar dragging. OnMouseDown returns true when it took the press.
+    // The previews' view of the current layer, zoomed by 'steps' of the wheel (true when the dialog has one).
+    bool ZoomView(int steps);
+    // Trackbar dragging, and dragging a preview to move its view. OnMouseDown returns true when it took the press.
     bool OnMouseDown(Rml::Event& event, float x, float y);
     void OnMouseMove(float x, float y);
     void OnMouseUp();
@@ -149,7 +151,15 @@ private:
     Rml::ElementDocument* doc_;
     Rml::Element* drag_ = nullptr;
     std::map<Rml::Element*, std::string> lastTrack_, lastText_; // values seen last frame, to tell which side changed
-    // Preview: the middle of the image, taken when the dialog opens.
+    // The previews' view of the current layer: its centre (image pixels) and zoom (preview to image pixels). Dragging
+    // a preview moves it, the wheel zooms it. 'whole_': the dialog shows its whole area scaled down instead.
+    std::vector<doc::Rgba> layer_; // the current layer's pixels when the dialog opened
+    float viewX_ = 0, viewY_ = 0, viewZoom_ = 1;
+    bool whole_ = false, viewChanged_ = false, panning_ = false;
+    float panFromX_ = 0, panFromY_ = 0, panViewX_ = 0, panViewY_ = 0;
+    // The preview picture: as much of the layer as the previews show at the view's zoom, around its centre.
+    void TakeView();
+    // Preview: the part of the current layer in view.
     std::vector<doc::Rgba> preview_;
     int previewW_ = 0, previewH_ = 0;
     int previewImage_ = 0;

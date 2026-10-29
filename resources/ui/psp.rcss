@@ -656,6 +656,7 @@ textarea.text { bevel: sunken; background-color: $window; color: $windowtext; pa
 /* ---- Colors > Adjust dialogs ------------------------------------------------- */
 .adj-body > div, .adj-body > input, .adj-body > select, .adj-body > fieldset { position: absolute; }
 .adj-preview { bevel: sunken; padding: 2px; box-sizing: border-box; }
+.adj-preview.pannable { cursor: move; }
 .adj-frame { bevel: sunken; padding: 1px; box-sizing: border-box; }
 .adj-btn { width: 16px; height: 15px; box-sizing: border-box; bevel: raised; background-color: $face; color: $text; icon-size: 11; }
 .adj-btn:active, .adj-btn.on { bevel: pressed; }

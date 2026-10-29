@@ -1,0 +1,472 @@
+#include "gfx/GpuEffects.hpp"
+
+#include "doc/Filter.hpp"
+
+#define GLFW_INCLUDE_ES3
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <thread>
+
+namespace pictur::gpu {
+
+namespace {
+
+std::thread::id g_thread;
+bool g_installed = false;
+
+// Every pass draws one triangle over the whole target from the vertex number alone.
+constexpr const char* kVertex = "#version 300 es\n"
+                                "void main() {\n"
+                                "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+                                "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+                                "}\n";
+
+constexpr const char* kHeader = "#version 300 es\n"
+                                "precision highp float;\nprecision highp int;\n"
+                                "uniform sampler2D src;\n"
+                                "out vec4 color;\n";
+
+// Straight alpha (8 bits) to premultiplied (half float).
+constexpr const char* kPremultiply = "void main() {\n"
+                                     "    vec4 c = texelFetch(src, ivec2(gl_FragCoord.xy), 0);\n"
+                                     "    color = vec4(c.rgb * c.a, c.a);\n"
+                                     "}\n";
+
+// One direction of the Gaussian. Pairs of weights are fetched with one linear-filtered sample placed between their
+// two pixels, by their weights (the sample is then their weighted mix), halving the fetches. zeroEdges: past the
+// picture is nothing. unpremultiply: the result back to straight alpha (the last pass).
+constexpr const char* kGaussian = "uniform vec2 texel;\n"
+                                  "uniform vec2 dir;\n"
+                                  "uniform float sigma;\n"
+                                  "uniform int reach;\n"
+                                  "uniform bool zeroEdges;\n"
+                                  "uniform bool unpremultiply;\n"
+                                  "vec4 fetch(vec2 uv) {\n"
+                                  "    if (zeroEdges && (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))))\n"
+                                  "        return vec4(0.0);\n"
+                                  "    return texture(src, uv);\n"
+                                  "}\n"
+                                  "void main() {\n"
+                                  "    vec2 uv = gl_FragCoord.xy * texel;\n"
+                                  "    float k = -1.0 / (2.0 * sigma * sigma);\n"
+                                  "    vec4 sum = texture(src, uv);\n"
+                                  "    float total = 1.0;\n"
+                                  "    for (int i = 1; i <= reach; i += 2) {\n"
+                                  "        float a = exp(float(i * i) * k);\n"
+                                  "        float b = i + 1 <= reach ? exp(float((i + 1) * (i + 1)) * k) : 0.0;\n"
+                                  "        float w = a + b;\n"
+                                  "        vec2 off = (float(i) + b / w) * dir * texel;\n"
+                                  "        sum += w * (fetch(uv + off) + fetch(uv - off));\n"
+                                  "        total += 2.0 * w;\n"
+                                  "    }\n"
+                                  "    sum /= total;\n"
+                                  "    color = unpremultiply ? (sum.a > 0.5 / 255.0 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0)) : sum;\n"
+                                  "}\n";
+
+// Straight alpha to premultiplied on a larger canvas, the picture 'offset' in: around it its edge pixels repeated
+// (or nothing, zeroEdges), as far as a large blur reaches.
+constexpr const char* kPremultiplyPadded = "uniform ivec2 offset;\n"
+                                           "uniform ivec2 size;\n"
+                                           "uniform bool zeroEdges;\n"
+                                           "void main() {\n"
+                                           "    ivec2 p = ivec2(gl_FragCoord.xy) - offset;\n"
+                                           "    if (zeroEdges && (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size)))) {\n"
+                                           "        color = vec4(0.0);\n"
+                                           "        return;\n"
+                                           "    }\n"
+                                           "    vec4 c = texelFetch(src, clamp(p, ivec2(0), size - 1), 0);\n"
+                                           "    color = vec4(c.rgb * c.a, c.a);\n"
+                                           "}\n";
+
+// Half size: each pixel the average of the 2 x 2 below it (one linear-filtered sample at their shared corner).
+constexpr const char* kHalve = "uniform vec2 texel;\n" // of the target
+                               "void main() { color = texture(src, gl_FragCoord.xy * texel); }\n";
+
+// Back to full size (linear filtering), to straight alpha, for the 8-bit output; the picture lies 'offset' into the
+// (padded) canvas of size 'canvas' (in full-size pixels).
+constexpr const char* kExpand = "uniform vec2 offset;\n"
+                                "uniform vec2 canvas;\n"
+                                "void main() {\n"
+                                "    vec4 c = texture(src, (gl_FragCoord.xy + offset) / canvas);\n"
+                                "    color = c.a > 0.5 / 255.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);\n"
+                                "}\n";
+
+GLuint Compile(GLenum type, const std::string& source)
+{
+    const GLuint shader = glCreateShader(type);
+    const char* text = source.c_str();
+    glShaderSource(shader, 1, &text, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[2048] = {};
+        glGetShaderInfoLog(shader, sizeof log, nullptr, log);
+        std::fprintf(stderr, "GPU effect shader: %s\n", log);
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+// What the effects keep on the GPU.
+struct State {
+    std::map<std::string, GLuint> programs; // by name
+    GLuint vao = 0;
+    GLuint input = 0;                       // the picture, 8 bits
+    std::array<GLuint, 2> work{};           // half-float textures, ping-pong
+    GLuint output = 0;                      // 8 bits, read back
+    std::array<GLuint, 3> fbo{};            // for work[0], work[1], output
+    int width = 0, height = 0;
+    int floatTargets = -1;                  // -1: not checked yet
+    GLuint pack = 0;                        // pixel buffer for reading back
+    GLsizeiptr packBytes = 0;
+} g;
+
+GLuint Program(const std::string& name, const char* body)
+{
+    if (const auto it = g.programs.find(name); it != g.programs.end())
+        return it->second;
+    GLuint program = 0;
+    const GLuint vs = Compile(GL_VERTEX_SHADER, kVertex), fs = vs ? Compile(GL_FRAGMENT_SHADER, std::string(kHeader) + body) : 0;
+    if (vs && fs) {
+        program = glCreateProgram();
+        glAttachShader(program, vs);
+        glAttachShader(program, fs);
+        glLinkProgram(program);
+        GLint linked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (!linked) {
+            glDeleteProgram(program);
+            program = 0;
+        }
+    }
+    if (vs)
+        glDeleteShader(vs);
+    if (fs)
+        glDeleteShader(fs);
+    g.programs[name] = program; // 0 is remembered too: no second try
+    return program;
+}
+
+bool FloatTargets()
+{
+    if (g.floatTargets < 0) {
+        g.floatTargets = 0;
+        GLint count = 0;
+        glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+        for (GLint i = 0; i < count; ++i) {
+            const char* e = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, GLuint(i)));
+            if (e && (std::strcmp(e, "GL_EXT_color_buffer_float") == 0 || std::strcmp(e, "GL_EXT_color_buffer_half_float") == 0))
+                g.floatTargets = 1;
+        }
+    }
+    return g.floatTargets == 1;
+}
+
+void FreeLevels();
+
+void FreeTextures()
+{
+    FreeLevels();
+    for (GLuint* t : {&g.input, &g.work[0], &g.work[1], &g.output})
+        if (*t) {
+            glDeleteTextures(1, t);
+            *t = 0;
+        }
+    for (GLuint& f : g.fbo)
+        if (f) {
+            glDeleteFramebuffers(1, &f);
+            f = 0;
+        }
+    g.width = g.height = 0;
+}
+
+GLuint MakeTexture(GLenum internal, GLenum format, GLenum type, int w, int h)
+{
+    GLuint t = 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GLint(internal), w, h, 0, format, type, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+
+// Half-float targets of other sizes (the smaller levels of a large blur), two of each size, kept.
+struct Target {
+    GLuint texture = 0, fbo = 0;
+};
+std::map<std::pair<int, int>, std::array<Target, 2>> g_levels;
+
+const std::array<Target, 2>& Level(int w, int h)
+{
+    auto& level = g_levels[{w, h}];
+    for (Target& t : level)
+        if (!t.texture) {
+            t.texture = MakeTexture(GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, w, h);
+            glGenFramebuffers(1, &t.fbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
+        }
+    return level;
+}
+
+void FreeLevels()
+{
+    for (auto& [size, level] : g_levels)
+        for (Target& t : level) {
+            glDeleteTextures(1, &t.texture);
+            glDeleteFramebuffers(1, &t.fbo);
+        }
+    g_levels.clear();
+}
+
+// The textures and targets for a w x h picture.
+bool Targets(int w, int h)
+{
+    if (g.width == w && g.height == h)
+        return true;
+    FreeTextures();
+    g.input = MakeTexture(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, w, h);
+    g.work[0] = MakeTexture(GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, w, h);
+    g.work[1] = MakeTexture(GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, w, h);
+    g.output = MakeTexture(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, w, h);
+    glGenFramebuffers(3, g.fbo.data());
+    const std::array<GLuint, 3> targets{g.work[0], g.work[1], g.output};
+    for (size_t i = 0; i < 3; ++i) {
+        glBindFramebuffer(GL_FRAMEBUFFER, g.fbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, targets[i], 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            FreeTextures();
+            return false;
+        }
+    }
+    g.width = w;
+    g.height = h;
+    return true;
+}
+
+// The GL state NanoVG (and the rest of Pictur) counts on, put back when a run ends. NanoVG sets most of its state at
+// each flush, but remembers the bound texture and expects the default pixel-store settings.
+class SavedState {
+public:
+    SavedState()
+    {
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo_);
+        glGetIntegerv(GL_VIEWPORT, viewport_);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program_);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao_);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &unit_);
+        glActiveTexture(GL_TEXTURE0);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture_);
+        for (size_t i = 0; i < caps_.size(); ++i)
+            on_[i] = glIsEnabled(caps_[i]);
+        for (GLenum cap : caps_)
+            glDisable(cap);
+    }
+    ~SavedState()
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo_));
+        glViewport(viewport_[0], viewport_[1], viewport_[2], viewport_[3]);
+        glUseProgram(GLuint(program_));
+        glBindVertexArray(GLuint(vao_));
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, GLuint(texture_));
+        glActiveTexture(GLenum(unit_));
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        for (size_t i = 0; i < caps_.size(); ++i)
+            on_[i] ? glEnable(caps_[i]) : glDisable(caps_[i]);
+    }
+
+private:
+    GLint fbo_ = 0, viewport_[4] = {}, program_ = 0, vao_ = 0, unit_ = 0, texture_ = 0;
+    std::array<GLenum, 5> caps_{GL_BLEND, GL_SCISSOR_TEST, GL_STENCIL_TEST, GL_DEPTH_TEST, GL_CULL_FACE};
+    std::array<GLboolean, 5> on_{};
+};
+
+// A pass: 'program' reading 'from' into framebuffer 'fbo' (its uniforms set by the caller after this binds it).
+void Pass(GLuint program, GLuint from, GLuint fbo, int w = 0, int h = 0)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, w ? w : g.width, h ? h : g.height);
+    glUseProgram(program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, from);
+    glUniform1i(glGetUniformLocation(program, "src"), 0);
+}
+
+void Draw()
+{
+    glBindVertexArray(g.vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// Ready to run on w x h: the right thread, float targets, a size a texture can have.
+bool Ready(int w, int h)
+{
+    if (!g_installed || std::this_thread::get_id() != g_thread || w <= 0 || h <= 0)
+        return false;
+    GLint max = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max);
+    return w <= max && h <= max && FloatTargets();
+}
+
+bool Upload(const std::vector<doc::Rgba>& px, int w, int h)
+{
+    if (!Targets(w, h))
+        return false;
+    if (!g.vao)
+        glGenVertexArrays(1, &g.vao);
+    glBindTexture(GL_TEXTURE_2D, g.input);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    return true;
+}
+
+// Through a pixel buffer: the driver copies out by DMA, and the mapping hands the pixels over.
+void ReadBack(std::vector<doc::Rgba>& px)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, g.fbo[2]);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    const GLsizeiptr bytes = GLsizeiptr(px.size() * sizeof(doc::Rgba));
+    if (!g.pack)
+        glGenBuffers(1, &g.pack);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, g.pack);
+    if (g.packBytes != bytes) {
+        glBufferData(GL_PIXEL_PACK_BUFFER, bytes, nullptr, GL_STREAM_READ);
+        g.packBytes = bytes;
+    }
+    glReadPixels(0, 0, g.width, g.height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    if (const void* data = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT)) {
+        std::memcpy(px.data(), data, size_t(bytes));
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+}
+
+bool BlurHook(std::vector<doc::Rgba>& px, int w, int h, double radius, bool clampEdges)
+{
+    return pictur::gpu::GaussianBlur(px, w, h, radius, clampEdges);
+}
+
+} // namespace
+
+void Install()
+{
+    g_thread = std::this_thread::get_id();
+    g_installed = true;
+    doc::SetGpuGaussianBlur(&BlurHook);
+}
+
+void Release()
+{
+    if (!g_installed)
+        return;
+    doc::SetGpuGaussianBlur(nullptr);
+    FreeTextures();
+    for (auto& [name, program] : g.programs)
+        if (program)
+            glDeleteProgram(program);
+    g.programs.clear();
+    if (g.vao)
+        glDeleteVertexArrays(1, &g.vao);
+    g.vao = 0;
+    if (g.pack)
+        glDeleteBuffers(1, &g.pack);
+    g.pack = 0;
+    g.packBytes = 0;
+    g_installed = false;
+}
+
+bool GaussianBlur(std::vector<doc::Rgba>& px, int width, int height, double radius, bool clampEdges)
+{
+    if (radius <= 0)
+        return true;
+    if (!Ready(width, height) || px.size() != size_t(width) * height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) {
+    } // errors from before are not this run's
+    SavedState saved;
+    const GLuint premultiply = Program("premultiply", kPremultiply), gaussian = Program("gaussian", kGaussian);
+    if (!premultiply || !gaussian || !Upload(px, width, height))
+        return false;
+    Pass(premultiply, g.input, g.fbo[0]);
+    Draw();
+    auto blur = [&](GLuint from, GLuint fbo, int w, int h, double sigma, float dx, float dy, bool last) {
+        Pass(gaussian, from, fbo, w, h);
+        glUniform2f(glGetUniformLocation(gaussian, "texel"), 1.f / float(w), 1.f / float(h));
+        glUniform2f(glGetUniformLocation(gaussian, "dir"), dx, dy);
+        glUniform1f(glGetUniformLocation(gaussian, "sigma"), float(sigma));
+        // Out to where the weights fall below 1/1000 of the centre's.
+        glUniform1i(glGetUniformLocation(gaussian, "reach"), std::max(1, int(std::ceil(3.72 * sigma))));
+        glUniform1i(glGetUniformLocation(gaussian, "zeroEdges"), clampEdges ? 0 : 1);
+        glUniform1i(glGetUniformLocation(gaussian, "unpremultiply"), last ? 1 : 0);
+        Draw();
+    };
+    // A large blur at a smaller size: halved 'levels' times (each pixel the average of 2 x 2), blurred there, then
+    // scaled back up (linear filtering). Halving to 1/s is a box s wide (variance (s^2 - 1) / 12), scaling up a tent
+    // (s^2 / 6): the blur at the small size makes up the rest, and stays at least 2 of its pixels wide so the
+    // scaling up is smooth.
+    int levels = 0;
+    while (radius / double(2 << levels) >= 2.0 && (width >> (levels + 1)) >= 8 && (height >> (levels + 1)) >= 8)
+        ++levels;
+    if (levels == 0) {
+        blur(g.work[0], g.fbo[1], width, height, radius, 1, 0, false); // across
+        blur(g.work[1], g.fbo[2], width, height, radius, 0, 1, true);  // down, into the 8-bit output
+    } else {
+        const GLuint halve = Program("halve", kHalve), expand = Program("expand", kExpand), padded = Program("premultiplyPadded", kPremultiplyPadded);
+        if (!halve || !expand || !padded)
+            return false;
+        // The picture on a canvas wider by the blur's reach on every side, a whole number of small pixels across, so
+        // its edges at the small size are the real edges repeated (not averaged into the picture's own).
+        const int scale = 1 << levels;
+        const int pad = (int(std::ceil(3.72 * radius)) + scale - 1) / scale * scale;
+        const int canvasW = (width + 2 * pad + scale - 1) / scale * scale, canvasH = (height + 2 * pad + scale - 1) / scale * scale;
+        const auto& full = Level(canvasW, canvasH);
+        Pass(padded, g.input, full[0].fbo, canvasW, canvasH);
+        glUniform2i(glGetUniformLocation(padded, "offset"), pad, pad);
+        glUniform2i(glGetUniformLocation(padded, "size"), width, height);
+        glUniform1i(glGetUniformLocation(padded, "zeroEdges"), clampEdges ? 0 : 1);
+        Draw();
+        GLuint from = full[0].texture;
+        int w = canvasW, h = canvasH;
+        for (int i = 0; i < levels; ++i) {
+            w /= 2, h /= 2;
+            const auto& level = Level(w, h);
+            Pass(halve, from, level[0].fbo, w, h);
+            glUniform2f(glGetUniformLocation(halve, "texel"), 1.f / float(w), 1.f / float(h));
+            Draw();
+            from = level[0].texture;
+        }
+        const double s = double(scale);
+        const double rest = std::sqrt(std::max(0.25, radius * radius - (s * s - 1) / 12 - s * s / 6)) / s;
+        const auto& level = Level(w, h);
+        blur(level[0].texture, level[1].fbo, w, h, rest, 1, 0, false);
+        blur(level[1].texture, level[0].fbo, w, h, rest, 0, 1, false);
+        Pass(expand, level[0].texture, g.fbo[2], width, height);
+        glUniform2f(glGetUniformLocation(expand, "offset"), float(pad), float(pad));
+        glUniform2f(glGetUniformLocation(expand, "canvas"), float(canvasW), float(canvasH));
+        Draw();
+    }
+    // Into a buffer of its own: a failed run leaves the picture as it was for the CPU.
+    std::vector<doc::Rgba> out(px.size());
+    ReadBack(out);
+    if (glGetError() != GL_NO_ERROR)
+        return false;
+    px = std::move(out);
+    return true;
+}
+
+} // namespace pictur::gpu

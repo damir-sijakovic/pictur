@@ -3751,6 +3751,15 @@ bool App::OnWheel(double steps)
         }
         return true;
     }
+    // An effect dialog's preview: the wheel zooms its view.
+    if (Rml::Element* hover = context_->GetHoverElement();
+        !dialogs_.empty() && AdjustDialogs::Handles(TopDialog()) && hover && hover->IsClassSet("adj-preview")) {
+        wheel_ += steps;
+        const int whole = int(wheel_);
+        wheel_ -= whole;
+        adjust_->ZoomView(whole);
+        return true;
+    }
     if (!dialogs_.empty() || menus_->IsOpen() || canvas_->Busy())
         return false;
     WindowManager::Image* image = windows_->FindByElement(context_->GetHoverElement());

@@ -176,16 +176,17 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
 
 void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
 {
-    // The middle of the image at 1:1, as PSP's previews open (large enough for the biggest preview).
-    const std::vector<doc::Rgba>& px = d.Composite();
-    previewW_ = std::min(d.Width(), 160);
-    previewH_ = std::min(d.Height(), 160);
-    const int x0 = (d.Width() - previewW_) / 2, y0 = (d.Height() - previewH_) / 2;
-    preview_.resize(size_t(previewW_) * previewH_);
-    for (int y = 0; y < previewH_; ++y)
-        std::copy_n(&px[size_t(y0 + y) * d.Width() + x0], previewW_, &preview_[size_t(y) * previewW_]);
+    // The current layer alone (what the change is made to), its middle at 1:1, as PSP's previews open.
+    const std::vector<doc::Rgba>& px = d.Current().px;
+    layer_ = px;
     imageW_ = d.Width();
     imageH_ = d.Height();
+    viewX_ = float(imageW_) / 2;
+    viewY_ = float(imageH_) / 2;
+    viewZoom_ = 1;
+    whole_ = false;
+    panning_ = false;
+    TakeView();
     area_ = d.EditArea();
     previewSelection_.clear();
     if (dialog == "dlg-adj-dither")
@@ -218,6 +219,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
             shapes->SetClass("shown", false);
     }
     if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel") {
+        whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
         if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel")
@@ -279,7 +281,61 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     }
     if (Rml::Element* eye = doc_->GetElementById(dialog) ? doc_->GetElementById(dialog)->QuerySelector(".adj-eye") : nullptr)
         eye->SetClass("on", autoProof_);
+    // The previews say their zoom; those with a view can be dragged.
+    if (Rml::Element* root = doc_->GetElementById(dialog)) {
+        Rml::ElementList list;
+        root->GetElementsByClassName(list, "adj-zoom");
+        for (Rml::Element* label : list)
+            label->SetInnerRML("Zoom 1:1");
+        list.clear();
+        root->GetElementsByClassName(list, "adj-preview");
+        for (Rml::Element* preview : list)
+            preview->SetClass("pannable", !whole_);
+    }
     Update(dialog);
+}
+
+void AdjustDialogs::TakeView()
+{
+    // The previews are about 160 pixels across.
+    constexpr float kBox = 160;
+    const int w = std::clamp(int(std::ceil(kBox / viewZoom_)), 1, std::max(1, imageW_));
+    const int h = std::clamp(int(std::ceil(kBox / viewZoom_)), 1, std::max(1, imageH_));
+    // The centre kept where the view stays inside the layer.
+    viewX_ = std::clamp(viewX_, float(w) / 2, float(imageW_) - float(w) / 2);
+    viewY_ = std::clamp(viewY_, float(h) / 2, float(imageH_) - float(h) / 2);
+    const int x0 = std::clamp(int(std::lround(viewX_ - float(w) / 2)), 0, imageW_ - w);
+    const int y0 = std::clamp(int(std::lround(viewY_ - float(h) / 2)), 0, imageH_ - h);
+    previewW_ = w;
+    previewH_ = h;
+    preview_.resize(size_t(w) * h);
+    if (layer_.size() == size_t(imageW_) * imageH_)
+        for (int y = 0; y < h; ++y)
+            std::copy_n(&layer_[size_t(y0 + y) * imageW_ + x0], w, &preview_[size_t(y) * w]);
+    previewDirty_ = true;
+    viewChanged_ = true;
+}
+
+bool AdjustDialogs::ZoomView(int steps)
+{
+    if (whole_ || preview_.empty() || steps == 0)
+        return false;
+    // PSP's zoom steps, out to 1:8 and in to 8:1.
+    static const float kZooms[] = {1 / 8.f, 1 / 6.f, 1 / 5.f, 1 / 4.f, 1 / 3.f, 1 / 2.f, 1, 2, 3, 4, 5, 6, 8};
+    constexpr int kCount = int(std::size(kZooms));
+    int at = 0;
+    for (int i = 0; i < kCount; ++i)
+        if (std::abs(kZooms[i] - viewZoom_) < std::abs(kZooms[at] - viewZoom_))
+            at = i;
+    viewZoom_ = kZooms[std::clamp(at + steps, 0, kCount - 1)];
+    TakeView();
+    const std::string label = viewZoom_ >= 1 ? std::format("Zoom {}:1", int(std::lround(viewZoom_)))
+                                             : std::format("Zoom 1:{}", int(std::lround(1 / viewZoom_)));
+    Rml::ElementList list;
+    doc_->GetElementsByClassName(list, "adj-zoom");
+    for (Rml::Element* l : list)
+        l->SetInnerRML(label);
+    return true;
 }
 
 // ---- adjustments ------------------------------------------------------------------
@@ -1351,17 +1407,20 @@ void AdjustDialogs::DrawPreview(NVGcontext* vg, Rml::Element* el, const Rect& r)
     if (dirty || !image) {
         if (image)
             nvgDeleteImage(vg, image);
-        image = nvgCreateImageRGBA(vg, previewW_, previewH_, 0, reinterpret_cast<const unsigned char*>((result ? result_ : preview_).data()));
+        // Crisp pixels zoomed in, smooth zoomed out.
+        image = nvgCreateImageRGBA(vg, previewW_, previewH_, viewZoom_ >= 1 ? NVG_IMAGE_NEAREST : 0,
+            reinterpret_cast<const unsigned char*>((result ? result_ : preview_).data()));
         dirty = false;
     }
     const int previewImage = image;
-    // Centred at 1:1, clipped to the box.
-    const float x = std::round(r.x + (r.w - previewW_) / 2), y = std::round(r.y + (r.h - previewH_) / 2);
+    // Centred at the view's zoom, clipped to the box.
+    const float zoom = whole_ ? 1.f : viewZoom_, w = float(previewW_) * zoom, h = float(previewH_) * zoom;
+    const float x = std::round(r.x + (r.w - w) / 2), y = std::round(r.y + (r.h - h) / 2);
     nvgSave(vg);
     nvgIntersectScissor(vg, r.x, r.y, r.w, r.h);
     nvgBeginPath(vg);
-    nvgRect(vg, x, y, float(previewW_), float(previewH_));
-    nvgFillPaint(vg, nvgImagePattern(vg, x, y, float(previewW_), float(previewH_), 0, previewImage, 1));
+    nvgRect(vg, x, y, w, h);
+    nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0, previewImage, 1));
     nvgFill(vg);
     nvgRestore(vg);
 }
@@ -1569,6 +1628,13 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
     mouseX_ = x;
     mouseY_ = y;
     Rml::Element* target = event.GetTargetElement();
+    // A preview: dragging it moves the view.
+    if (!whole_ && target->IsClassSet("adj-preview") && !preview_.empty()) {
+        panning_ = true;
+        panFromX_ = x, panFromY_ = y;
+        panViewX_ = viewX_, panViewY_ = viewY_;
+        return true;
+    }
     // Inner Bevel: the shape picker, its cells, the light's dial.
     if (Rml::Element* shapes = doc_->GetElementById("ib-shapes"); shapes && IsInside(target, doc_->GetElementById("dlg-fx-bevel"))) {
         if (target->GetId() == "ib-shape" || target->GetId() == "ib-shape-drop") {
@@ -1643,6 +1709,12 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
 
 void AdjustDialogs::OnMouseMove(float x, float y)
 {
+    if (panning_) {
+        // The picture follows the mouse.
+        viewX_ = panViewX_ - (x - panFromX_) / viewZoom_;
+        viewY_ = panViewY_ - (y - panFromY_) / viewZoom_;
+        TakeView();
+    }
     if (dialDrag_)
         SetDialAngle(x, y);
     mouseX_ = x;
@@ -1657,6 +1729,7 @@ void AdjustDialogs::OnMouseMove(float x, float y)
 
 void AdjustDialogs::OnMouseUp()
 {
+    panning_ = false;
     dialDrag_ = false;
     drag_ = nullptr;
     levelsDrag_ = nullptr;
@@ -1765,9 +1838,11 @@ void AdjustDialogs::Update(const std::string& dialog)
                     dial->SetAttribute("angle", b->GetValue());
     }
     // The result preview (and the image, with auto proof) follow the values.
-    if (const std::string values = Values(dialog); values != values_) {
+    const std::string values = Values(dialog);
+    const bool settingsChanged = values != values_;
+    if (settingsChanged || viewChanged_) {
         // Settings changed by hand make the preset Custom.
-        if (dialog == "dlg-fx-bevel" && !values_.empty() && !presetApplied_)
+        if (settingsChanged && dialog == "dlg-fx-bevel" && !values_.empty() && !presetApplied_)
             if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ib-preset"));
                 list && !list->GetValue().empty()) {
                 list->SetValue("");
@@ -1775,14 +1850,17 @@ void AdjustDialogs::Update(const std::string& dialog)
                 if (Rml::Element* del = doc_->GetElementById("ib-delete"))
                     del->SetAttribute("disabled", "");
             }
-        presetApplied_ = false;
+        if (settingsChanged)
+            presetApplied_ = false;
         values_ = values;
+        viewChanged_ = false;
         doc::AreaFn fn;
         if (Effect(dialog, fn)) {
             result_ = preview_;
             fn(result_, previewW_, previewH_);
             resultDirty_ = true;
-            if (autoProof_)
+            // The image itself only when the settings changed (moving the preview's view does not change it).
+            if (autoProof_ && settingsChanged)
                 ShowProof(dialog);
         } else
             result_.clear();

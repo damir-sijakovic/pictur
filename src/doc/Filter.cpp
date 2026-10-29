@@ -73,28 +73,43 @@ void BlurLine(float* data, int count, size_t stride, double sigma, bool clamp, s
     const double b3 = 0.422205 * q3 / b0;
     const double B = 1 - (b1 + b2 + b3);
     // Forwards; before the start, the first sample held (or zero). A constant signal passes unchanged, as B + b1
-    // + b2 + b3 = 1.
-    work.resize(size_t(count));
+    // + b2 + b3 = 1. It runs on past the end over the last sample held (or zero) far enough for the filter to settle,
+    // so the backward pass can start there as if the line went on: otherwise the far end comes out wrong.
+    const int pad = int(std::ceil(5 * sigma)) + 3;
+    work.resize(size_t(count + pad));
+    const double last = clamp ? at(count - 1) : 0;
     double w1 = clamp ? at(0) : 0, w2 = w1, w3 = w1;
-    for (int i = 0; i < count; ++i) {
-        const double w = B * at(i) + b1 * w1 + b2 * w2 + b3 * w3;
+    for (int i = 0; i < count + pad; ++i) {
+        const double w = B * (i < count ? double(at(i)) : last) + b1 * w1 + b2 * w2 + b3 * w3;
         work[size_t(i)] = w;
         w3 = w2, w2 = w1, w1 = w;
     }
-    // Backwards; past the end, the last value held (or zero).
-    double o1 = clamp ? work[size_t(count - 1)] : 0, o2 = o1, o3 = o1;
-    for (int i = count - 1; i >= 0; --i) {
+    // Backwards from the end of that, writing only the line itself.
+    double o1 = work[size_t(count + pad - 1)], o2 = o1, o3 = o1;
+    for (int i = count + pad - 1; i >= 0; --i) {
         const double o = B * work[size_t(i)] + b1 * o1 + b2 * o2 + b3 * o3;
-        at(i) = float(o);
+        if (i < count)
+            at(i) = float(o);
         o3 = o2, o2 = o1, o1 = o;
     }
 }
 
 } // namespace
 
+namespace {
+GpuGaussianBlurFn g_gpuGaussianBlur = nullptr;
+} // namespace
+
+void SetGpuGaussianBlur(GpuGaussianBlurFn fn)
+{
+    g_gpuGaussianBlur = fn;
+}
+
 void GaussianBlur(std::vector<Rgba>& px, int width, int height, double radius, bool clampEdges)
 {
     if (radius <= 0 || width <= 0 || height <= 0)
+        return;
+    if (g_gpuGaussianBlur && g_gpuGaussianBlur(px, width, height, radius, clampEdges))
         return;
     // Four planes of colours premultiplied by alpha, so transparent pixels lend no colour; blurred across, then down.
     std::array<std::vector<float>, 4> plane;

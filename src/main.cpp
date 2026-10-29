@@ -21,6 +21,7 @@
 #include "app/UiScale.hpp"
 #include "app/SettingsDb.hpp"
 #include "gfx/NvgRenderer.hpp"
+#include "gfx/GpuEffects.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/SvgIcons.hpp"
 #include "ui/App.hpp"
@@ -440,6 +441,8 @@ int main(int argc, char** argv)
     glfwSwapInterval(vsync ? 1 : 0);
     const double frameTime = 1.0 / std::max(1.0, pictur::Conf().Number("performance.frame_rate", 60));
 
+    // Effects run on the GPU from here on (each falls back to the CPU when it cannot).
+    pictur::gpu::Install();
     NVGcontext* vg = nvgCreateGLES3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
     if (!vg) {
         std::fprintf(stderr, "nvgCreateGLES3 failed\n");
@@ -653,6 +656,7 @@ int main(int argc, char** argv)
         Rml::Shutdown();
     }
 
+    pictur::gpu::Release();
     nvgDeleteGLES3(vg);
     glfwDestroyWindow(window);
     glfwTerminate();

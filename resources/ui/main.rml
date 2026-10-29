@@ -1046,7 +1046,7 @@
     <div class="dbody adj-body" style="position: relative; height: 272px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
@@ -1068,7 +1068,7 @@
     <div class="dbody adj-body" style="position: relative; height: 428px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 24px; top: 14px; width: 118px; height: 128px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 216px; top: 14px; width: 118px; height: 128px;"/>
-        <div style="left: 139px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 139px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 149px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 171px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 193px; top: 66px;"/>
@@ -1102,7 +1102,7 @@
     <div class="dbody adj-body" style="position: relative; height: 446px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 35px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 227px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 150px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 150px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 160px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 182px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 204px; top: 66px;"/>
@@ -1139,7 +1139,7 @@
     <div class="dbody adj-body" style="position: relative; height: 415px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 27px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 219px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 142px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 142px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 152px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 174px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 196px; top: 66px;"/>
@@ -1168,7 +1168,7 @@
     <div class="dbody adj-body" style="position: relative; height: 363px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
@@ -1197,7 +1197,7 @@
     <div class="dbody adj-body" style="position: relative; height: 303px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 44px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 236px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 159px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 159px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 169px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 191px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 213px; top: 66px;"/>
@@ -1223,7 +1223,7 @@
     <div class="dbody adj-body" style="position: relative; height: 442px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 12px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 204px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 127px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 127px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 137px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 159px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 181px; top: 66px;"/>
@@ -1321,7 +1321,7 @@
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 327px; top: 222px; width: 94px; height: 117px;"/>
         <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 244px; top: 366px; height: 18px;"/>
         <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 264px; top: 366px; width: 32px; height: 18px; icon-size: 16;"/>
-        <div style="left: 336px; top: 347px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 336px; top: 347px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 346px; top: 366px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 368px; top: 366px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 390px; top: 366px;"/>
@@ -1337,7 +1337,7 @@
     <div class="dbody adj-body" style="position: relative; height: 445px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 12px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 204px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 127px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 127px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 137px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 159px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 181px; top: 66px;"/>
@@ -1370,7 +1370,7 @@
     <div class="dbody adj-body" style="position: relative; height: 263px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 45px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 237px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 170px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 192px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 214px; top: 66px;"/>
@@ -1394,7 +1394,7 @@
     <div class="dbody adj-body" style="position: relative; height: 259px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
@@ -1414,7 +1414,7 @@
     <div class="dbody adj-body" style="position: relative; height: 272px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
@@ -1436,7 +1436,7 @@
     <div class="dbody adj-body" style="position: relative; height: 259px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
@@ -1456,7 +1456,7 @@
     <div class="dbody adj-body" style="position: relative; height: 259px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 141px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 163px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 185px; top: 66px;"/>
@@ -1476,7 +1476,7 @@
     <div class="dbody adj-body" style="position: relative; height: 350px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 128px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 260px; top: 14px; width: 128px; height: 126px;"/>
-        <div style="left: 162px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 162px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" icon="zoom-out" tip="Zoom out" style="left: 172px; top: 66px;"/>
         <div class="adj-btn" icon="arrows-move" tip="Pan the previews" style="left: 194px; top: 66px;"/>
         <div class="adj-btn" icon="zoom-in" tip="Zoom in" style="left: 216px; top: 66px;"/>
@@ -1511,7 +1511,7 @@
     <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
         <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
         <div style="left: 18px; top: 160px;"><u>P</u>alette:</div>
@@ -1548,7 +1548,7 @@
     <div class="dbody adj-body" style="position: relative; height: 336px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
         <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
         <div style="left: 18px; top: 160px;"><u>P</u>attern:</div>
@@ -1719,7 +1719,7 @@
     <div class="dbody adj-body" style="position: relative; height: 228px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
-        <div style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
         <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
         <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
         <div style="left: 18px; top: 160px;"><u>R</u>adius:</div>
