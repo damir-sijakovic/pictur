@@ -176,6 +176,28 @@ constexpr const char* kUpdate = "uniform sampler2D ratio;\n" // src: the estimat
                                 "}\n";
 constexpr const char* kOut = "void main() { color = clamp(texelFetch(src, ivec2(gl_FragCoord.xy), 0), 0.0, 1.0); }\n";
 
+// Non-local means (see doc::TexturePreservingSmooth), from the 8-bit picture into the 8-bit output.
+constexpr const char* kNlMeans = "uniform float inv;\n"
+                                 "vec3 at(ivec2 p) { return texelFetch(src, clamp(p, ivec2(0), textureSize(src, 0) - 1), 0).rgb; }\n"
+                                 "void main() {\n"
+                                 "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+                                 "    vec3 sum = vec3(0.0);\n"
+                                 "    float total = 0.0;\n"
+                                 "    for (int sy = -3; sy <= 3; ++sy)\n"
+                                 "        for (int sx = -3; sx <= 3; ++sx) {\n"
+                                 "            float d = 0.0;\n"
+                                 "            for (int py = -1; py <= 1; ++py)\n"
+                                 "                for (int px = -1; px <= 1; ++px) {\n"
+                                 "                    vec3 e = at(p + ivec2(px, py)) - at(p + ivec2(sx + px, sy + py));\n"
+                                 "                    d += dot(e, e);\n"
+                                 "                }\n"
+                                 "            float w = exp(-d / 27.0 * inv);\n"
+                                 "            sum += w * at(p + ivec2(sx, sy));\n"
+                                 "            total += w;\n"
+                                 "        }\n"
+                                 "    color = vec4(sum / total, texelFetch(src, p, 0).a);\n"
+                                 "}\n";
+
 GLuint Compile(GLenum type, const std::string& source)
 {
     const GLuint shader = glCreateShader(type);
@@ -439,6 +461,11 @@ bool DeblurHook(std::vector<doc::Rgba>& px, int w, int h, double radius, int ite
     return pictur::gpu::Deblur(px, w, h, radius, iterations);
 }
 
+bool TextureSmoothHook(std::vector<doc::Rgba>& px, int w, int h, int amount)
+{
+    return pictur::gpu::TextureSmooth(px, w, h, amount);
+}
+
 bool SmartSharpenHook(std::vector<doc::Rgba>& px, int w, int h, int amount)
 {
     return pictur::gpu::SmartSharpen(px, w, h, amount);
@@ -475,6 +502,7 @@ void Install()
     doc::SetGpuBoxBlur(&BoxHook);
     doc::SetGpuSmartSharpen(&SmartSharpenHook);
     doc::SetGpuDeblur(&DeblurHook);
+    doc::SetGpuTextureSmooth(&TextureSmoothHook);
     doc::SetGpuConvolve(&ConvolveHook);
 }
 
@@ -487,6 +515,7 @@ void Release()
     doc::SetGpuBoxBlur(nullptr);
     doc::SetGpuSmartSharpen(nullptr);
     doc::SetGpuDeblur(nullptr);
+    doc::SetGpuTextureSmooth(nullptr);
     doc::SetGpuConvolve(nullptr);
     FreeTextures();
     for (auto& [name, program] : g.programs)
@@ -749,6 +778,23 @@ bool Deblur(std::vector<doc::Rgba>& px, int width, int height, double radius, in
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE0);
+    return Finish(px);
+}
+
+bool TextureSmooth(std::vector<doc::Rgba>& px, int width, int height, int amount)
+{
+    if (!Ready(width, height) || px.size() != size_t(width) * height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) {
+    } // errors from before are not this run's
+    SavedState saved;
+    const GLuint program = Program("nlmeans", kNlMeans);
+    if (!program || !Upload(px, width, height))
+        return false;
+    const float h = 0.01f + 0.0014f * float(std::clamp(amount, 1, 100));
+    Pass(program, g.input, g.fbo[2]);
+    glUniform1f(glGetUniformLocation(program, "inv"), 1.f / (h * h));
+    Draw();
     return Finish(px);
 }
 

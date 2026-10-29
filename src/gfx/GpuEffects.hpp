@@ -25,6 +25,8 @@ bool Convolve(std::vector<doc::Rgba>& px, int width, int height, const std::vect
 bool SmartSharpen(std::vector<doc::Rgba>& px, int width, int height, int amount);
 // As doc::Deblur.
 bool Deblur(std::vector<doc::Rgba>& px, int width, int height, double radius, int iterations);
+// As doc::TexturePreservingSmooth.
+bool TextureSmooth(std::vector<doc::Rgba>& px, int width, int height, int amount);
 // As doc::MotionBlur.
 bool MotionBlur(std::vector<doc::Rgba>& px, int width, int height, double angle, double length);
 

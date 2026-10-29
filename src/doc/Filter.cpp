@@ -453,6 +453,699 @@ void Deblur(std::vector<Rgba>& px, int width, int height, double radius, int ite
     }
 }
 
+void AddNoise(std::vector<Rgba>& px, int width, int height, int percent, bool uniform, unsigned seed)
+{
+    // Gaussian offsets, like film grain: a standard deviation of a quarter of the full range at 100 %.
+    const float sigma = 255.f * 0.25f * float(std::clamp(percent, 0, 100)) / 100.f;
+    if (sigma <= 0 || width <= 0 || height <= 0)
+        return;
+    // A well-mixed 32-bit hash of the place, the seed and a stream number, as 0..1 (never 0).
+    auto hash01 = [seed](uint32_t x, uint32_t y, uint32_t n) {
+        uint32_t h = x * 0x8DA6B343u ^ y * 0xD8163841u ^ (seed + n * 0x9E3779B9u) * 0xCB1AB31Fu;
+        h ^= h >> 16;
+        h *= 0x7FEB352Du;
+        h ^= h >> 15;
+        h *= 0x846CA68Bu;
+        h ^= h >> 16;
+        return (float(h) + 0.5f) / 4294967296.f;
+    };
+    // A normal deviate by Box-Muller from two of them.
+    auto normal = [&](uint32_t x, uint32_t y, uint32_t c) {
+        const float u = hash01(x, y, 2 * c), v = hash01(x, y, 2 * c + 1);
+        return std::sqrt(-2.f * std::log(u)) * std::cos(6.2831853f * v);
+    };
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                Rgba& p = px[size_t(y) * width + x];
+                if (p.a == 0)
+                    continue;
+                auto moved = [&](uint8_t v, uint32_t c) {
+                    return uint8_t(std::clamp(std::lround(float(v) + sigma * normal(uint32_t(x), uint32_t(y), uniform ? 0 : c)), 0L, 255L));
+                };
+                p = {moved(p.r, 0), moved(p.g, 1), moved(p.b, 2), p.a};
+            }
+    });
+}
+
+void Despeckle(std::vector<Rgba>& px, int width, int height)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    const std::vector<Rgba> in = px;
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                std::array<int, 3> lo{255, 255, 255}, hi{0, 0, 0};
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int nx = x + dx, ny = y + dy;
+                        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= width || ny >= height)
+                            continue;
+                        const Rgba q = in[size_t(ny) * width + nx];
+                        lo = {std::min(lo[0], int(q.r)), std::min(lo[1], int(q.g)), std::min(lo[2], int(q.b))};
+                        hi = {std::max(hi[0], int(q.r)), std::max(hi[1], int(q.g)), std::max(hi[2], int(q.b))};
+                    }
+                Rgba& p = px[size_t(y) * width + x];
+                p = {uint8_t(std::clamp(int(p.r), lo[0], hi[0])), uint8_t(std::clamp(int(p.g), lo[1], hi[1])), uint8_t(std::clamp(int(p.b), lo[2], hi[2])), p.a};
+            }
+    });
+}
+
+namespace {
+
+// The domain transform's recursive filter (Gastal and Oliveira 2011) over float planes: 'dx' and 'dy' are the steps
+// from each pixel to the one before it across and down (1 + sigmaS / sigmaR times their difference in the guide);
+// three iterations, each across then down, the reach shrinking as the paper gives.
+void DomainTransform(std::vector<std::vector<float>*> planes, const std::vector<float>& dx, const std::vector<float>& dy, double sigmaS, int width,
+    int height)
+{
+    constexpr int kIterations = 3;
+    for (int k = 0; k < kIterations; ++k) {
+        const double sigmaH = sigmaS * std::sqrt(3.0) * std::pow(2.0, kIterations - (k + 1)) / std::sqrt(std::pow(4.0, kIterations) - 1);
+        const float a = float(std::exp(-std::sqrt(2.0) / sigmaH));
+        // One line: forwards, then backwards; weight a^step between neighbours.
+        auto line = [&](size_t start, size_t step, int count, const std::vector<float>& d) {
+            for (std::vector<float>* plane : planes) {
+                float* v = plane->data();
+                for (int j = 1; j < count; ++j) {
+                    const size_t i = start + size_t(j) * step;
+                    const float w = std::pow(a, d[i]);
+                    v[i] += w * (v[i - step] - v[i]);
+                }
+                for (int j = count - 2; j >= 0; --j) {
+                    const size_t i = start + size_t(j) * step;
+                    const float w = std::pow(a, d[i + step]);
+                    v[i] += w * (v[i + step] - v[i]);
+                }
+            }
+        };
+        ParallelRows(height, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y)
+                line(size_t(y) * width, 1, width, dx);
+        });
+        ParallelRows(width, [&](int x0, int x1) {
+            for (int x = x0; x < x1; ++x)
+                line(size_t(x), size_t(width), height, dy);
+        });
+    }
+}
+
+// The domain transform's steps across (dx) and down (dy) from the picture, blurred by 'guideBlur' first (so grain
+// does not count as edges; 0: as it is): 1 + ratio times the colour difference, over the channels 'weights' says
+// (red, green, blue).
+void DomainSteps(const std::vector<Rgba>& px, int width, int height, float ratio, std::array<float, 3> weights, double guideBlur,
+    std::vector<float>& dx, std::vector<float>& dy)
+{
+    std::vector<Rgba> guide = px;
+    if (guideBlur > 0)
+        GaussianBlur(guide, width, height, guideBlur);
+    auto g = [&](size_t i, int c) { return (c == 0 ? guide[i].r : c == 1 ? guide[i].g : guide[i].b) / 255.f; };
+    dx.assign(px.size(), 1.f);
+    dy.assign(px.size(), 1.f);
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                const size_t i = size_t(y) * width + x;
+                float sx = 0, sy = 0;
+                for (int c = 0; c < 3; ++c) {
+                    if (x > 0)
+                        sx += weights[size_t(c)] * std::abs(g(i, c) - g(i - 1, c));
+                    if (y > 0)
+                        sy += weights[size_t(c)] * std::abs(g(i, c) - g(i - size_t(width), c));
+                }
+                dx[i] = 1 + ratio * sx;
+                dy[i] = 1 + ratio * sy;
+            }
+    });
+}
+
+} // namespace
+
+void EdgePreservingSmooth(std::vector<Rgba>& px, int width, int height, int amount)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    amount = std::clamp(amount, 1, 100);
+    // The spatial reach (pixels) and the colour step (0..1) that still counts as smooth.
+    const double sigmaS = 1 + 0.25 * amount, sigmaR = 0.1 + 0.006 * amount;
+    const size_t n = px.size();
+    std::array<std::vector<float>, 3> plane;
+    for (int c = 0; c < 3; ++c) {
+        plane[c].resize(n);
+        for (size_t i = 0; i < n; ++i)
+            plane[c][i] = (c == 0 ? px[i].r : c == 1 ? px[i].g : px[i].b) / 255.f;
+    }
+    std::vector<float> dx, dy;
+    DomainSteps(px, width, height, float(sigmaS / sigmaR), {1, 1, 1}, 1.0, dx, dy);
+    DomainTransform({&plane[0], &plane[1], &plane[2]}, dx, dy, sigmaS, width, height);
+    for (size_t i = 0; i < n; ++i) {
+        auto ch = [](float v) { return uint8_t(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+        px[i] = {ch(plane[0][i]), ch(plane[1][i]), ch(plane[2][i]), px[i].a};
+    }
+}
+
+void ReduceColorNoise(std::vector<Rgba>& px, int width, int height, int amount)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    amount = std::clamp(amount, 1, 100);
+    // Brightness and colour apart (YCbCr, BT.601): only the colour is smoothed, along the brightness's edges, so
+    // detail stays and colour cannot run over an edge.
+    const size_t n = px.size();
+    std::vector<float> y(n), cb(n), cr(n);
+    for (size_t i = 0; i < n; ++i) {
+        const float r = px[i].r / 255.f, g = px[i].g / 255.f, b = px[i].b / 255.f;
+        y[i] = 0.299f * r + 0.587f * g + 0.114f * b;
+        cb[i] = (b - y[i]) * 0.564f;
+        cr[i] = (r - y[i]) * 0.713f;
+    }
+    const double sigmaS = 2 + 0.3 * amount, sigmaR = 0.04 + 0.002 * amount;
+    std::vector<float> dx, dy;
+    // The brightness guides as it is: colour noise hardly touches it, and fine detail must stop the smoothing.
+    DomainSteps(px, width, height, float(sigmaS / sigmaR), {0.299f, 0.587f, 0.114f}, 0.0, dx, dy);
+    DomainTransform({&cb, &cr}, dx, dy, sigmaS, width, height);
+    auto ch = [](float v) { return uint8_t(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+    for (size_t i = 0; i < n; ++i) {
+        const float r = y[i] + cr[i] / 0.713f, b = y[i] + cb[i] / 0.564f, g = (y[i] - 0.299f * r - 0.114f * b) / 0.587f;
+        px[i] = {ch(r), ch(g), ch(b), px[i].a};
+    }
+}
+
+void FilmGrain(std::vector<Rgba>& px, int width, int height, int amount, double size, int roughness, bool monochrome, unsigned seed)
+{
+    if (width <= 0 || height <= 0 || amount <= 0)
+        return;
+    size = std::clamp(size, 0.5, 10.0);
+    const float rough = float(std::clamp(roughness, 0, 100)) / 100.f;
+    const size_t n = px.size();
+    // Noise per pixel from a hash of the place (normal, by Box-Muller), for 'plane' (0..5).
+    auto hash01 = [seed](uint32_t x, uint32_t y, uint32_t k) {
+        uint32_t h = x * 0x8DA6B343u ^ y * 0xD8163841u ^ (seed + k * 0x9E3779B9u) * 0xCB1AB31Fu;
+        h ^= h >> 16;
+        h *= 0x7FEB352Du;
+        h ^= h >> 15;
+        h *= 0x846CA68Bu;
+        h ^= h >> 16;
+        return (float(h) + 0.5f) / 4294967296.f;
+    };
+    // A grain field: white noise blurred to the grain size (rescaled to unit spread again), with fine noise mixed in
+    // by the roughness.
+    auto field = [&](uint32_t plane) {
+        std::vector<float> coarse(n), fine(n);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) {
+                const size_t i = size_t(y) * width + x;
+                auto normal = [&](uint32_t k) {
+                    return std::sqrt(-2.f * std::log(hash01(uint32_t(x), uint32_t(y), k))) * std::cos(6.2831853f * hash01(uint32_t(x), uint32_t(y), k + 1));
+                };
+                coarse[i] = normal(plane * 4);
+                fine[i] = normal(plane * 4 + 2);
+            }
+        const double sigma = size / 2;
+        ParallelRows(height, [&](int y0, int y1) {
+            std::vector<double> work;
+            for (int y = y0; y < y1; ++y)
+                BlurLine(&coarse[size_t(y) * width], width, 1, sigma, true, work);
+        });
+        ParallelRows(width, [&](int x0, int x1) {
+            std::vector<double> work;
+            for (int x = x0; x < x1; ++x)
+                BlurLine(&coarse[size_t(x)], height, size_t(width), sigma, true, work);
+        });
+        // Blurring white noise by a Gaussian of sigma leaves 1 / (2 sqrt(pi) sigma) of its spread.
+        const float back = float(2 * std::sqrt(3.14159265) * sigma);
+        for (size_t i = 0; i < n; ++i)
+            coarse[i] = (coarse[i] * back * (1 - rough) + fine[i] * rough) / std::sqrt((1 - rough) * (1 - rough) + rough * rough);
+        return coarse;
+    };
+    std::array<std::vector<float>, 3> grain;
+    grain[0] = field(0);
+    if (!monochrome) {
+        grain[1] = field(1);
+        grain[2] = field(2);
+    }
+    // As on film: strongest in the mid-tones, fading in the deepest shadows and brightest highlights.
+    const float strength = 255.f * 0.2f * float(std::clamp(amount, 0, 100)) / 100.f;
+    ParallelRows(height, [&](int y0, int y1) {
+        for (size_t i = size_t(y0) * width; i < size_t(y1) * width; ++i) {
+            Rgba& p = px[i];
+            if (p.a == 0)
+                continue;
+            const float l = (0.299f * p.r + 0.587f * p.g + 0.114f * p.b) / 255.f;
+            const float weight = 0.25f + 3.f * l * (1 - l);
+            auto add = [&](uint8_t v, int c) {
+                const float g = grain[monochrome ? 0 : size_t(c)][i];
+                return uint8_t(std::clamp(std::lround(float(v) + strength * weight * g), 0L, 255L));
+            };
+            p = {add(p.r, 0), add(p.g, 1), add(p.b, 2), p.a};
+        }
+    });
+}
+
+void MedianFilter(std::vector<Rgba>& px, int width, int height, int aperture)
+{
+    aperture = std::clamp(aperture | 1, 3, 31);
+    if (width <= 0 || height <= 0)
+        return;
+    const int r = aperture / 2, half = aperture * aperture / 2;
+    const std::vector<Rgba> in = px;
+    auto at = [&](int x, int y) -> const Rgba& { return in[size_t(std::clamp(y, 0, height - 1)) * width + std::clamp(x, 0, width - 1)]; };
+    auto channel = [](const Rgba& p, int c) { return c == 0 ? p.r : c == 1 ? p.g : c == 2 ? p.b : p.a; };
+    ParallelRows(height, [&](int y0, int y1) {
+        // Per channel: the window's histogram, its median and how many values lie below it.
+        std::vector<std::array<int, 256>> hist(4);
+        for (int y = y0; y < y1; ++y) {
+            std::array<int, 4> median{}, below{};
+            for (auto& h : hist)
+                h.fill(0);
+            for (int dy = -r; dy <= r; ++dy)
+                for (int dx = -r; dx <= r; ++dx)
+                    for (int c = 0; c < 4; ++c)
+                        ++hist[size_t(c)][channel(at(dx, y + dy), c)];
+            for (int x = 0; x < width; ++x) {
+                if (x > 0)
+                    // The column leaving on the left, the one arriving on the right.
+                    for (int dy = -r; dy <= r; ++dy) {
+                        const Rgba &out = at(x - r - 1, y + dy), &in2 = at(x + r, y + dy);
+                        for (int c = 0; c < 4; ++c) {
+                            const int o = channel(out, c), n = channel(in2, c);
+                            --hist[size_t(c)][size_t(o)];
+                            ++hist[size_t(c)][size_t(n)];
+                            below[size_t(c)] += (n < median[size_t(c)]) - (o < median[size_t(c)]);
+                        }
+                    }
+                std::array<uint8_t, 4> v{};
+                for (int c = 0; c < 4; ++c) {
+                    int& m = median[size_t(c)];
+                    int& lt = below[size_t(c)];
+                    const auto& h = hist[size_t(c)];
+                    // The median: the smallest value with more than half the window at or below it.
+                    while (lt > half)
+                        lt -= h[size_t(--m)];
+                    while (lt + h[size_t(m)] <= half)
+                        lt += h[size_t(m++)];
+                    v[size_t(c)] = uint8_t(m);
+                }
+                px[size_t(y) * width + x] = {v[0], v[1], v[2], v[3]};
+            }
+        }
+    });
+}
+
+void SaltAndPepper(std::vector<Rgba>& px, int width, int height, int speckSize, int sensitivity, bool allSmaller, bool aggressive)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    speckSize = std::clamp(speckSize, 1, 20);
+    const float threshold = 128.f / float(std::clamp(sensitivity, 1, 10)) * (aggressive ? 0.5f : 1.f);
+    auto bright = [](const Rgba& p) { return (p.r + 2 * p.g + p.b) / 4.f; };
+    for (int size = allSmaller ? 1 : speckSize; size <= speckSize; ++size) {
+        const std::vector<Rgba> in = px;
+        ParallelRows(height, [&](int y0, int y1) {
+            std::vector<Rgba> ring;
+            std::vector<float> ringBright;
+            for (int y = std::max(y0, 1); y < std::min(y1, height - size); ++y)
+                for (int x = 1; x + size < width; ++x) {
+                    // The block's brightness, and the ring around it.
+                    float block = 0;
+                    for (int by = 0; by < size; ++by)
+                        for (int bx = 0; bx < size; ++bx)
+                            block += bright(in[size_t(y + by) * width + (x + bx)]);
+                    block /= float(size * size);
+                    ring.clear();
+                    for (int k = -1; k <= size; ++k) {
+                        ring.push_back(in[size_t(y - 1) * width + (x + k)]);
+                        ring.push_back(in[size_t(y + size) * width + (x + k)]);
+                    }
+                    for (int k = 0; k < size; ++k) {
+                        ring.push_back(in[size_t(y + k) * width + (x - 1)]);
+                        ring.push_back(in[size_t(y + k) * width + (x + size)]);
+                    }
+                    ringBright.clear();
+                    for (const Rgba& p : ring)
+                        ringBright.push_back(bright(p));
+                    std::vector<float> sorted = ringBright;
+                    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+                    const float middle = sorted[sorted.size() / 2];
+                    const float difference = std::abs(block - middle);
+                    if (difference <= threshold)
+                        continue;
+                    // An even ring: most of it within half the difference of its middle.
+                    if (!aggressive) {
+                        int off = 0;
+                        for (float b : ringBright)
+                            off += std::abs(b - middle) > difference / 2;
+                        if (off * 4 > int(ringBright.size()))
+                            continue;
+                    }
+                    // The ring's median colour, channel by channel.
+                    Rgba fill{};
+                    for (int c = 0; c < 4; ++c) {
+                        std::vector<uint8_t> values;
+                        for (const Rgba& p : ring)
+                            values.push_back(c == 0 ? p.r : c == 1 ? p.g : c == 2 ? p.b : p.a);
+                        std::nth_element(values.begin(), values.begin() + values.size() / 2, values.end());
+                        (c == 0 ? fill.r : c == 1 ? fill.g : c == 2 ? fill.b : fill.a) = values[values.size() / 2];
+                    }
+                    for (int by = 0; by < size; ++by)
+                        for (int bx = 0; bx < size; ++bx)
+                            px[size_t(y + by) * width + (x + bx)] = fill;
+                }
+        });
+    }
+}
+
+namespace {
+GpuTextureSmoothFn g_gpuTextureSmooth = nullptr;
+} // namespace
+
+void SetGpuTextureSmooth(GpuTextureSmoothFn fn)
+{
+    g_gpuTextureSmooth = fn;
+}
+
+void TexturePreservingSmooth(std::vector<Rgba>& px, int width, int height, int amount)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    amount = std::clamp(amount, 1, 100);
+    if (g_gpuTextureSmooth && g_gpuTextureSmooth(px, width, height, amount))
+        return;
+    // How unlike two patches may be (mean squared difference per channel, 0..1 levels) for half the weight.
+    const float h = 0.01f + 0.0014f * float(amount), inv = 1.f / (h * h);
+    const std::vector<Rgba> in = px;
+    auto at = [&](int x, int y) -> const Rgba& { return in[size_t(std::clamp(y, 0, height - 1)) * width + std::clamp(x, 0, width - 1)]; };
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                std::array<float, 3> sum{};
+                float total = 0;
+                for (int sy = -3; sy <= 3; ++sy)
+                    for (int sx = -3; sx <= 3; ++sx) {
+                        float d = 0;
+                        for (int py = -1; py <= 1; ++py)
+                            for (int pxo = -1; pxo <= 1; ++pxo) {
+                                const Rgba &a = at(x + pxo, y + py), &b = at(x + sx + pxo, y + sy + py);
+                                const float dr = (a.r - b.r) / 255.f, dg = (a.g - b.g) / 255.f, db = (a.b - b.b) / 255.f;
+                                d += dr * dr + dg * dg + db * db;
+                            }
+                        const float w = std::exp(-d / 27.f * inv);
+                        const Rgba& q = at(x + sx, y + sy);
+                        sum[0] += w * q.r, sum[1] += w * q.g, sum[2] += w * q.b;
+                        total += w;
+                    }
+                Rgba& p = px[size_t(y) * width + x];
+                p = {uint8_t(std::lround(sum[0] / total)), uint8_t(std::lround(sum[1] / total)), uint8_t(std::lround(sum[2] / total)), p.a};
+            }
+    });
+}
+
+namespace {
+
+// A warp: each output pixel (its centre) takes the picture at map(x, y) (pixel centres at +0.5), interpolated
+// between the four pixels around, premultiplied; outside the picture is nothing (transparent).
+template <class Map>
+void WarpPixels(std::vector<Rgba>& px, int width, int height, Map map)
+{
+    const std::vector<std::array<float, 4>> pre = Premultiplied(px);
+    std::vector<Rgba> out(px.size());
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                const auto [sx, sy] = map(float(x) + 0.5f, float(y) + 0.5f);
+                const float fx = sx - 0.5f, fy = sy - 0.5f;
+                const int ix = int(std::floor(fx)), iy = int(std::floor(fy));
+                const float tx = fx - float(ix), ty = fy - float(iy);
+                std::array<float, 4> sum{};
+                for (int j = 0; j < 2; ++j)
+                    for (int i = 0; i < 2; ++i) {
+                        const int qx = ix + i, qy = iy + j;
+                        if (qx < 0 || qy < 0 || qx >= width || qy >= height)
+                            continue;
+                        const float w = (i ? tx : 1 - tx) * (j ? ty : 1 - ty);
+                        const auto& p = pre[size_t(qy) * width + qx];
+                        for (int c = 0; c < 4; ++c)
+                            sum[c] += p[c] * w;
+                    }
+                out[size_t(y) * width + x] = Straight(sum);
+            }
+    });
+    px = std::move(out);
+}
+
+} // namespace
+
+void Cylinder(std::vector<Rgba>& px, int width, int height, int percent, bool vertical)
+{
+    const float p = float(std::clamp(percent, 0, 100)) / 100.f;
+    const float half = float(vertical ? height : width) / 2;
+    // A point u (-1..1) across the cylinder's view lies at arcsin(u) around it: the picture there.
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float u = std::clamp(((vertical ? y : x) - half) / half, -1.f, 1.f);
+        const float around = std::asin(u) * 2 / 3.14159265f;
+        const float v = half + half * (u + (around - u) * p);
+        return vertical ? std::pair{x, v} : std::pair{v, y};
+    });
+}
+
+void Perspective(std::vector<Rgba>& px, int width, int height, int percent, bool vertical)
+{
+    const float d = float(std::clamp(percent, -100, 100)) / 100.f;
+    const float length = float(vertical ? height : width), across = float(vertical ? width : height);
+    WarpPixels(px, width, height, [&](float x, float y) {
+        // How short the picture is at this column (row): full at one side, 1 - |d| at the other.
+        const float t = (vertical ? y : x) / length;
+        const float scale = 1 - std::abs(d) * (d >= 0 ? t : 1 - t);
+        const float c = across / 2, a = vertical ? x : y;
+        const float source = c + (a - c) / std::max(scale, 0.01f);
+        return vertical ? std::pair{source, y} : std::pair{x, source};
+    });
+}
+
+void PinchPunch(std::vector<Rgba>& px, int width, int height, int amount)
+{
+    const float k = float(std::clamp(amount, -100, 100)) / 100.f;
+    // Inside the largest circle that fits, the distance from the centre (in its radii, r) is taken from
+    // r + a r (1 - r)^2: steeper than r at the middle for a pinch (the middle pressed in, at most 1 + a = 2.5 times
+    // smaller), shallower for a punch (bulging out, at most 10 times larger), and meeting the picture outside the
+    // circle smoothly (the same slope at its edge).
+    const float a = k >= 0 ? 1.5f * k : 0.9f * k;
+    const float cx = float(width) / 2, cy = float(height) / 2, radius = std::max(1.f, std::min(cx, cy));
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float dx = x - cx, dy = y - cy, r = std::hypot(dx, dy) / radius;
+        if (r <= 0 || r >= 1)
+            return std::pair{x, y};
+        const float scale = 1 + a * (1 - r) * (1 - r);
+        return std::pair{cx + dx * scale, cy + dy * scale};
+    });
+}
+
+void CurlyQs(std::vector<Rgba>& px, int width, int height, int columns, int rows, int size, int strength, bool clockwise)
+{
+    columns = std::clamp(columns, 1, 100);
+    rows = std::clamp(rows, 1, 100);
+    const float cellW = float(width) / float(columns), cellH = float(height) / float(rows);
+    const float radius = std::min(cellW, cellH) / 2 * float(std::clamp(size, 10, 200)) / 100.f;
+    const float turn = 6.2831853f * float(std::clamp(strength, 0, 100)) / 100.f * (clockwise ? 1 : -1);
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float cx = (std::floor(x / cellW) + 0.5f) * cellW, cy = (std::floor(y / cellH) + 0.5f) * cellH;
+        const float dx = x - cx, dy = y - cy, r = std::hypot(dx, dy);
+        if (r >= radius)
+            return std::pair{x, y};
+        // Most turned at the middle, easing to none at the edge of the curl.
+        const float t = 1 - r / radius, a = turn * t * t;
+        const float c = std::cos(a), s = std::sin(a);
+        return std::pair{cx + dx * c - dy * s, cy + dx * s + dy * c};
+    });
+}
+
+void Ripple(std::vector<Rgba>& px, int width, int height, int amplitude, int wavelength, int centerX, int centerY)
+{
+    const float a = float(std::clamp(amplitude, 0, 100)), l = float(std::clamp(wavelength, 1, 200));
+    const float cx = float(width) * float(std::clamp(centerX, 0, 100)) / 100, cy = float(height) * float(std::clamp(centerY, 0, 100)) / 100;
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float dx = x - cx, dy = y - cy, r = std::hypot(dx, dy);
+        if (r <= 0)
+            return std::pair{x, y};
+        const float moved = r + a * std::sin(6.2831853f * r / l);
+        return std::pair{cx + dx * moved / r, cy + dy * moved / r};
+    });
+}
+
+void Skew(std::vector<Rgba>& px, int width, int height, int horizontal, int vertical)
+{
+    const float th = std::tan(float(std::clamp(horizontal, -60, 60)) * 3.14159265f / 180);
+    const float tv = std::tan(float(std::clamp(vertical, -60, 60)) * 3.14159265f / 180);
+    const float cx = float(width) / 2, cy = float(height) / 2;
+    WarpPixels(px, width, height, [&](float x, float y) {
+        // The shear's inverse: rows shifted across by the height above the middle, columns down by the width.
+        const float dx = x - cx, dy = y - cy, det = 1 - th * tv;
+        const float sx = (dx + th * dy) / det, sy = (dy + tv * dx) / det;
+        return std::pair{cx + sx, cy + sy};
+    });
+}
+
+void SpikyHalo(std::vector<Rgba>& px, int width, int height, int offsetX, int offsetY, int radius, int amplitude, int frequency)
+{
+    const float hw = float(width) / 2, hh = float(height) / 2;
+    const float cx = hw + hw * float(std::clamp(offsetX, -100, 100)) / 100, cy = hh + hh * float(std::clamp(offsetY, -100, 100)) / 100;
+    const float r0 = std::min(hw, hh) * float(std::clamp(radius, 1, 100)) / 100;
+    const float a = float(std::clamp(amplitude, 0, 100)) / 100, f = float(std::clamp(frequency, 1, 100));
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float dx = x - cx, dy = y - cy, r = std::hypot(dx, dy);
+        if (r <= r0)
+            return std::pair{x, y};
+        // Sharp spikes around the circle: along a spike the picture beyond the circle is drawn outward (taken from
+        // nearer the circle), between spikes it stays.
+        const float spike = std::pow(0.5f + 0.5f * std::cos(f * std::atan2(dy, dx)), 4.f);
+        const float moved = r0 + (r - r0) * (1 - 0.9f * a * spike);
+        return std::pair{cx + dx * moved / r, cy + dy * moved / r};
+    });
+}
+
+void Twirl(std::vector<Rgba>& px, int width, int height, int degrees)
+{
+    const float turn = float(std::clamp(degrees, -720, 720)) * 3.14159265f / 180;
+    const float cx = float(width) / 2, cy = float(height) / 2, radius = std::max(1.f, std::min(cx, cy));
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float dx = x - cx, dy = y - cy, r = std::hypot(dx, dy) / radius;
+        if (r >= 1)
+            return std::pair{x, y};
+        const float a = turn * (1 - r) * (1 - r), c = std::cos(a), s = std::sin(a);
+        return std::pair{cx + dx * c - dy * s, cy + dx * s + dy * c};
+    });
+}
+
+void Warp(std::vector<Rgba>& px, int width, int height, int offsetX, int offsetY, int size, int strength)
+{
+    const float hw = float(width) / 2, hh = float(height) / 2;
+    const float cx = hw + hw * float(std::clamp(offsetX, -100, 100)) / 100, cy = hh + hh * float(std::clamp(offsetY, -100, 100)) / 100;
+    const float radius = std::max(1.f, std::min(hw, hh) * float(std::clamp(size, 1, 100)) / 100);
+    // As Pinch and Punch (r + a r (1 - r)^2 inside the circle), placed and sized: a bulge for positive strength.
+    const float k = float(std::clamp(strength, -100, 100)) / 100, a = k >= 0 ? -0.9f * k : -1.5f * k;
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float dx = x - cx, dy = y - cy, r = std::hypot(dx, dy) / radius;
+        if (r <= 0 || r >= 1)
+            return std::pair{x, y};
+        const float scale = 1 + a * (1 - r) * (1 - r);
+        return std::pair{cx + dx * scale, cy + dy * scale};
+    });
+}
+
+void Wave(std::vector<Rgba>& px, int width, int height, int amplitudeX, int wavelengthX, int amplitudeY, int wavelengthY)
+{
+    const float ax = float(std::clamp(amplitudeX, 0, 100)), lx = float(std::clamp(wavelengthX, 1, 200));
+    const float ay = float(std::clamp(amplitudeY, 0, 100)), ly = float(std::clamp(wavelengthY, 1, 200));
+    WarpPixels(px, width, height, [&](float x, float y) {
+        return std::pair{x + ax * std::sin(6.2831853f * y / lx), y + ay * std::sin(6.2831853f * x / ly)};
+    });
+}
+
+void Wind(std::vector<Rgba>& px, int width, int height, int strength, bool fromLeft)
+{
+    const float length = float(std::clamp(strength, 1, 100));
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y) {
+            // Each row's gust: its trails between half and one and a half times the strength.
+            uint32_t h = uint32_t(y) * 0x9E3779B9u;
+            h ^= h >> 15;
+            h *= 0x2C1B3C6Du;
+            h ^= h >> 12;
+            const float gust = length * (0.5f + float(h & 0xFFFF) / 65535.f);
+            const float keep = std::exp(-1 / std::max(gust, 1.f));
+            // Along the wind, a trail that fades: each pixel mixed with what blew in from upwind.
+            std::array<float, 4> trail{};
+            bool started = false;
+            for (int i = 0; i < width; ++i) {
+                const int x = fromLeft ? i : width - 1 - i;
+                Rgba& p = px[size_t(y) * width + x];
+                const float a = p.a / 255.f;
+                const std::array<float, 4> here{p.r * a, p.g * a, p.b * a, float(p.a)};
+                if (!started) {
+                    trail = here;
+                    started = true;
+                }
+                for (int c = 0; c < 4; ++c)
+                    trail[c] = trail[c] * keep + here[c] * (1 - keep);
+                // The trail shows over the picture where it is the lighter (wind carries light streaks), half where not.
+                std::array<float, 4> out{};
+                const float lighter = (trail[0] + trail[1] + trail[2]) > (here[0] + here[1] + here[2]) ? 0.85f : 0.5f;
+                for (int c = 0; c < 4; ++c)
+                    out[c] = here[c] + (trail[c] - here[c]) * lighter;
+                p = Straight(out);
+            }
+        }
+    });
+}
+
+void Pixelate(std::vector<Rgba>& px, int width, int height, int blockWidth, int blockHeight)
+{
+    const int bw = std::clamp(blockWidth, 1, 200), bh = std::clamp(blockHeight, 1, 200);
+    if (bw == 1 && bh == 1)
+        return;
+    const int across = (width + bw - 1) / bw, down = (height + bh - 1) / bh;
+    ParallelRows(down, [&](int b0, int b1) {
+        for (int by = b0; by < b1; ++by)
+            for (int bx = 0; bx < across; ++bx) {
+                const int x0 = bx * bw, y0 = by * bh, x1 = std::min(width, x0 + bw), y1 = std::min(height, y0 + bh);
+                // The block's average, by premultiplied colour.
+                std::array<double, 4> sum{};
+                for (int y = y0; y < y1; ++y)
+                    for (int x = x0; x < x1; ++x) {
+                        const Rgba p = px[size_t(y) * width + x];
+                        const double a = p.a / 255.0;
+                        sum[0] += p.r * a, sum[1] += p.g * a, sum[2] += p.b * a, sum[3] += p.a;
+                    }
+                const double n = double((x1 - x0) * (y1 - y0));
+                const Rgba fill = Straight({float(sum[0] / n), float(sum[1] / n), float(sum[2] / n), float(sum[3] / n)});
+                for (int y = y0; y < y1; ++y)
+                    std::fill(&px[size_t(y) * width + x0], &px[size_t(y) * width + x1], fill);
+            }
+    });
+}
+
+void PageCurl(std::vector<Rgba>& px, int width, int height, int corner, float x, float y, float radius, Rgba back, Rgba color)
+{
+    const float cx = (corner == 1 || corner == 2) ? float(width) : 0, cy = (corner == 2 || corner == 3) ? float(height) : 0;
+    const float vx = x - cx, vy = y - cy, length = std::hypot(vx, vy);
+    if (length < 1)
+        return;
+    // The fold: the line halfway from the corner to the point, across the way between them.
+    const float nx = vx / length, ny = vy / length, mx = (cx + x) / 2, my = (cy + y) / 2;
+    radius = std::max(radius, 1.f);
+    const std::vector<Rgba> in = px;
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int yy = y0; yy < y1; ++yy)
+            for (int xx = 0; xx < width; ++xx) {
+                const float qx = float(xx) + 0.5f, qy = float(yy) + 0.5f;
+                const float s = (qx - mx) * nx + (qy - my) * ny; // beyond the fold, away from the corner: positive
+                Rgba& out = px[size_t(yy) * width + xx];
+                if (s < 0) {
+                    out = back; // the page has lifted off here
+                    continue;
+                }
+                // Under the flap: what folds over here comes from the reflection across the fold, on the page.
+                const float rx = qx - 2 * s * nx, ry = qy - 2 * s * ny;
+                if (rx >= 0 && ry >= 0 && rx < float(width) && ry < float(height)) {
+                    // The page's back, darker at the fold and brightening as it curls over the radius, with a
+                    // highlight where it faces the light.
+                    const float t = std::min(1.f, s / radius);
+                    const float shade = 0.55f + 0.45f * std::sin(t * 1.5707963f) + 0.15f * std::exp(-(t - 0.35f) * (t - 0.35f) * 40);
+                    auto ch = [&](uint8_t c) { return uint8_t(std::clamp(std::lround(float(c) * shade), 0L, 255L)); };
+                    out = {ch(color.r), ch(color.g), ch(color.b), 255};
+                    continue;
+                }
+                // A soft shadow the flap casts on the page beside it: where the reflection lands just outside the page.
+                const float outX = std::max({0.f, -rx, rx - float(width)}), outY = std::max({0.f, -ry, ry - float(height)});
+                const float edge = std::hypot(outX, outY);
+                const Rgba p = in[size_t(yy) * width + xx];
+                const float dark = edge < radius / 2 ? 0.75f + 0.25f * edge / (radius / 2) : 1.f;
+                out = {uint8_t(float(p.r) * dark), uint8_t(float(p.g) * dark), uint8_t(float(p.b) * dark), p.a};
+            }
+    });
+}
+
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn)
 {
     std::vector<Rgba> result = original;

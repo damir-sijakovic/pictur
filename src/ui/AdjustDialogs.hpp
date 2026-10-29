@@ -67,10 +67,13 @@ public:
     // Drop Shadow's colour (its colour box opens the Color dialog).
     unsigned ShadowColor() const { return shadowColor_; }
     // Colour boxes of the effect dialogs (Cutout's co-shadow and co-interior): the colour, and setting it.
-    bool IsColorBox(const std::string& id) const { return id == "co-shadow" || id == "co-interior" || id == "ib-light"; }
+    bool IsColorBox(const std::string& id) const
+    {
+        return id == "co-shadow" || id == "co-interior" || id == "ib-light" || id == "pc-back" || id == "pc-color";
+    }
     unsigned BoxColor(const std::string& id) const
     {
-        return id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : cutoutInterior_;
+        return id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : id == "pc-back" ? curlBack_ : id == "pc-color" ? curlColor_ : cutoutInterior_;
     }
     // Bevel presets: Pictur's (builtin) and the user's folders; Save As (false and why when the name cannot be
     // used), Delete (only the user's).
@@ -99,6 +102,10 @@ private:
     bool Effect(const std::string& dialog, doc::AreaFn& fn) const;
     doc::DropShadowSettings ShadowSettings() const;
     unsigned shadowColor_ = 0x000000;
+    // Page Curl: the corner (0..3, clockwise from the top left) and the colours behind the page and of its back.
+    int curlCorner_ = 2;
+    unsigned curlBack_ = 0x808080, curlColor_ = 0xFFFFFF;
+    void SetCurlCorner(int corner); // also moves the point the corner curls to, to the same place from that corner
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.

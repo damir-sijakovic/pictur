@@ -71,6 +71,86 @@ void Deblur(std::vector<Rgba>& px, int width, int height, double radius, int ite
 using GpuDeblurFn = bool (*)(std::vector<Rgba>& px, int width, int height, double radius, int iterations);
 void SetGpuDeblur(GpuDeblurFn fn);
 
+// Effects > Noise > Add: each pixel moved by a random amount, spread as film grain is (normally, a standard deviation
+// of a quarter of the full range at 'percent' 100, 0..100). Random: each colour channel by its own amount (coloured speckle); uniform: all three by the same
+// amount (grain that keeps the colour). The noise is fixed by the pixel's place and the seed. Alpha stays.
+void AddNoise(std::vector<Rgba>& px, int width, int height, int percent, bool uniform, unsigned seed = 0);
+
+// Effects > Noise > Despeckle: each colour channel kept within the range of its 8 neighbours, so a lone speck (lighter
+// or darker than everything around it) is pulled into line, and anything with a like neighbour stays exactly.
+void Despeckle(std::vector<Rgba>& px, int width, int height);
+// Effects > Noise > Edge Preserving Smooth: the domain transform recursive filter (E. S. L. Gastal and M. M. Oliveira,
+// "Domain Transform for Edge-Aware Image and Video Processing", SIGGRAPH 2011): smoothing that stops at edges, as
+// distance along the picture counts colour differences too. 'amount' (1..100) sets how far it smooths and how large
+// a colour step still counts as smooth. Alpha stays.
+void EdgePreservingSmooth(std::vector<Rgba>& px, int width, int height, int amount);
+
+// Effects > Noise > Reduce Color Noise: the colour (Cb and Cr of YCbCr) smoothed and the brightness left alone, the
+// smoothing stopping at the brightness's edges (the domain transform, as Edge Preserving Smooth), so colour
+// blotches go and detail stays. 'amount' 1..100. Alpha stays.
+void ReduceColorNoise(std::vector<Rgba>& px, int width, int height, int amount);
+// Effects > Noise > Film Grain: noise that clumps to grains of 'size' pixels (0.5..10), with fine noise mixed in by
+// 'roughness' (0..100), strongest in the mid-tones as film's is; 'amount' 0..100; monochrome: the same grain in
+// every channel, else each its own. Fixed by the seed. Alpha stays.
+void FilmGrain(std::vector<Rgba>& px, int width, int height, int amount, double size, int roughness, bool monochrome, unsigned seed = 0);
+// Effects > Noise > Median Filter: each channel the median of the square of 'aperture' pixels (odd, 3..31) around
+// the pixel (T. S. Huang's running histogram, 1979); the edge pixels repeat past the edges.
+void MedianFilter(std::vector<Rgba>& px, int width, int height, int aperture);
+// Effects > Noise > Salt and Pepper Filter: a block of 'speckSize' pixels (1..20) whose brightness differs from the
+// ring of pixels around it by more than 128 / 'sensitivity' (1..10) levels, while that ring is even, is a speck: it
+// takes the ring's median colour. allSmaller: specks of every size up to speckSize; aggressive: half the
+// threshold, and the ring need not be even.
+void SaltAndPepper(std::vector<Rgba>& px, int width, int height, int speckSize, int sensitivity, bool allSmaller, bool aggressive);
+// Effects > Noise > Texture Preserving Smooth: non-local means (A. Buades, B. Coll and J.-M. Morel, 2005). Each
+// pixel the weighted average of the pixels up to 3 away, each weighted by how alike the 3 x 3 patches around them
+// are, so noise averages away while texture and edges (which only match their like) stay. 'amount' (1..100) is how
+// unlike a patch may be and still count. Alpha stays.
+void TexturePreservingSmooth(std::vector<Rgba>& px, int width, int height, int amount);
+using GpuTextureSmoothFn = bool (*)(std::vector<Rgba>& px, int width, int height, int amount);
+void SetGpuTextureSmooth(GpuTextureSmoothFn fn);
+
+// Effects > Geometric: warps. Each output pixel takes the picture at another place (between pixels: interpolated);
+// what would come from outside the picture is transparent.
+// Cylinder: as if wrapped on a cylinder upright (horizontal: the picture's width bends) or lying (vertical), its
+// middle widened and its edges squeezed; 'percent' 0..100 of the full effect.
+void Cylinder(std::vector<Rgba>& px, int width, int height, int percent, bool vertical);
+// Perspective: one side shortened by 'percent' (-100..100; horizontal: the right side, negative the left; vertical:
+// the bottom, negative the top), as if the picture were turned away.
+void Perspective(std::vector<Rgba>& px, int width, int height, int percent, bool vertical);
+// Pinch (amount > 0) and Punch (amount < 0, -100..100): the middle of the largest circle that fits pushed in or
+// bulging out, easing to nothing at the circle's edge.
+void PinchPunch(std::vector<Rgba>& px, int width, int height, int amount);
+// CurlyQs: a grid of 'columns' x 'rows' (1..100) little twirls, each cell turning around its centre within 'size'
+// percent (10..200) of its half width, up to 'strength' (0..100, a turn at 100) in its middle.
+void CurlyQs(std::vector<Rgba>& px, int width, int height, int columns, int rows, int size, int strength, bool clockwise);
+// Ripple: rings from (centerX, centerY) (percent of the size, 0..100): the distance from there moved by a sine of
+// 'amplitude' pixels (0..100) every 'wavelength' pixels (1..200).
+void Ripple(std::vector<Rgba>& px, int width, int height, int amplitude, int wavelength, int centerX, int centerY);
+// Skew: slanted by 'horizontal' degrees (-60..60; rows shifted, the top to the right for positive) and 'vertical'
+// degrees (columns shifted, the right side down for positive), about the middle.
+void Skew(std::vector<Rgba>& px, int width, int height, int horizontal, int vertical);
+// Spiky Halo: outside a circle of 'radius' percent of the half size (1..100), centred 'offsetX', 'offsetY' percent
+// of the half size from the middle (-100..100), the picture drawn into 'frequency' spikes (1..100) around it,
+// 'amplitude' (0..100) the spikes' strength.
+void SpikyHalo(std::vector<Rgba>& px, int width, int height, int offsetX, int offsetY, int radius, int amplitude, int frequency);
+// Twirl: turned by 'degrees' (-720..720) at the middle, easing to none at the edge of the largest circle that fits.
+void Twirl(std::vector<Rgba>& px, int width, int height, int degrees);
+// Warp: a bulge (strength > 0) or pinch (strength < 0, -100..100) of 'size' percent of the half size (1..100),
+// centred 'offsetX', 'offsetY' percent of the half size from the middle.
+void Warp(std::vector<Rgba>& px, int width, int height, int offsetX, int offsetY, int size, int strength);
+// Wave: rows moved across by a sine of 'amplitudeX' pixels every 'wavelengthX' pixels down, columns moved down by
+// one of 'amplitudeY' every 'wavelengthY' across (amplitudes 0..100, wavelengths 1..200).
+void Wave(std::vector<Rgba>& px, int width, int height, int amplitudeX, int wavelengthX, int amplitudeY, int wavelengthY);
+// Wind: colours blown along the rows (from the left or the right) into trails up to 'strength' pixels (1..100),
+// each row's gust a little different.
+void Wind(std::vector<Rgba>& px, int width, int height, int strength, bool fromLeft);
+// Pixelate: blocks of blockWidth x blockHeight pixels (1..200) from the top-left corner, each its average colour.
+void Pixelate(std::vector<Rgba>& px, int width, int height, int blockWidth, int blockHeight);
+// Page Curl: the corner (0 top left, 1 top right, 2 bottom right, 3 bottom left) folded over to the point (x, y):
+// along the line halfway between them. Where the page lifted, 'back' (what lies behind); where the flap lies, the
+// page's back in 'color', shaded as it curls over 'radius' pixels from the fold.
+void PageCurl(std::vector<Rgba>& px, int width, int height, int corner, float x, float y, float radius, Rgba back, Rgba color);
+
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);

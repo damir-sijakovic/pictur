@@ -168,7 +168,9 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
         {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
-        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.blur.motion", "dlg-fx-motion"}, {"fx.blur.average", "dlg-fx-average"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.smart", "dlg-fx-smart"}, {"fx.sharpen.deblur", "dlg-fx-deblur"}, {"fx.3d.shadow", "dlg-fx-shadow"},
+        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.blur.motion", "dlg-fx-motion"}, {"fx.blur.average", "dlg-fx-average"}, {"fx.noise.add", "dlg-fx-addnoise"}, {"fx.geo.cylh", "dlg-fx-cylh"}, {"fx.geo.cylv", "dlg-fx-cylv"}, {"fx.geo.persph", "dlg-fx-persph"},
+        {"fx.geo.perspv", "dlg-fx-perspv"}, {"fx.geo.pinch", "dlg-fx-pinch"}, {"fx.geo.punch", "dlg-fx-punch"}, {"fx.geo.curlyqs", "dlg-fx-curlyqs"},
+        {"fx.geo.pixelate", "dlg-fx-pixelate"}, {"fx.geo.ripple", "dlg-fx-ripple"}, {"fx.geo.skew", "dlg-fx-skew"}, {"fx.geo.halo", "dlg-fx-halo"}, {"fx.geo.twirl", "dlg-fx-twirl"}, {"fx.geo.warp", "dlg-fx-warp"}, {"fx.geo.wave", "dlg-fx-wave"}, {"fx.geo.wind", "dlg-fx-wind"}, {"fx.geo.pagecurl", "dlg-fx-pagecurl"}, {"fx.noise.edgesmooth", "dlg-fx-edgesmooth"}, {"fx.noise.median", "dlg-fx-median"}, {"fx.noise.saltpepper", "dlg-fx-saltpepper"}, {"fx.noise.texturesmooth", "dlg-fx-texturesmooth"}, {"fx.noise.colornoise", "dlg-fx-colornoise"}, {"fx.noise.filmgrain", "dlg-fx-filmgrain"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.smart", "dlg-fx-smart"}, {"fx.sharpen.deblur", "dlg-fx-deblur"}, {"fx.3d.shadow", "dlg-fx-shadow"},
         {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -281,18 +283,48 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     }
     if (Rml::Element* eye = doc_->GetElementById(dialog) ? doc_->GetElementById(dialog)->QuerySelector(".adj-eye") : nullptr)
         eye->SetClass("on", autoProof_);
+    if (dialog == "dlg-fx-pagecurl") {
+        // The whole image in the previews (the curl is placed on it), as PSP's does; the point inside the image.
+        static const float kZooms[] = {1 / 8.f, 1 / 6.f, 1 / 5.f, 1 / 4.f, 1 / 3.f, 1 / 2.f, 1};
+        for (float z : kZooms)
+            if (160.f / z >= float(std::max(imageW_, imageH_)))
+                viewZoom_ = z;
+        TakeView();
+        if (Rml::Element* x = doc_->GetElementById("pc-x"))
+            x->SetAttribute("max", std::to_string(imageW_));
+        if (Rml::Element* y = doc_->GetElementById("pc-y"))
+            y->SetAttribute("max", std::to_string(imageH_));
+        SetBoxColor("pc-back", curlBack_);
+        SetBoxColor("pc-color", curlColor_);
+        SetCurlCorner(curlCorner_);
+    }
     // The previews say their zoom; those with a view can be dragged.
     if (Rml::Element* root = doc_->GetElementById(dialog)) {
         Rml::ElementList list;
         root->GetElementsByClassName(list, "adj-zoom");
         for (Rml::Element* label : list)
-            label->SetInnerRML("Zoom 1:1");
+            label->SetInnerRML(viewZoom_ >= 1 ? "Zoom 1:1" : std::format("Zoom 1:{}", int(std::lround(1 / viewZoom_))));
         list.clear();
         root->GetElementsByClassName(list, "adj-preview");
         for (Rml::Element* preview : list)
             preview->SetClass("pannable", !whole_);
     }
     Update(dialog);
+}
+
+void AdjustDialogs::SetCurlCorner(int corner)
+{
+    curlCorner_ = std::clamp(corner, 0, 3);
+    // The point a quarter of the way in from that corner, across and down.
+    const bool right = curlCorner_ == 1 || curlCorner_ == 2, bottom = curlCorner_ >= 2;
+    if (Rml::Element* x = doc_->GetElementById("pc-x"))
+        ToolOptions::SetNumEditValue(x, right ? imageW_ - imageW_ / 4 : imageW_ / 4);
+    if (Rml::Element* y = doc_->GetElementById("pc-y"))
+        ToolOptions::SetNumEditValue(y, bottom ? imageH_ - imageH_ / 4 : imageH_ / 4);
+    Rml::ElementList buttons;
+    doc_->GetElementsByClassName(buttons, "pc-corner");
+    for (Rml::Element* b : buttons)
+        b->SetClass("on", Attr(b, "cmd") == "adj.corner" + std::to_string(curlCorner_));
 }
 
 void AdjustDialogs::TakeView()
@@ -435,6 +467,132 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         const int clipping = ToolOptions::NumEditValue(doc_->GetElementById("um-clip"));
         const bool halos = doc_->GetElementById("um-halo") && doc_->GetElementById("um-halo")->HasAttribute("checked");
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::UnsharpMask(px, w, h, radius, strength, clipping, halos); };
+        return true;
+    }
+    {
+        // The geometric effects with one slider (and its box).
+        auto value = [&](const char* id, int lo, int hi, int fallback) {
+            auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+            const std::string v = b ? b->GetValue() : std::string();
+            return v.empty() ? fallback : std::clamp(std::atoi(v.c_str()), lo, hi);
+        };
+        if (dialog == "dlg-fx-cylh" || dialog == "dlg-fx-cylv") {
+            const bool vertical = dialog == "dlg-fx-cylv";
+            const int amount = value(vertical ? "cv-amount" : "ch-amount", 0, 100, 50);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Cylinder(px, w, h, amount, vertical); };
+            return true;
+        }
+        if (dialog == "dlg-fx-persph" || dialog == "dlg-fx-perspv") {
+            const bool vertical = dialog == "dlg-fx-perspv";
+            const int amount = value(vertical ? "pv-amount" : "ph-amount", -100, 100, 20);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Perspective(px, w, h, amount, vertical); };
+            return true;
+        }
+        if (dialog == "dlg-fx-pinch" || dialog == "dlg-fx-punch") {
+            const int amount = dialog == "dlg-fx-pinch" ? value("pn-amount", 0, 100, 50) : -value("pu-amount", 0, 100, 50);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::PinchPunch(px, w, h, amount); };
+            return true;
+        }
+        if (dialog == "dlg-fx-ripple") {
+            const int amp = value("rp-amp", 0, 100, 10), len = value("rp-len", 1, 200, 40), cx = value("rp-cx", 0, 100, 50), cy = value("rp-cy", 0, 100, 50);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Ripple(px, w, h, amp, len, cx, cy); };
+            return true;
+        }
+        if (dialog == "dlg-fx-skew") {
+            const int hx = value("sk-h", -60, 60, 25), vy = value("sk-v", -60, 60, 0);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Skew(px, w, h, hx, vy); };
+            return true;
+        }
+        if (dialog == "dlg-fx-twirl") {
+            const int deg = value("tw-deg", -720, 720, 180);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Twirl(px, w, h, deg); };
+            return true;
+        }
+        if (dialog == "dlg-fx-wave") {
+            const int ax = value("wv-ax", 0, 100, 20), lx = value("wv-lx", 1, 200, 50), ay = value("wv-ay", 0, 100, 20), ly = value("wv-ly", 1, 200, 50);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Wave(px, w, h, ax, lx, ay, ly); };
+            return true;
+        }
+        if (dialog == "dlg-fx-wind") {
+            const int strength = value("wd-str", 1, 100, 10);
+            const bool fromLeft = doc_->GetElementById("wd-left") && doc_->GetElementById("wd-left")->HasAttribute("checked");
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Wind(px, w, h, strength, fromLeft); };
+            return true;
+        }
+        if (dialog == "dlg-fx-pixelate") {
+            const int bw = value("pxl-w", 1, 100, 10), bh = value("pxl-h", 1, 100, 10);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Pixelate(px, w, h, bw, bh); };
+            return true;
+        }
+    }
+    if (dialog == "dlg-fx-halo" || dialog == "dlg-fx-warp") {
+        auto num = [&](const char* id) { return ToolOptions::NumEditValue(doc_->GetElementById(id)); };
+        if (dialog == "dlg-fx-halo") {
+            const int x = num("sh-x"), y = num("sh-y"), r = num("sh-r"), amp = num("sh-amp"), freq = num("sh-freq");
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::SpikyHalo(px, w, h, x, y, r, amp, freq); };
+        } else {
+            const int x = num("wp-x"), y = num("wp-y"), size = num("wp-size"), strength = num("wp-str");
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Warp(px, w, h, x, y, size, strength); };
+        }
+        return true;
+    }
+    if (dialog == "dlg-fx-curlyqs") {
+        auto num = [&](const char* id) { return ToolOptions::NumEditValue(doc_->GetElementById(id)); };
+        const int cols = num("cq-cols"), rows = num("cq-rows"), size = num("cq-size"), strength = num("cq-str");
+        const bool clockwise = !(doc_->GetElementById("cq-ccw") && doc_->GetElementById("cq-ccw")->HasAttribute("checked"));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::CurlyQs(px, w, h, cols, rows, size, strength, clockwise); };
+        return true;
+    }
+    if (dialog == "dlg-fx-pagecurl") {
+        // In image pixels; a smaller picture (a preview of part of the image) takes them in proportion.
+        const float x = float(ToolOptions::NumEditValue(doc_->GetElementById("pc-x"))), y = float(ToolOptions::NumEditValue(doc_->GetElementById("pc-y")));
+        const float radius = float(ToolOptions::NumEditValue(doc_->GetElementById("pc-r")));
+        const int corner = curlCorner_, imageW = std::max(1, imageW_);
+        const doc::Rgba back = doc::Rgba::FromRgb(curlBack_), color = doc::Rgba::FromRgb(curlColor_);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) {
+            const float s = float(w) / float(imageW);
+            doc::PageCurl(px, w, h, corner, x * s, y * s, radius * s, back, color);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-colornoise") {
+        const int amount = ToolOptions::NumEditValue(doc_->GetElementById("rc-amount"));
+        fn = [amount](std::vector<doc::Rgba>& px, int w, int h) { doc::ReduceColorNoise(px, w, h, amount); };
+        return true;
+    }
+    if (dialog == "dlg-fx-filmgrain") {
+        const int amount = ToolOptions::NumEditValue(doc_->GetElementById("fg-amount")), rough = ToolOptions::NumEditValue(doc_->GetElementById("fg-rough"));
+        const double size = ToolOptions::NumEditNumber(doc_->GetElementById("fg-size"));
+        const bool mono = doc_->GetElementById("fg-mono") && doc_->GetElementById("fg-mono")->HasAttribute("checked");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::FilmGrain(px, w, h, amount, size, rough, mono); };
+        return true;
+    }
+    if (dialog == "dlg-fx-median") {
+        const int aperture = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("md-size")) | 1, 3, 31);
+        fn = [aperture](std::vector<doc::Rgba>& px, int w, int h) { doc::MedianFilter(px, w, h, aperture); };
+        return true;
+    }
+    if (dialog == "dlg-fx-saltpepper") {
+        const int size = ToolOptions::NumEditValue(doc_->GetElementById("sp-size")), sensitivity = ToolOptions::NumEditValue(doc_->GetElementById("sp-sens"));
+        auto checked = [&](const char* id) { Rml::Element* el = doc_->GetElementById(id); return el && el->HasAttribute("checked"); };
+        const bool all = checked("sp-all"), aggressive = checked("sp-aggr");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::SaltAndPepper(px, w, h, size, sensitivity, all, aggressive); };
+        return true;
+    }
+    if (dialog == "dlg-fx-texturesmooth") {
+        const int amount = ToolOptions::NumEditValue(doc_->GetElementById("ts-amount"));
+        fn = [amount](std::vector<doc::Rgba>& px, int w, int h) { doc::TexturePreservingSmooth(px, w, h, amount); };
+        return true;
+    }
+    if (dialog == "dlg-fx-edgesmooth") {
+        const int amount = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("es-amount")), 1, 100);
+        fn = [amount](std::vector<doc::Rgba>& px, int w, int h) { doc::EdgePreservingSmooth(px, w, h, amount); };
+        return true;
+    }
+    if (dialog == "dlg-fx-addnoise") {
+        const int amount = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("an-amount")), 0, 100);
+        const bool uniform = doc_->GetElementById("an-uniform") && doc_->GetElementById("an-uniform")->HasAttribute("checked");
+        fn = [amount, uniform](std::vector<doc::Rgba>& px, int w, int h) { doc::AddNoise(px, w, h, amount, uniform); };
         return true;
     }
     if (dialog == "dlg-fx-average") {
@@ -1162,7 +1320,8 @@ void AdjustDialogs::SetDialAngle(float x, float y)
 
 void AdjustDialogs::SetBoxColor(const std::string& id, unsigned rgb)
 {
-    (id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : cutoutInterior_) = rgb & 0xFFFFFF;
+    (id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : id == "pc-back" ? curlBack_ : id == "pc-color" ? curlColor_ : cutoutInterior_) =
+        rgb & 0xFFFFFF;
     if (Rml::Element* swatch = doc_->GetElementById(id))
         swatch->SetProperty("background-color", std::format("#{:06x}", rgb & 0xFFFFFF));
 }
@@ -1196,6 +1355,7 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
     std::string out = dialog == "dlg-fx-shadow"   ? std::format("{:06x};", shadowColor_)
                     : dialog == "dlg-fx-cutout" ? std::format("{:06x};{:06x};", cutoutShadow_, cutoutInterior_)
                     : dialog == "dlg-fx-bevel" ? std::format("{};{:06x};", bevelShape_, bevelLight_)
+                    : dialog == "dlg-fx-pagecurl" ? std::format("{};{:06x};{:06x};", curlCorner_, curlBack_, curlColor_)
                                                 : std::string();
     Rml::Element* root = doc_->GetElementById(dialog);
     if (!root)
@@ -1282,6 +1442,8 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         // A fresh random seed for the noise.
         if (auto* seed = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("cn-seed")))
             seed->SetValue(std::to_string(std::random_device{}() % 1000000000u));
+    } else if (cmd.starts_with("adj.corner") && dialog == "dlg-fx-pagecurl") {
+        SetCurlCorner(std::atoi(cmd.c_str() + 10));
     } else if (cmd == "adj.reset") {
         Rml::ElementList list;
         root->GetElementsByClassName(list, "numedit");
@@ -1314,7 +1476,7 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
         if (dialog == "dlg-fx-shadow" || dialog == "dlg-fx-pattern") {
-            static const std::pair<const char*, const char*> defaults[] = {{"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"pg-size", "16"}, {"pg-angle", "0"}, {"mb-angle", "0"}, {"mb-int", "10"}, {"ss-amount", "50"}};
+            static const std::pair<const char*, const char*> defaults[] = {{"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"pg-size", "16"}, {"pg-angle", "0"}, {"mb-angle", "0"}, {"mb-int", "10"}, {"ch-amount", "50"}, {"cv-amount", "50"}, {"ph-amount", "20"}, {"pv-amount", "20"}, {"pn-amount", "50"}, {"pu-amount", "50"}, {"pxl-w", "10"}, {"pxl-h", "10"}, {"rp-amp", "10"}, {"rp-len", "40"}, {"rp-cx", "50"}, {"rp-cy", "50"}, {"sk-h", "25"}, {"sk-v", "0"}, {"tw-deg", "180"}, {"wv-ax", "20"}, {"wv-lx", "50"}, {"wv-ay", "20"}, {"wv-ly", "50"}, {"wd-str", "10"}, {"ss-amount", "50"}};
             if (dialog == "dlg-fx-shadow")
                 SetShadowColor(0x000000);
             for (const char* id : {"pg-type"})
@@ -1411,7 +1573,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -1871,6 +2033,21 @@ void AdjustDialogs::Update(const std::string& dialog)
         }
 
     }
+    // Symmetric: CurlyQs' rows follow its columns, Pixelate's block height its width.
+    if (dialog == "dlg-fx-curlyqs")
+        if (Rml::Element* sym = doc_->GetElementById("cq-sym"); sym && sym->HasAttribute("checked"))
+            if (Rml::Element *cols = doc_->GetElementById("cq-cols"), *rows = doc_->GetElementById("cq-rows");
+                cols && rows && ToolOptions::NumEditValue(rows) != ToolOptions::NumEditValue(cols))
+                ToolOptions::SetNumEditValue(rows, ToolOptions::NumEditValue(cols));
+    if (dialog == "dlg-fx-pixelate")
+        if (Rml::Element* sym = doc_->GetElementById("pxl-sym"); sym && sym->HasAttribute("checked"))
+            if (auto *w = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("pxl-w")),
+                *h = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("pxl-h"));
+                w && h && h->GetValue() != w->GetValue()) {
+                h->SetValue(w->GetValue());
+                if (Rml::Element* t = doc_->GetElementById("pxl-h-t"))
+                    t->SetAttribute("value", w->GetValue());
+            }
     // Dials show their angle box's angle.
     {
         Rml::ElementList all;

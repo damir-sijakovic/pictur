@@ -197,13 +197,16 @@
     <mi cmd="fx.edge.trace" disabled="1"><u>T</u>race Contour</mi>
 </div>
 <div class="menu" id="m-fx-noise">
-    <mi cmd="fx.noise.add" disabled="1"><u>A</u>dd...</mi>
+    <mi cmd="fx.noise.add" status="Add random noise (grain) to the image."><u>A</u>dd...</mi>
     <sep/>
-    <mi cmd="fx.noise.despeckle" disabled="1"><u>D</u>especkle</mi>
-    <mi cmd="fx.noise.edgesmooth" disabled="1"><u>E</u>dge Preserving Smooth...</mi>
-    <mi cmd="fx.noise.median" disabled="1"><u>M</u>edian Filter...</mi>
-    <mi cmd="fx.noise.saltpepper" disabled="1"><u>S</u>alt And Pepper Filter...</mi>
-    <mi cmd="fx.noise.texturesmooth" disabled="1"><u>T</u>exture Preserving Smooth...</mi>
+    <mi cmd="fx.noise.despeckle" status="Remove lone specks lighter or darker than everything around them."><u>D</u>especkle</mi>
+    <mi cmd="fx.noise.edgesmooth" status="Smooth the image but keep its edges sharp."><u>E</u>dge Preserving Smooth...</mi>
+    <mi cmd="fx.noise.median" status="Each pixel the median of the square around it: removes noise and specks."><u>M</u>edian Filter...</mi>
+    <mi cmd="fx.noise.saltpepper" status="Take away specks of a chosen size."><u>S</u>alt And Pepper Filter...</mi>
+    <mi cmd="fx.noise.texturesmooth" status="Smooth away noise but keep texture and edges."><u>T</u>exture Preserving Smooth...</mi>
+    <sep/>
+    <mi cmd="fx.noise.colornoise" status="Smooth away colour blotches but keep detail and brightness (photos from phones and cameras).">Reduce <u>C</u>olor Noise...</mi>
+    <mi cmd="fx.noise.filmgrain" status="Add grain as film has: clumped, strongest in the mid-tones.">Film <u>G</u>rain...</mi>
 </div>
 <div class="menu" id="m-fx-enhance">
     <mi cmd="fx.photo.balance">Automatic C<u>o</u>lor Balance...</mi>
@@ -248,21 +251,24 @@
     <mi cmd="fx.art.topography" disabled="1"><u>T</u>opography...</mi>
 </div>
 <div class="menu" id="m-fx-geometric">
-    <mi cmd="fx.geo.circle"><u>C</u>ircle...</mi>
+    <mi cmd="fx.geo.circle" disabled="1"><u>C</u>ircle...</mi>
     <mi cmd="fx.geo.curlyqs">Curly<u>Q</u>s...</mi>
     <mi cmd="fx.geo.cylh">Cylinder - <u>H</u>orizontal...</mi>
-    <mi cmd="fx.geo.cylv">Cylinder - <u>V</u>ertical...</mi>
-    <mi cmd="fx.geo.pentagon"><u>P</u>entagon...</mi>
+    <mi cmd="fx.geo.cylv">C<u>y</u>linder - Vertical...</mi>
+    <mi cmd="fx.geo.pagecurl">Pa<u>g</u>e Curl...</mi>
+    <mi cmd="fx.geo.pentagon" disabled="1">Pentag<u>o</u>n</mi>
     <mi cmd="fx.geo.persph">P<u>e</u>rspective - Horizontal...</mi>
     <mi cmd="fx.geo.perspv">Pe<u>r</u>spective - Vertical...</mi>
     <mi cmd="fx.geo.pinch">P<u>i</u>nch...</mi>
+    <mi cmd="fx.geo.pixelate">Pi<u>x</u>elate...</mi>
     <mi cmd="fx.geo.punch">P<u>u</u>nch...</mi>
+    <mi cmd="fx.geo.ripple">Ripp<u>l</u>e...</mi>
     <mi cmd="fx.geo.skew"><u>S</u>kew...</mi>
-    <mi cmd="fx.geo.halo">Spi<u>k</u>y Halo...</mi>
+    <mi cmd="fx.geo.halo">Spiky H<u>a</u>lo...</mi>
     <mi cmd="fx.geo.twirl"><u>T</u>wirl...</mi>
-    <mi cmd="fx.geo.warp"><u>W</u>arp...</mi>
-    <mi cmd="fx.geo.wave">W<u>a</u>ve...</mi>
-    <mi cmd="fx.geo.wind">Wi<u>n</u>d...</mi>
+    <mi cmd="fx.geo.warp">War<u>p</u>...</mi>
+    <mi cmd="fx.geo.wave">Wa<u>v</u>e...</mi>
+    <mi cmd="fx.geo.wind"><u>W</u>ind...</mi>
 </div>
 <div class="menu" id="m-fx-illum">
     <mi cmd="fx.illum.lights"><u>L</u>ights...</mi>
