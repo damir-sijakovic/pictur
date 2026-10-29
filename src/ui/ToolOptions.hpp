@@ -86,6 +86,10 @@ public:
     static void BuildNumEdits(Rml::Element* root);
     static int NumEditValue(Rml::Element* numedit);
     static void SetNumEditValue(Rml::Element* numedit, int value);
+    // The same with decimals: a numedit with decimals="N" holds and shows N places (its spin buttons step by step=""
+    // , else 1 for whole numbers and 0.1 with decimals).
+    static double NumEditNumber(Rml::Element* numedit);
+    static void SetNumEditNumber(Rml::Element* numedit, double value);
 
 private:
     std::string OptionsRml(const Tool& tool) const;
@@ -100,7 +104,7 @@ private:
     Rml::Element* barDrag_ = nullptr;
     bool dropDrag_ = false;
     float dragFromX_ = 0;
-    int dragFromValue_ = 0;
+    double dragFromValue_ = 0;
     CursorOptions cursor_;
     std::vector<TubeChoice> tubes_;
     std::vector<std::string> shapes_;

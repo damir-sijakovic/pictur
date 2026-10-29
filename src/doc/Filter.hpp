@@ -45,6 +45,15 @@ using GpuConvolveFn = bool (*)(std::vector<Rgba>& px, int width, int height, con
 void SetGpuBoxBlur(GpuBoxBlurFn fn);
 void SetGpuConvolve(GpuConvolveFn fn);
 
+// Effects > Sharpen > Sharpen, Sharpen More: a 3 x 3 kernel pushing each pixel away from its neighbours (gently, and
+// more strongly); flat areas stay as they are.
+enum class SmallSharpen { Sharpen, SharpenMore };
+void ApplySmallSharpen(std::vector<Rgba>& px, int width, int height, SmallSharpen kind);
+// Effects > Sharpen > Unsharp Mask: each pixel pushed away from a Gaussian blur of 'radius' (its standard deviation)
+// by 'strength' percent (1..500) of their difference, in each colour channel where that difference is at least
+// 'clipping' levels (0..100; smaller differences, such as noise, stay as they are). Alpha stays.
+void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, int strength, int clipping);
+
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);

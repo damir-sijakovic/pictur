@@ -531,6 +531,27 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         (import.empty() ? "" : pageRml("import", import)) + pageRml("cursor", cursorPage);
 }
 
+namespace {
+
+// A numedit's places after the point (decimals="N"), its range, and a value as it shows.
+int Decimals(Rml::Element* ne)
+{
+    return std::clamp(ParseInt(Attr(ne, "decimals", "0"), 0), 0, 6);
+}
+
+double AttrNumber(Rml::Element* ne, const char* name, double fallback)
+{
+    const std::string v = Attr(ne, name);
+    return v.empty() ? fallback : std::atof(v.c_str());
+}
+
+std::string NumberText(Rml::Element* ne, double value)
+{
+    return std::format("{:.{}f}", value, Decimals(ne));
+}
+
+} // namespace
+
 void ToolOptions::BuildNumEdits(Rml::Element* root)
 {
     Rml::ElementList list;
@@ -538,31 +559,44 @@ void ToolOptions::BuildNumEdits(Rml::Element* root)
     for (Rml::Element* ne : list) {
         if (ne->HasAttribute("built"))
             continue;
-        const int value = ParseInt(Attr(ne, "value", "0"), 0);
+        const double value = AttrNumber(ne, "value", 0);
         ne->SetInnerRML(std::format(R"(<div class="box"><input type="text" value="{}"/><div class="spin"><div class="up"/><div class="dn"/></div>)"
                                     R"(<div class="drop" tip="Drag to change the value"/></div><div class="bar"><div class="fill"/></div>)",
-            value));
+            NumberText(ne, value)));
         ne->SetAttribute("built", "1");
-        SetNumEditValue(ne, value);
+        SetNumEditNumber(ne, value);
     }
 }
 
 int ToolOptions::NumEditValue(Rml::Element* ne)
 {
-    return ParseInt(Attr(ne, "value", "0"), 0);
+    return int(std::lround(NumEditNumber(ne)));
 }
 
 void ToolOptions::SetNumEditValue(Rml::Element* ne, int value)
 {
-    const int min = ParseInt(Attr(ne, "min", "0"), 0), max = ParseInt(Attr(ne, "max", "100"), 100);
-    value = std::clamp(value, min, max);
-    ne->SetAttribute("value", std::to_string(value));
+    SetNumEditNumber(ne, double(value));
+}
+
+double ToolOptions::NumEditNumber(Rml::Element* ne)
+{
+    return AttrNumber(ne, "value", 0);
+}
+
+void ToolOptions::SetNumEditNumber(Rml::Element* ne, double value)
+{
+    const double min = AttrNumber(ne, "min", 0), max = AttrNumber(ne, "max", 100);
+    // Rounded to the places shown, inside the range.
+    const double scale = std::pow(10.0, Decimals(ne));
+    value = std::clamp(std::round(value * scale) / scale, min, max);
+    const std::string text = NumberText(ne, value);
+    ne->SetAttribute("value", text);
     if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(ne->QuerySelector("input"))) {
-        if (input->GetValue() != std::to_string(value))
-            input->SetValue(std::to_string(value));
+        if (input->GetValue() != text)
+            input->SetValue(text);
     }
     if (Rml::Element* fill = ne->QuerySelector(".bar .fill")) {
-        const float pct = max > min ? 100.f * float(value - min) / float(max - min) : 0.f;
+        const double pct = max > min ? 100.0 * (value - min) / (max - min) : 0.0;
         fill->SetProperty("width", std::format("{:.1f}%", pct));
     }
 }
@@ -739,13 +773,15 @@ bool ToolOptions::OnClick(Rml::Event& event)
     Rml::Element* ne = ClosestClass(target, "numedit");
     if (!ne)
         return false;
-    int step = 0;
+    // Whole steps, or tenths with decimals (step="" says otherwise).
+    const double unit = AttrNumber(ne, "step", Decimals(ne) > 0 ? 0.1 : 1);
+    double step = 0;
     if (target->IsClassSet("up"))
-        step = 1;
+        step = unit;
     else if (target->IsClassSet("dn"))
-        step = -1;
-    if (step) {
-        SetNumEditValue(ne, NumEditValue(ne) + step);
+        step = -unit;
+    if (step != 0) {
+        SetNumEditNumber(ne, NumEditNumber(ne) + step);
         SyncPreview();
         return true;
     }
@@ -768,7 +804,7 @@ bool ToolOptions::OnMouseDown(Rml::Event& event)
     // The bar: the value where it is pressed. The drop button: the value moves with the mouse from where it was.
     dropDrag_ = target->IsClassSet("drop");
     dragFromX_ = event.GetParameter<float>("mouse_x", 0);
-    dragFromValue_ = NumEditValue(ne);
+    dragFromValue_ = NumEditNumber(ne);
     if (!dropDrag_)
         OnMouseMove(dragFromX_);
     return true;
@@ -782,15 +818,17 @@ void ToolOptions::OnMouseMove(float x)
     if (!bar)
         return;
     const float bx = Pos(bar).x, bw = Size(bar).x;
-    const int min = ParseInt(Attr(barDrag_, "min", "0"), 0), max = ParseInt(Attr(barDrag_, "max", "100"), 100);
+    const double min = AttrNumber(barDrag_, "min", 0), max = AttrNumber(barDrag_, "max", 100);
+    // Whole numbers move by whole steps; with decimals the value moves smoothly (rounded to its places).
+    const bool whole = Decimals(barDrag_) == 0;
     if (dropDrag_) {
-        const float range = float(max - min) * (x - dragFromX_) / std::max(1.f, bw);
-        SetNumEditValue(barDrag_, std::clamp(dragFromValue_ + int(std::lround(range)), min, max));
+        const double range = (max - min) * double(x - dragFromX_) / std::max(1.0, double(bw));
+        SetNumEditNumber(barDrag_, std::clamp(dragFromValue_ + (whole ? std::round(range) : range), min, max));
         SyncPreview();
         return;
     }
-    const float t = std::clamp((x - bx) / std::max(1.f, bw), 0.f, 1.f);
-    SetNumEditValue(barDrag_, min + int(std::lround(t * float(max - min))));
+    const double t = std::clamp(double(x - bx) / std::max(1.0, double(bw)), 0.0, 1.0);
+    SetNumEditNumber(barDrag_, min + (whole ? std::round(t * (max - min)) : t * (max - min)));
     SyncPreview();
 }
 
@@ -806,11 +844,17 @@ bool ToolOptions::OnChange(Rml::Event& event)
         if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(target)) {
             const std::string v = input->GetValue();
             if (!v.empty()) {
-                const int min = ParseInt(Attr(ne, "min", "0"), 0), max = ParseInt(Attr(ne, "max", "100"), 100);
-                const int value = std::clamp(ParseInt(v, NumEditValue(ne)), min, max);
-                ne->SetAttribute("value", std::to_string(value));
+                // As typed (the box keeps the text; the value is rounded and kept in range).
+                const double min = AttrNumber(ne, "min", 0), max = AttrNumber(ne, "max", 100);
+                char* end = nullptr;
+                double value = std::strtod(v.c_str(), &end);
+                if (end == v.c_str())
+                    value = NumEditNumber(ne);
+                const double scale = std::pow(10.0, Decimals(ne));
+                value = std::clamp(std::round(value * scale) / scale, min, max);
+                ne->SetAttribute("value", NumberText(ne, value));
                 if (Rml::Element* fill = ne->QuerySelector(".bar .fill"))
-                    fill->SetProperty("width", std::format("{:.1f}%", max > min ? 100.f * float(value - min) / float(max - min) : 0.f));
+                    fill->SetProperty("width", std::format("{:.1f}%", max > min ? 100.0 * (value - min) / (max - min) : 0.0));
             }
             SyncPreview();
             return true;

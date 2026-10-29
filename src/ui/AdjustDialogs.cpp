@@ -168,7 +168,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
         {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
-        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.blur.motion", "dlg-fx-motion"}, {"fx.blur.average", "dlg-fx-average"}, {"fx.3d.shadow", "dlg-fx-shadow"},
+        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.blur.motion", "dlg-fx-motion"}, {"fx.blur.average", "dlg-fx-average"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.3d.shadow", "dlg-fx-shadow"},
         {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -417,6 +417,13 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
 
 bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
 {
+    if (dialog == "dlg-fx-unsharp") {
+        const double radius = std::clamp(ToolOptions::NumEditNumber(doc_->GetElementById("um-radius")), 0.01, 100.0);
+        const int strength = ToolOptions::NumEditValue(doc_->GetElementById("um-strength"));
+        const int clipping = ToolOptions::NumEditValue(doc_->GetElementById("um-clip"));
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::UnsharpMask(px, w, h, radius, strength, clipping); };
+        return true;
+    }
     if (dialog == "dlg-fx-average") {
         // Odd sizes only: an even one counts as the next odd size up.
         const int aperture = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("av-size")) | 1, 3, 31);
@@ -1266,7 +1273,7 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         Rml::ElementList list;
         root->GetElementsByClassName(list, "numedit");
         for (Rml::Element* el : list)
-            ToolOptions::SetNumEditValue(el, std::atoi(Attr(el, "default", "0").c_str()));
+            ToolOptions::SetNumEditNumber(el, std::atof(Attr(el, "default", "0").c_str()));
         if (dialog == "dlg-adj-mixer") {
             mixer_ = {doc::MixerChannel{100, 0, 0, 0}, {0, 100, 0, 0}, {0, 0, 100, 0}};
             mono_ = {100, 0, 0, 0};
@@ -1391,7 +1398,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);

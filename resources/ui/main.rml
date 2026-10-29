@@ -1713,6 +1713,31 @@
     </div>
 </div>
 
+<!-- Effects > Sharpen > Unsharp Mask, as PSP's: radius, strength and clipping -->
+<div class="dialog active adj-dialog" id="dlg-fx-unsharp" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Unsharp Mask</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 256px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 30px; top: 158px;"><u>R</u>adius:</div>
+        <div style="left: 30px; top: 176px;"><div class="numedit" id="um-radius" value="2.00" min="0.01" max="100" decimals="2" style="width: 70px;"
+            status="How far around each pixel its edges are looked for (pixels)."/></div>
+        <div style="left: 136px; top: 158px;"><u>S</u>trength:</div>
+        <div style="left: 136px; top: 176px;"><div class="numedit" id="um-strength" value="100" min="1" max="500" style="width: 70px;"
+            status="How much the edges are strengthened (percent)."/></div>
+        <div style="left: 242px; top: 158px;"><u>C</u>lipping:</div>
+        <div style="left: 242px; top: 176px;"><div class="numedit" id="um-clip" value="5" min="0" max="100" style="width: 70px;"
+            status="Differences smaller than this (in colour levels) are left alone, so noise is not sharpened."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 220px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 220px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 220px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 219px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > Blur > Average, as PSP's: the filter aperture (odd, 3..31) -->
 <div class="dialog active adj-dialog" id="dlg-fx-average" style="width: 342px;">
     <div class="caption"><div class="ctitle">Average</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>

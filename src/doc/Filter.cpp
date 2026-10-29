@@ -314,6 +314,37 @@ void ApplySmallBlur(std::vector<Rgba>& px, int width, int height, SmallBlur kind
     }
 }
 
+void ApplySmallSharpen(std::vector<Rgba>& px, int width, int height, SmallSharpen kind)
+{
+    // The neighbours taken away and the pixel itself added back as much (and once more): the weights sum to 1.
+    const float n = kind == SmallSharpen::Sharpen ? -1 / 8.f : -1.f, c = 1 - 8 * n;
+    Convolve(px, width, height, {n, n, n, n, c, n, n, n, n}, 3);
+}
+
+void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, int strength, int clipping)
+{
+    if (radius <= 0 || width <= 0 || height <= 0)
+        return;
+    std::vector<Rgba> blurred = px;
+    GaussianBlur(blurred, width, height, radius);
+    const float amount = float(std::clamp(strength, 1, 500)) / 100;
+    const int threshold = std::clamp(clipping, 0, 100);
+    ParallelRows(height, [&](int y0, int y1) {
+        for (size_t i = size_t(y0) * width; i < size_t(y1) * width; ++i) {
+            Rgba& p = px[i];
+            const Rgba b = blurred[i];
+            auto sharpen = [&](uint8_t& v, uint8_t soft) {
+                const int d = int(v) - int(soft);
+                if (std::abs(d) >= threshold && d != 0)
+                    v = uint8_t(std::clamp(std::lround(float(v) + float(d) * amount), 0L, 255L));
+            };
+            sharpen(p.r, b.r);
+            sharpen(p.g, b.g);
+            sharpen(p.b, b.b);
+        }
+    });
+}
+
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn)
 {
     std::vector<Rgba> result = original;

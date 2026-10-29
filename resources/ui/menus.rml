@@ -179,9 +179,9 @@
     <mi cmd="fx.blur.softenmore" status="Soften the image more.">So<u>f</u>ten More</mi>
 </div>
 <div class="menu" id="m-fx-sharpen">
-    <mi cmd="fx.sharpen.sharpen" disabled="1"><u>S</u>harpen</mi>
-    <mi cmd="fx.sharpen.more" disabled="1">S<u>h</u>arpen More</mi>
-    <mi cmd="fx.sharpen.unsharp" disabled="1"><u>U</u>nsharp Mask...</mi>
+    <mi cmd="fx.sharpen.sharpen" status="Sharpen the image a little."><u>S</u>harpen</mi>
+    <mi cmd="fx.sharpen.more" status="Sharpen the image more.">S<u>h</u>arpen More</mi>
+    <mi cmd="fx.sharpen.unsharp" status="Sharpen edges by how much they stand out from a blur of the image."><u>U</u>nsharp Mask...</mi>
 </div>
 <div class="menu" id="m-fx-edge">
     <mi cmd="fx.edge.dilate" disabled="1"><u>D</u>ilate</mi>
