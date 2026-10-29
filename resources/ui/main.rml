@@ -1713,10 +1713,52 @@
     </div>
 </div>
 
+<!-- Effects > Sharpen > Smart Sharpen: AMD FidelityFX CAS (MIT) -->
+<div class="dialog active adj-dialog" id="dlg-fx-smart" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Smart Sharpen</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 256px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 160px;"><u>A</u>mount:</div>
+        <div class="trackbar" paint="trackbar" id="ss-amount-t" orient="h" side="before" min="0" max="100" value="50" ticks="11" for="ss-amount" style="left: 106px; top: 156px; width: 150px; height: 22px;"/>
+        <input type="text" class="text" id="ss-amount" value="50" style="left: 264px; top: 158px; width: 50px; height: 20px;"/>
+        <div style="left: 18px; top: 190px; width: 306px; color: #606060;">Sharpens soft areas more and strong edges less: no halos.</div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 220px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 220px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 220px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 219px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Sharpen > Deblur: Richardson-Lucy deconvolution -->
+<div class="dialog active adj-dialog" id="dlg-fx-deblur" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Deblur</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 256px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 40px; top: 158px;"><u>R</u>adius:</div>
+        <div style="left: 40px; top: 176px;"><div class="numedit" id="db-radius" value="1.50" min="0.30" max="10" decimals="2" style="width: 80px;"
+            status="How soft the photo is: the blur to take away (pixels)."/></div>
+        <div style="left: 190px; top: 158px;"><u>I</u>terations:</div>
+        <div style="left: 190px; top: 176px;"><div class="numedit" id="db-iter" value="10" min="1" max="50" style="width: 80px;"
+            status="How many rounds: more brings back more detail, and more noise."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 220px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 220px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 220px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 219px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > Sharpen > Unsharp Mask, as PSP's: radius, strength and clipping -->
 <div class="dialog active adj-dialog" id="dlg-fx-unsharp" style="width: 342px;">
     <div class="caption"><div class="ctitle">Unsharp Mask</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
-    <div class="dbody adj-body" style="position: relative; height: 256px; padding: 0;">
+    <div class="dbody adj-body" style="position: relative; height: 280px; padding: 0;">
         <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
         <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
@@ -1731,10 +1773,11 @@
         <div style="left: 242px; top: 158px;"><u>C</u>lipping:</div>
         <div style="left: 242px; top: 176px;"><div class="numedit" id="um-clip" value="5" min="0" max="100" style="width: 70px;"
             status="Differences smaller than this (in colour levels) are left alone, so noise is not sharpened."/></div>
-        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 220px; width: 75px; height: 21px;">OK</div>
-        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 220px; width: 75px; height: 21px;">Cancel</div>
-        <div class="button" cmd="dialog.help" style="left: 198px; top: 220px; width: 75px; height: 21px;">Help</div>
-        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 219px; width: 22px; height: 22px; icon-size: 16;"/>
+        <div class="checkrow" style="left: 30px; top: 210px;" status="Keep each pixel within the darkest and lightest around it, so no bright or dark rims appear beside edges."><input type="checkbox" class="checkbox" id="um-halo"/><span>Reduce <u>h</u>alos</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 244px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 244px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 244px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 243px; width: 22px; height: 22px; icon-size: 16;"/>
     </div>
 </div>
 

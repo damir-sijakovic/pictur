@@ -1429,7 +1429,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
@@ -1451,7 +1451,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallBlur(px, w, h, kind); });
         });
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
-               cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.sharpen.unsharp" ||
+               cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" ||
                cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);

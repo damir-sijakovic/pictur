@@ -139,6 +139,43 @@ constexpr const char* kKernel = "uniform float weights[25];\n"
                                 "    color = sum.a > 0.5 / 255.0 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);\n"
                                 "}\n";
 
+// AMD FidelityFX CAS (MIT licence, Copyright (c) Advanced Micro Devices, Inc.), on the straight colours; see
+// doc::SmartSharpen.
+constexpr const char* kCas = "uniform float peak;\n"
+                             "vec3 at(ivec2 p) { return texelFetch(src, clamp(p, ivec2(0), textureSize(src, 0) - 1), 0).rgb; }\n"
+                             "void main() {\n"
+                             "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+                             "    vec3 a = at(p + ivec2(-1, -1)), b = at(p + ivec2(0, -1)), c = at(p + ivec2(1, -1));\n"
+                             "    vec3 d = at(p + ivec2(-1, 0)), f = at(p + ivec2(1, 0));\n"
+                             "    vec3 g = at(p + ivec2(-1, 1)), h = at(p + ivec2(0, 1)), i = at(p + ivec2(1, 1));\n"
+                             "    vec4 e4 = texelFetch(src, p, 0);\n"
+                             "    vec3 e = e4.rgb;\n"
+                             "    vec3 mn = min(min(min(d, e), min(f, b)), h);\n"
+                             "    vec3 mx = max(max(max(d, e), max(f, b)), h);\n"
+                             "    mn += min(mn, min(min(a, c), min(g, i)));\n"
+                             "    mx += max(mx, max(max(a, c), max(g, i)));\n"
+                             "    vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));\n"
+                             "    vec3 w = amp * peak;\n"
+                             "    color = vec4(clamp((w * (b + d + f + h) + e) / (1.0 + 4.0 * w), 0.0, 1.0), e4.a);\n"
+                             "}\n";
+
+// Richardson-Lucy (see doc::Deblur), on straight colours in half floats: the picture as it is; the picture over the
+// blurred estimate; the estimate times the blurred ratio; and the estimate out to 8 bits.
+constexpr const char* kStraight = "void main() { color = texelFetch(src, ivec2(gl_FragCoord.xy), 0); }\n";
+constexpr const char* kRatio = "uniform sampler2D seen;\n" // src: the estimate blurred
+                               "void main() {\n"
+                               "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+                               "    vec4 s = texelFetch(seen, p, 0);\n"
+                               "    color = vec4(s.rgb / max(texelFetch(src, p, 0).rgb, vec3(1e-3)), s.a);\n"
+                               "}\n";
+constexpr const char* kUpdate = "uniform sampler2D ratio;\n" // src: the estimate
+                                "void main() {\n"
+                                "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+                                "    vec4 e = texelFetch(src, p, 0);\n"
+                                "    color = vec4(clamp(e.rgb * texelFetch(ratio, p, 0).rgb, 0.0, 2.0), e.a);\n"
+                                "}\n";
+constexpr const char* kOut = "void main() { color = clamp(texelFetch(src, ivec2(gl_FragCoord.xy), 0), 0.0, 1.0); }\n";
+
 GLuint Compile(GLenum type, const std::string& source)
 {
     const GLuint shader = glCreateShader(type);
@@ -397,6 +434,16 @@ void ReadBack(std::vector<doc::Rgba>& px)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 }
 
+bool DeblurHook(std::vector<doc::Rgba>& px, int w, int h, double radius, int iterations)
+{
+    return pictur::gpu::Deblur(px, w, h, radius, iterations);
+}
+
+bool SmartSharpenHook(std::vector<doc::Rgba>& px, int w, int h, int amount)
+{
+    return pictur::gpu::SmartSharpen(px, w, h, amount);
+}
+
 bool BoxHook(std::vector<doc::Rgba>& px, int w, int h, int aperture)
 {
     return pictur::gpu::BoxBlur(px, w, h, aperture);
@@ -426,6 +473,8 @@ void Install()
     doc::SetGpuGaussianBlur(&BlurHook);
     doc::SetGpuMotionBlur(&MotionHook);
     doc::SetGpuBoxBlur(&BoxHook);
+    doc::SetGpuSmartSharpen(&SmartSharpenHook);
+    doc::SetGpuDeblur(&DeblurHook);
     doc::SetGpuConvolve(&ConvolveHook);
 }
 
@@ -436,6 +485,8 @@ void Release()
     doc::SetGpuGaussianBlur(nullptr);
     doc::SetGpuMotionBlur(nullptr);
     doc::SetGpuBoxBlur(nullptr);
+    doc::SetGpuSmartSharpen(nullptr);
+    doc::SetGpuDeblur(nullptr);
     doc::SetGpuConvolve(nullptr);
     FreeTextures();
     for (auto& [name, program] : g.programs)
@@ -623,6 +674,81 @@ bool Convolve(std::vector<doc::Rgba>& px, int width, int height, const std::vect
     glUniform1fv(glGetUniformLocation(program, "weights"), GLsizei(kernel.size()), kernel.data());
     glUniform1i(glGetUniformLocation(program, "size"), size);
     Draw();
+    return Finish(px);
+}
+
+bool SmartSharpen(std::vector<doc::Rgba>& px, int width, int height, int amount)
+{
+    if (!Ready(width, height) || px.size() != size_t(width) * height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) {
+    } // errors from before are not this run's
+    SavedState saved;
+    const GLuint cas = Program("cas", kCas);
+    if (!cas || !Upload(px, width, height))
+        return false;
+    // Straight from the 8-bit picture into the 8-bit output: one pass.
+    Pass(cas, g.input, g.fbo[2]);
+    glUniform1f(glGetUniformLocation(cas, "peak"), -1.f / (8.f - 3.f * float(std::clamp(amount, 0, 100)) / 100.f));
+    Draw();
+    return Finish(px);
+}
+
+bool Deblur(std::vector<doc::Rgba>& px, int width, int height, double radius, int iterations)
+{
+    if (!Ready(width, height) || px.size() != size_t(width) * height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) {
+    } // errors from before are not this run's
+    SavedState saved;
+    const GLuint straight = Program("straight", kStraight), ratio = Program("ratio", kRatio), update = Program("update", kUpdate),
+                 out = Program("out", kOut), gaussian = Program("gaussian", kGaussian);
+    if (!straight || !ratio || !update || !out || !gaussian || !Upload(px, width, height))
+        return false;
+    // The picture (kept) and the estimate (starting as the picture), and two more for the work in between.
+    Target seen{g.work[0], g.fbo[0]}, estimate{g.work[1], g.fbo[1]};
+    const auto& level = Level(width, height);
+    Target a = level[0], b = level[1];
+    Pass(straight, g.input, seen.fbo);
+    Draw();
+    Pass(straight, g.input, estimate.fbo);
+    Draw();
+    const int reach = std::max(1, int(std::ceil(3.72 * radius)));
+    auto blur = [&](GLuint from, GLuint fbo, float dx, float dy) {
+        Pass(gaussian, from, fbo);
+        glUniform2f(glGetUniformLocation(gaussian, "texel"), 1.f / float(width), 1.f / float(height));
+        glUniform2f(glGetUniformLocation(gaussian, "dir"), dx, dy);
+        glUniform1f(glGetUniformLocation(gaussian, "sigma"), float(radius));
+        glUniform1i(glGetUniformLocation(gaussian, "reach"), reach);
+        glUniform1i(glGetUniformLocation(gaussian, "zeroEdges"), 0);
+        glUniform1i(glGetUniformLocation(gaussian, "unpremultiply"), 0);
+        Draw();
+    };
+    // A second texture for a pass, on unit 1.
+    auto second = [](GLuint program, const char* name, GLuint texture) {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glUniform1i(glGetUniformLocation(program, name), 1);
+        glActiveTexture(GL_TEXTURE0);
+    };
+    for (int k = 0; k < iterations; ++k) {
+        blur(estimate.texture, a.fbo, 1, 0);
+        blur(a.texture, b.fbo, 0, 1); // the estimate blurred, in b
+        Pass(ratio, b.texture, a.fbo);
+        second(ratio, "seen", seen.texture);
+        Draw(); // the ratio, in a
+        blur(a.texture, b.fbo, 1, 0);
+        blur(b.texture, a.fbo, 0, 1); // the ratio blurred, in a
+        Pass(update, estimate.texture, b.fbo);
+        second(update, "ratio", a.texture);
+        Draw(); // the new estimate, in b
+        std::swap(estimate, b);
+    }
+    Pass(out, estimate.texture, g.fbo[2]);
+    Draw();
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0);
     return Finish(px);
 }
 

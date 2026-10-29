@@ -51,8 +51,25 @@ enum class SmallSharpen { Sharpen, SharpenMore };
 void ApplySmallSharpen(std::vector<Rgba>& px, int width, int height, SmallSharpen kind);
 // Effects > Sharpen > Unsharp Mask: each pixel pushed away from a Gaussian blur of 'radius' (its standard deviation)
 // by 'strength' percent (1..500) of their difference, in each colour channel where that difference is at least
-// 'clipping' levels (0..100; smaller differences, such as noise, stay as they are). Alpha stays.
-void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, int strength, int clipping);
+// 'clipping' levels (0..100; smaller differences, such as noise, stay as they are). Alpha stays. reduceHalos: each
+// channel kept between the darkest and lightest of its 3 x 3 neighbourhood as it was, so edges sharpen without the
+// bright and dark rims (overshoot) beside them.
+void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, int strength, int clipping, bool reduceHalos = false);
+
+// Effects > Sharpen > Smart Sharpen: AMD FidelityFX Contrast Adaptive Sharpening (CAS; MIT licence, Copyright (c)
+// Advanced Micro Devices, Inc.). Each pixel sharpened against its four neighbours by as much as its 3 x 3
+// neighbourhood leaves room for before clipping: soft areas more, already strong edges less, so there are no halos.
+// 'amount' 0..100 (CAS's sharpness 0..1). Alpha stays.
+void SmartSharpen(std::vector<Rgba>& px, int width, int height, int amount);
+using GpuSmartSharpenFn = bool (*)(std::vector<Rgba>& px, int width, int height, int amount);
+void SetGpuSmartSharpen(GpuSmartSharpenFn fn);
+
+// Effects > Sharpen > Deblur: Richardson-Lucy deconvolution (W. H. Richardson 1972, L. B. Lucy 1974) of a Gaussian
+// blur of 'radius' (its standard deviation, 0.3..10): the picture taken as that blur of a sharper one, which is
+// estimated over 'iterations' rounds (1..50; each brings back more detail, and more noise). Alpha stays.
+void Deblur(std::vector<Rgba>& px, int width, int height, double radius, int iterations);
+using GpuDeblurFn = bool (*)(std::vector<Rgba>& px, int width, int height, double radius, int iterations);
+void SetGpuDeblur(GpuDeblurFn fn);
 
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.

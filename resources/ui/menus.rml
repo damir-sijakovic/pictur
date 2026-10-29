@@ -182,6 +182,9 @@
     <mi cmd="fx.sharpen.sharpen" status="Sharpen the image a little."><u>S</u>harpen</mi>
     <mi cmd="fx.sharpen.more" status="Sharpen the image more.">S<u>h</u>arpen More</mi>
     <mi cmd="fx.sharpen.unsharp" status="Sharpen edges by how much they stand out from a blur of the image."><u>U</u>nsharp Mask...</mi>
+    <sep/>
+    <mi cmd="fx.sharpen.smart" status="Sharpen soft areas more and strong edges less, without halos (AMD FidelityFX CAS).">S<u>m</u>art Sharpen...</mi>
+    <mi cmd="fx.sharpen.deblur" status="Take a soft photo's blur away, bringing back detail (Richardson-Lucy deconvolution).">De<u>b</u>lur...</mi>
 </div>
 <div class="menu" id="m-fx-edge">
     <mi cmd="fx.edge.dilate" disabled="1"><u>D</u>ilate</mi>

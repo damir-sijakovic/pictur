@@ -321,7 +321,7 @@ void ApplySmallSharpen(std::vector<Rgba>& px, int width, int height, SmallSharpe
     Convolve(px, width, height, {n, n, n, n, c, n, n, n, n}, 3);
 }
 
-void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, int strength, int clipping)
+void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, int strength, int clipping, bool reduceHalos)
 {
     if (radius <= 0 || width <= 0 || height <= 0)
         return;
@@ -329,20 +329,128 @@ void UnsharpMask(std::vector<Rgba>& px, int width, int height, double radius, in
     GaussianBlur(blurred, width, height, radius);
     const float amount = float(std::clamp(strength, 1, 500)) / 100;
     const int threshold = std::clamp(clipping, 0, 100);
+    const std::vector<Rgba> original = reduceHalos ? px : std::vector<Rgba>{};
     ParallelRows(height, [&](int y0, int y1) {
-        for (size_t i = size_t(y0) * width; i < size_t(y1) * width; ++i) {
-            Rgba& p = px[i];
-            const Rgba b = blurred[i];
-            auto sharpen = [&](uint8_t& v, uint8_t soft) {
-                const int d = int(v) - int(soft);
-                if (std::abs(d) >= threshold && d != 0)
-                    v = uint8_t(std::clamp(std::lround(float(v) + float(d) * amount), 0L, 255L));
-            };
-            sharpen(p.r, b.r);
-            sharpen(p.g, b.g);
-            sharpen(p.b, b.b);
-        }
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                const size_t i = size_t(y) * width + x;
+                Rgba& p = px[i];
+                const Rgba b = blurred[i];
+                // The neighbourhood's range, per channel, when halos are held back.
+                std::array<int, 3> lo{255, 255, 255}, hi{0, 0, 0};
+                if (reduceHalos)
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const Rgba q = original[size_t(std::clamp(y + dy, 0, height - 1)) * width + std::clamp(x + dx, 0, width - 1)];
+                            lo = {std::min(lo[0], int(q.r)), std::min(lo[1], int(q.g)), std::min(lo[2], int(q.b))};
+                            hi = {std::max(hi[0], int(q.r)), std::max(hi[1], int(q.g)), std::max(hi[2], int(q.b))};
+                        }
+                auto sharpen = [&](uint8_t& v, uint8_t soft, int c) {
+                    const int d = int(v) - int(soft);
+                    if (std::abs(d) < threshold || d == 0)
+                        return;
+                    long out = std::lround(float(v) + float(d) * amount);
+                    if (reduceHalos)
+                        out = std::clamp(out, long(lo[size_t(c)]), long(hi[size_t(c)]));
+                    v = uint8_t(std::clamp(out, 0L, 255L));
+                };
+                sharpen(p.r, b.r, 0);
+                sharpen(p.g, b.g, 1);
+                sharpen(p.b, b.b, 2);
+            }
     });
+}
+
+namespace {
+GpuSmartSharpenFn g_gpuSmartSharpen = nullptr;
+} // namespace
+
+void SetGpuSmartSharpen(GpuSmartSharpenFn fn)
+{
+    g_gpuSmartSharpen = fn;
+}
+
+void SmartSharpen(std::vector<Rgba>& px, int width, int height, int amount)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    if (g_gpuSmartSharpen && g_gpuSmartSharpen(px, width, height, amount))
+        return;
+    // CAS: the negative lobe from -1/8 (sharpness 0) to -1/5 (sharpness 1).
+    const float peak = -1.f / (8.f - 3.f * float(std::clamp(amount, 0, 100)) / 100.f);
+    const std::vector<Rgba> in = px;
+    auto at = [&](int x, int y) -> const Rgba& { return in[size_t(std::clamp(y, 0, height - 1)) * width + std::clamp(x, 0, width - 1)]; };
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                const Rgba &a = at(x - 1, y - 1), &b = at(x, y - 1), &c = at(x + 1, y - 1), &d = at(x - 1, y), &e = at(x, y),
+                           &f = at(x + 1, y), &g = at(x - 1, y + 1), &h = at(x, y + 1), &i = at(x + 1, y + 1);
+                Rgba& out = px[size_t(y) * width + x];
+                for (int ch = 0; ch < 3; ++ch) {
+                    auto v = [ch](const Rgba& p) { return (ch == 0 ? p.r : ch == 1 ? p.g : p.b) / 255.f; };
+                    // Soft minimum and maximum: the cross's, plus the whole 3 x 3's (so they run 0..2).
+                    float mn = std::min({v(b), v(d), v(e), v(f), v(h)}), mx = std::max({v(b), v(d), v(e), v(f), v(h)});
+                    mn += std::min({mn, v(a), v(c), v(g), v(i)});
+                    mx += std::max({mx, v(a), v(c), v(g), v(i)});
+                    // How far from clipping, as a share of the maximum: the sharpening's amount.
+                    const float amp = mx > 0 ? std::sqrt(std::clamp(std::min(mn, 2 - mx) / mx, 0.f, 1.f)) : 0.f;
+                    const float w = amp * peak;
+                    const float r = std::clamp((w * (v(b) + v(d) + v(f) + v(h)) + v(e)) / (1 + 4 * w), 0.f, 1.f);
+                    (ch == 0 ? out.r : ch == 1 ? out.g : out.b) = uint8_t(std::lround(r * 255));
+                }
+            }
+    });
+}
+
+namespace {
+GpuDeblurFn g_gpuDeblur = nullptr;
+} // namespace
+
+void SetGpuDeblur(GpuDeblurFn fn)
+{
+    g_gpuDeblur = fn;
+}
+
+void Deblur(std::vector<Rgba>& px, int width, int height, double radius, int iterations)
+{
+    if (radius <= 0 || width <= 0 || height <= 0)
+        return;
+    iterations = std::clamp(iterations, 1, 50);
+    if (g_gpuDeblur && g_gpuDeblur(px, width, height, radius, iterations))
+        return;
+    const size_t n = px.size();
+    // A plane blurred by the Gaussian, across then down (the edges repeated).
+    auto blur = [&](std::vector<float>& plane) {
+        ParallelRows(height, [&](int y0, int y1) {
+            std::vector<double> work;
+            for (int y = y0; y < y1; ++y)
+                BlurLine(&plane[size_t(y) * width], width, 1, radius, true, work);
+        });
+        ParallelRows(width, [&](int x0, int x1) {
+            std::vector<double> work;
+            for (int x = x0; x < x1; ++x)
+                BlurLine(&plane[size_t(x)], height, size_t(width), radius, true, work);
+        });
+    };
+    for (int c = 0; c < 3; ++c) {
+        std::vector<float> seen(n), estimate(n), ratio(n);
+        for (size_t i = 0; i < n; ++i)
+            seen[i] = estimate[i] = (c == 0 ? px[i].r : c == 1 ? px[i].g : px[i].b) / 255.f;
+        for (int k = 0; k < iterations; ++k) {
+            // The estimate blurred, against the picture; that ratio blurred back, into the estimate.
+            ratio = estimate;
+            blur(ratio);
+            for (size_t i = 0; i < n; ++i)
+                ratio[i] = seen[i] / std::max(ratio[i], 1e-3f);
+            blur(ratio);
+            for (size_t i = 0; i < n; ++i)
+                estimate[i] = std::clamp(estimate[i] * ratio[i], 0.f, 2.f);
+        }
+        for (size_t i = 0; i < n; ++i) {
+            const uint8_t v = uint8_t(std::lround(std::clamp(estimate[i], 0.f, 1.f) * 255));
+            (c == 0 ? px[i].r : c == 1 ? px[i].g : px[i].b) = v;
+        }
+    }
 }
 
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn)
