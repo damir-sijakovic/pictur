@@ -445,6 +445,12 @@ void App::RefreshImageState()
              "smod.similar", "image.crop"})
         SetEnabled(c, selection);
     SetEnabled("sel.float", selection && !floating);
+    // Matting changes pixels: raster layers only (the layer's matte, or the selection's).
+    const bool raster = d && d->Current().kind == doc::LayerKind::Raster;
+    for (const char* c : {"smatte.defringe", "smatte.black", "smatte.white"})
+        SetEnabled(c, selection && raster);
+    for (const char* c : {"matte.black", "matte.white"})
+        SetEnabled(c, raster);
     SetEnabled("layer.toraster", d && d->Current().kind != doc::LayerKind::Raster);
     // Image types: Grey Scale for colour images, back to 16 million colours and Edit Palette for palette ones;
     // colour-only adjustments are not for greyscale images.
@@ -1423,13 +1429,13 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") || cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.art.canvas" || cmd == "fx.art.cartoon" || cmd == "fx.art.glasstile" || cmd == "fx.art.oilify" || cmd == "fx.art.photocopy" || cmd == "fx.art.slic" || cmd == "fx.art.softglow" || cmd == "fx.art.waterpixels" || cmd == "fx.blur.pixelize" || cmd == "fx.tex.pattern" || cmd == "fx.art.raindrops" || cmd == "fx.art.blockism" || cmd == "fx.art.kuwahara" || cmd == "fx.art.posterize" || cmd == "col.dither" || cmd == "col.recolor" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
-               cmd == "fx.blur.gaussian" || cmd.starts_with("fx.sharpen.") || cmd.starts_with("fx.edge.") ||
-               cmd.starts_with("fx.noise.") || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.art.canvas" || cmd == "fx.art.cartoon" || cmd == "fx.art.glasstile" || cmd == "fx.art.oilify" || cmd == "fx.art.photocopy" || cmd == "fx.art.slic" || cmd == "fx.art.softglow" || cmd == "fx.art.waterpixels" || cmd == "fx.blur.pixelize" || cmd == "fx.tex.pattern" || cmd == "fx.art.raindrops" || cmd == "fx.art.blockism" || cmd == "fx.art.kuwahara" || cmd == "fx.art.posterize" || cmd == "col.dither" || cmd == "col.recolor") {
+               cmd == "fx.blur.gaussian" ||
+               cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);
         if (dialog.empty()) {
@@ -1461,6 +1467,21 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         ShowDialog(cmd == "image.rotate" ? "dlg-rotate" : cmd == "image.canvas" ? "dlg-canvas" : "dlg-resize");
     } else if (cmd.starts_with("layer.") || cmd.starts_with("arrange.") || cmd.starts_with("lview.") || cmd.starts_with("merge.")) {
         LayerCommand(cmd, source);
+    } else if (cmd == "matte.black" || cmd == "matte.white" || cmd == "smatte.black" || cmd == "smatte.white") {
+        // Layers > Matting (the whole layer) and Selections > Matting (inside the selection).
+        const bool selection = cmd.starts_with("smatte.");
+        EditImage(cmd.ends_with("black") ? "Remove Black Matte" : "Remove White Matte",
+            [&](doc::Document& d) { return doc::RemoveMatte(d, cmd.ends_with("white"), selection); });
+    } else if (cmd == "smatte.defringe") {
+        doc::Document* d = ActiveDocument();
+        if (!d || !d->HasSelection())
+            return;
+        AskNumber("Defringe", "Width:", defringeWidth_, 1, 100, [this, d](int width) {
+            if (ActiveDocument() != d || !d->HasSelection())
+                return;
+            defringeWidth_ = width;
+            EditImage("Defringe", [width](doc::Document& doc) { return doc::Defringe(doc, width); });
+        });
     } else if (cmd.starts_with("sel.") || cmd.starts_with("smod.") || cmd.starts_with("paste.") || cmd == "edit.cut" || cmd == "edit.copy" ||
                cmd == "edit.copymerged" || cmd == "empty.clipboard" || cmd == "image.crop" || cmd == "tool.crop") {
         SelectionCommand(cmd);

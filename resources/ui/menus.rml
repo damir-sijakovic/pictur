@@ -27,7 +27,6 @@
     <mi cmd="file.print" icon="printer" key="Ctrl+P" needs-image="1" status="Print the active image."><u>P</u>rint...</mi>
     <mi cmd="file.printmulti" icon="layout-grid" status="Print several images on one page.">Print <u>M</u>ultiple Images...</mi>
     <sep/>
-    <mi sub="m-file-jasc" status="Start other programs.">Pictur Products</mi>
     <mi cmd="file.batch" icon="arrows-shuffle" status="Convert several files at once.">Batc<u>h</u> Conversion...</mi>
     <mi sub="m-file-prefs" status="Change program preferences.">Pr<u>e</u>ferences</mi>
     <sep/>
@@ -62,9 +61,6 @@
     <sep/>
     <mi cmd="export.slicer" needs-image="1" icon="slice">Image <u>S</u>licer...</mi>
     <mi cmd="export.mapper" needs-image="1" icon="map">Image <u>M</u>apper...</mi>
-</div>
-<div class="menu" id="m-file-jasc">
-    <mi cmd="jasc.animation" icon="movie"><u>A</u>nimation Shop</mi>
 </div>
 <div class="menu" id="m-file-prefs">
     <mi cmd="prefs.colorscheme" icon="palette" status="The colors of Pictur's windows, menus and controls.">Color <u>S</u>cheme...</mi>
@@ -160,7 +156,7 @@
     <sep/>
     <mi sub="m-fx-blur"><u>B</u>lur</mi>
     <mi sub="m-fx-sharpen"><u>S</u>harpen</mi>
-    <mi sub="m-fx-edge"><u>E</u>dge Detect</mi>
+    <mi sub="m-fx-edge"><u>E</u>dge</mi>
     <mi sub="m-fx-noise"><u>N</u>oise</mi>
     <mi sub="m-fx-enhance">Enhance <u>P</u>hoto</mi>
     <sep/>
@@ -174,31 +170,52 @@
     <mi cmd="fx.user" icon="adjustments-cog"><u>U</u>ser Defined...</mi>
 </div>
 <div class="menu" id="m-fx-blur">
+    <mi cmd="fx.blur.average" disabled="1"><u>A</u>verage...</mi>
+    <mi cmd="fx.blur.blur" disabled="1"><u>B</u>lur</mi>
+    <mi cmd="fx.blur.more" disabled="1">B<u>l</u>ur More</mi>
     <mi cmd="fx.blur.gaussian"><u>G</u>aussian Blur...</mi>
-    <mi cmd="fx.blur.pixelize" status="Turn the image into large blocks of colour, as GIMP's Pixelize."><u>P</u>ixelize...</mi>
+    <mi cmd="fx.blur.motion" disabled="1"><u>M</u>otion Blur...</mi>
+    <mi cmd="fx.blur.soften" disabled="1"><u>S</u>often</mi>
+    <mi cmd="fx.blur.softenmore" disabled="1">So<u>f</u>ten More</mi>
 </div>
 <div class="menu" id="m-fx-sharpen">
-    <mi cmd="fx.sharpen.unsharp"><u>U</u>nsharp Mask...</mi>
-    <mi cmd="fx.sharpen.highpass"><u>H</u>igh Pass...</mi>
-    <mi cmd="fx.sharpen.nl"><u>N</u>L Filter...</mi>
+    <mi cmd="fx.sharpen.sharpen" disabled="1"><u>S</u>harpen</mi>
+    <mi cmd="fx.sharpen.more" disabled="1">S<u>h</u>arpen More</mi>
+    <mi cmd="fx.sharpen.unsharp" disabled="1"><u>U</u>nsharp Mask...</mi>
 </div>
 <div class="menu" id="m-fx-edge">
-    <mi cmd="fx.edge.dog"><u>D</u>ifference of Gaussians...</mi>
-    <mi cmd="fx.edge.edge"><u>E</u>dge...</mi>
-    <mi cmd="fx.edge.gradient"><u>I</u>mage Gradient...</mi>
+    <mi cmd="fx.edge.dilate" disabled="1"><u>D</u>ilate</mi>
+    <mi cmd="fx.edge.enhance" disabled="1"><u>E</u>nhance</mi>
+    <mi cmd="fx.edge.enhancemore" disabled="1">E<u>n</u>hance More</mi>
+    <mi cmd="fx.edge.erode" disabled="1">E<u>r</u>ode</mi>
+    <mi cmd="fx.edge.findall" disabled="1"><u>F</u>ind All</mi>
+    <mi cmd="fx.edge.findh" disabled="1">Find <u>H</u>orizontal</mi>
+    <mi cmd="fx.edge.findv" disabled="1">Find <u>V</u>ertical</mi>
+    <mi cmd="fx.edge.trace" disabled="1"><u>T</u>race Contour</mi>
 </div>
 <div class="menu" id="m-fx-noise">
-    <mi cmd="fx.noise.cielch"><u>C</u>IE lch Noise...</mi>
+    <mi cmd="fx.noise.add" disabled="1"><u>A</u>dd...</mi>
+    <sep/>
+    <mi cmd="fx.noise.despeckle" disabled="1"><u>D</u>especkle</mi>
+    <mi cmd="fx.noise.edgesmooth" disabled="1"><u>E</u>dge Preserving Smooth...</mi>
+    <mi cmd="fx.noise.median" disabled="1"><u>M</u>edian Filter...</mi>
+    <mi cmd="fx.noise.saltpepper" disabled="1"><u>S</u>alt And Pepper Filter...</mi>
+    <mi cmd="fx.noise.texturesmooth" disabled="1"><u>T</u>exture Preserving Smooth...</mi>
 </div>
 <div class="menu" id="m-fx-enhance">
-    <mi cmd="fx.photo.balance">Automatic Color <u>B</u>alance...</mi>
+    <mi cmd="fx.photo.balance">Automatic C<u>o</u>lor Balance...</mi>
     <mi cmd="fx.photo.contrast">Automatic <u>C</u>ontrast Enhancement...</mi>
-    <mi cmd="fx.photo.saturation">Automatic <u>S</u>aturation Enhancement...</mi>
+    <mi cmd="fx.photo.saturation">Automatic Sa<u>t</u>uration Enhancement...</mi>
+    <sep/>
+    <mi cmd="fx.photo.deinterlace" disabled="1"><u>D</u>einterlace...</mi>
+    <mi cmd="fx.photo.jpeg"><u>J</u>PEG Artifact Removal...</mi>
+    <mi cmd="fx.photo.moire">Moiré <u>P</u>attern Removal...</mi>
+    <sep/>
+    <mi cmd="fx.photo.scratches" disabled="1">Automatic Small <u>S</u>cratch Removal...</mi>
     <mi cmd="fx.photo.clarify">C<u>l</u>arify...</mi>
     <mi cmd="fx.photo.fade"><u>F</u>ade Correction...</mi>
-    <mi cmd="fx.photo.jpeg"><u>J</u>PEG Artifact Removal...</mi>
-    <mi cmd="fx.photo.moire"><u>M</u>oire Pattern Removal...</mi>
-    <mi cmd="fx.photo.redeye"><u>R</u>ed-eye Removal...</mi>
+    <mi cmd="fx.photo.manual" disabled="1"><u>M</u>anual Color Correction...</mi>
+    <mi cmd="fx.photo.redeye">Red-e<u>y</u>e Removal...</mi>
 </div>
 <div class="menu" id="m-fx-3d">
     <mi cmd="fx.3d.buttonize"><u>B</u>uttonize...</mi>
@@ -208,20 +225,24 @@
     <mi cmd="fx.3d.inner"><u>I</u>nner Bevel...</mi>
     <mi cmd="fx.3d.outer"><u>O</u>uter Bevel...</mi>
 </div>
-<!-- Artistic: GIMP's filters (Filters > Artistic) -->
 <div class="menu" id="m-fx-artistic">
-    <mi cmd="fx.art.canvas" status="Add a canvas texture to the image, as GIMP's Apply Canvas.">Apply <u>C</u>anvas...</mi>
-    <mi cmd="fx.art.blockism" status="Redraw the image in rectangles, as G'MIC's Blockism.">Bloc<u>k</u>ism...</mi>
-    <mi cmd="fx.art.cartoon" status="Make the image look drawn in ink, as GIMP's Cartoon.">C<u>a</u>rtoon...</mi>
-    <mi cmd="fx.art.glasstile" status="Look at the image through glass blocks, as GIMP's Glass Tile.">G<u>l</u>ass Tile...</mi>
-    <mi cmd="fx.art.kuwahara" status="Smooth the image but keep its edges, an oil painting look, as G'MIC's Kuwahara.">K<u>u</u>wahara...</mi>
-    <mi cmd="fx.art.oilify" status="Make the image look painted in oil, as GIMP's Oilify.">O<u>i</u>lify...</mi>
-    <mi cmd="fx.art.photocopy" status="Make the image look photocopied, in black and white, as GIMP's Photocopy.">P<u>h</u>otocopy...</mi>
-    <mi cmd="fx.art.posterize" status="Fewer colours and a smooth, painted look, as G'MIC's Posterize.">P<u>o</u>sterize...</mi>
-    <mi cmd="fx.art.raindrops" status="Scatter water drops over the image, as Krita's Raindrops.">Rain<u>d</u>rops...</mi>
-    <mi cmd="fx.art.slic" status="Divide the image into regions of like colour, as GIMP's Simple Linear Iterative Clustering.">Simple Linear Iterative Cl<u>u</u>stering...</mi>
-    <mi cmd="fx.art.softglow" status="Make the bright parts of the image glow, as GIMP's Softglow.">Soft<u>g</u>low...</mi>
-    <mi cmd="fx.art.waterpixels" status="Divide the image into regions along its edges, as GIMP's Waterpixels.">Water<u>p</u>ixels...</mi>
+    <mi cmd="fx.art.aged" disabled="1"><u>A</u>ged Newspaper...</mi>
+    <mi cmd="fx.art.blackpencil" disabled="1"><u>B</u>lack Pencil...</mi>
+    <mi cmd="fx.art.brush" disabled="1">Brush Str<u>o</u>kes...</mi>
+    <mi cmd="fx.art.charcoal" disabled="1"><u>C</u>harcoal...</mi>
+    <mi cmd="fx.art.chrome" disabled="1">Ch<u>r</u>ome...</mi>
+    <mi cmd="fx.art.chalk" disabled="1">Colored Chal<u>k</u>...</mi>
+    <mi cmd="fx.art.colorededges" disabled="1">Colored E<u>d</u>ges...</mi>
+    <mi cmd="fx.art.foil" disabled="1">Colored <u>F</u>oil...</mi>
+    <mi cmd="fx.art.pencil" disabled="1">Colored Penci<u>l</u>...</mi>
+    <mi cmd="fx.art.contours" disabled="1">Conto<u>u</u>rs...</mi>
+    <mi cmd="fx.art.enamel" disabled="1"><u>E</u>namel...</mi>
+    <mi cmd="fx.art.glowing" disabled="1"><u>G</u>lowing Edges...</mi>
+    <mi cmd="fx.art.hotwax" disabled="1"><u>H</u>ot Wax Coating</mi>
+    <mi cmd="fx.art.neon" disabled="1"><u>N</u>eon Glow...</mi>
+    <mi cmd="fx.art.plainpencil" disabled="1"><u>P</u>encil...</mi>
+    <mi cmd="fx.art.sepia" disabled="1"><u>S</u>epia...</mi>
+    <mi cmd="fx.art.topography" disabled="1"><u>T</u>opography...</mi>
 </div>
 <div class="menu" id="m-fx-geometric">
     <mi cmd="fx.geo.circle"><u>C</u>ircle...</mi>
@@ -290,7 +311,6 @@
     <sep/>
     <mi cmd="col.count" icon="number-123">C<u>o</u>unt Colors Used</mi>
     <mi sub="m-col-decrease"><u>D</u>ecrease Color Depth</mi>
-    <mi cmd="col.recolor" icon="palette" status="Make the image use only the colours of a palette in resources/palettes, without dithering.">Rec<u>o</u>lor to Palette...</mi>
     <mi cmd="col.dither" icon="grid-dots" status="Make the image use only the colours of a palette in resources/palettes, dithered.">Dit<u>h</u>er to Palette...</mi>
     <mi sub="m-col-increase">I<u>n</u>crease Color Depth</mi>
 </div>
@@ -449,8 +469,8 @@
     <mi cmd="adjlayer.threshold"><u>T</u>hreshold...</mi>
 </div>
 <div class="menu" id="m-layer-matting">
-    <mi cmd="matte.black">Remove <u>B</u>lack Matte</mi>
-    <mi cmd="matte.white">Remove <u>W</u>hite Matte</mi>
+    <mi cmd="matte.black" status="Remove a black matte from the current layer's partly transparent edges.">Remove <u>B</u>lack Matte</mi>
+    <mi cmd="matte.white" status="Remove a white matte from the current layer's partly transparent edges.">Remove <u>W</u>hite Matte</mi>
 </div>
 <div class="menu" id="m-layer-arrange">
     <mi cmd="arrange.top">Bring To <u>T</u>op</mi>
@@ -540,9 +560,9 @@
     <mi cmd="sel.defloat" icon="layers-subtract" key="Shift+Ctrl+F" needs-image="1"><u>D</u>efloat</mi>
 </div>
 <div class="menu" id="m-sel-matting">
-    <mi cmd="smatte.defringe" disabled="1"><u>D</u>efringe...</mi>
-    <mi cmd="smatte.black" disabled="1">Remove <u>B</u>lack Matte</mi>
-    <mi cmd="smatte.white" disabled="1">Remove <u>W</u>hite Matte</mi>
+    <mi cmd="smatte.defringe" status="Replace the colour fringe along the selection's edge with colours from further in."><u>D</u>efringe...</mi>
+    <mi cmd="smatte.black" status="Remove a black matte from the edges of the current selection.">Remove <u>B</u>lack Matte</mi>
+    <mi cmd="smatte.white" status="Remove a white matte from the edges of the current selection.">Remove <u>W</u>hite Matte</mi>
 </div>
 <div class="menu" id="m-sel-modify">
     <mi cmd="smod.contract" needs-image="1"><u>C</u>ontract...</mi>

@@ -28,10 +28,10 @@ namespace {
 using json::Value;
 
 constexpr const char* kInstructions =
-    "Pictur is a paint program (in the spirit of Paint Shop Pro 7) running on the user's desktop. These tools draw in "
+    "Pictur is a retro image editor running on the user's desktop. These tools draw in "
     "its active image, live, where the user sees it. Coordinates are image pixels, (0,0) top left. Start with info "
     "(what is open, the tools) or new_image; look at your work with snapshot. paint_svg is the quickest way to draw "
-    "shapes and text; stroke drags any of Pictur's own tools (paintbrush, airbrush, abstract brush, retouch...) along points "
+    "shapes and text; stroke drags any of Pictur's own tools (paintbrush, airbrush, retouch, picture tubes...) along points "
     "for hand-drawn work. Each paint_svg or stroke is one undo step.";
 
 Value Schema(Value::Object properties, Value::Array required = {})
@@ -84,7 +84,7 @@ Value Tools()
     tools.push_back(Tool("tool_options",
         "Chooses a tool and lists its options (id, label, kind, value, range or choices), optionally setting some first. "
         "Options keep their values, as when the user changes them.",
-        Schema({{"tool", Prop("string", "Tool id from info, e.g. \"paintbrush\", \"airbrush\", \"abstract\"; empty keeps the current tool.")},
+        Schema({{"tool", Prop("string", "Tool id from info, e.g. \"paintbrush\", \"airbrush\", \"retouch\"; empty keeps the current tool.")},
             {"options", Prop("object", "Option id (with or without the opt- prefix) to value: numbers, choice index, true/false.")}})));
     Value strokeSchema = Schema(
         {{"tool", Prop("string", "Tool id from info; empty keeps the current tool.")},
@@ -97,7 +97,7 @@ Value Tools()
         {"points"});
     tools.push_back(Tool("stroke",
         "Drags a Pictur tool along points on the active image, as the mouse would with the button held: brushes, "
-        "airbrush, eraser, retouch, abstract brush, picture tubes, shapes, fills (one point), selections. Returns when "
+        "airbrush, eraser, retouch, picture tubes, shapes, fills (one point), selections. Returns when "
         "the stroke is done.",
         std::move(strokeSchema)));
     return Value(std::move(tools));

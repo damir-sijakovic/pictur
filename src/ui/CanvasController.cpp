@@ -231,36 +231,8 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         nvgFill(vg);
         DrawAntsPolygon(vg, r, image->zoom, box, true);
     }
-    if (abstractImage_ == image && abstract_)
-        DrawAbstract(vg, r, image->zoom);
-    // Smart Patch: the stroke being painted, a see-through red.
-    if (patchImage_ == image && !patchPoints_.empty()) {
-        const float width = float(std::max(1, ReadNum("opt-size", 32))) * image->zoom;
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, r.x + patchPoints_[0].x * image->zoom, r.y + patchPoints_[0].y * image->zoom);
-        for (const doc::PointF& p : patchPoints_)
-            nvgLineTo(vg, r.x + p.x * image->zoom, r.y + p.y * image->zoom);
-        if (patchPoints_.size() == 1) // a click: a round dab
-            nvgLineTo(vg, r.x + patchPoints_[0].x * image->zoom + 0.01f, r.y + patchPoints_[0].y * image->zoom);
-        nvgLineCap(vg, NVG_ROUND);
-        nvgLineJoin(vg, NVG_ROUND);
-        nvgStrokeWidth(vg, width);
-        nvgStrokeColor(vg, nvgRGBA(255, 40, 40, 120));
-        nvgStroke(vg);
-    }
     if (doc_->GetContext()->GetHoverElement() == el) {
         DrawCursor(vg, image, r);
-        // Smart Patch: the brush's size around the mouse.
-        if (tools_.Current().kind == ToolKind::SmartPatch) {
-            const float radius = float(std::max(1, ReadNum("opt-size", 32))) * image->zoom / 2;
-            for (const NVGcolor c : {nvgRGBA(0, 0, 0, 160), nvgRGBA(255, 255, 255, 200)}) {
-                nvgBeginPath(vg);
-                nvgCircle(vg, mouse_.x, mouse_.y, radius + (c.r > 0.5f ? 0.f : 1.f));
-                nvgStrokeColor(vg, c);
-                nvgStrokeWidth(vg, 1);
-                nvgStroke(vg);
-            }
-        }
     }
     nvgRestore(vg);
     // Deform handles may lie outside the image (still inside the window).
@@ -851,38 +823,6 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
             return true;
         return StartDraw(image, startImage_, shift);
     }
-    if (tool.kind == ToolKind::Abstract && target->IsClassSet("canvas")) {
-        doc::Document& d = *image->doc;
-        if (d.Current().kind != doc::LayerKind::Raster) {
-            host_.status("The Abstract Brush paints pixels: choose a raster layer.");
-            return true;
-        }
-        doc::AbstractSettings s;
-        s.mode = doc::AbstractMode(std::clamp(ReadSelect("opt-amode", 0), 0, 3));
-        s.fill = ReadSelect("opt-astyle", 0) == 1;
-        s.lineWidth = float(std::max(1, ReadNum("opt-width", 1)));
-        s.outlineWhileDrawing = ReadCheck("opt-aoutline", false);
-        s.splatterSize = ReadNum("opt-asize", 50);
-        s.drips = ReadNum("opt-drips", 10);
-        s.speed = ReadNum("opt-aspeed", 15);
-        s.straight = ReadCheck("opt-astraight", false);
-        s.flow = ReadNum("opt-aflow", 10);
-        s.detail = ReadNum("opt-adetail", 10);
-        s.noise = ReadNum("opt-anoise", 10);
-        abstract_ = std::make_unique<doc::AbstractStroke>(s, doc::PointF{startImage_.x, startImage_.y}, uint32_t(now_ * 1000));
-        abstractImage_ = image;
-        abstractColor_ = rightButton_ ? host_.background() : host_.foreground();
-        abstractCopies_ = doc::DabCopies(startImage_.x, startImage_.y, image->doc->Width(), image->doc->Height());
-        action_ = Action::Abstract;
-        return true;
-    }
-    if (tool.kind == ToolKind::SmartPatch && target->IsClassSet("canvas")) {
-        // Smart Patch: paint over the flaw; it is filled in when the mouse is let go.
-        patchImage_ = image;
-        patchPoints_ = {{startImage_.x, startImage_.y}};
-        action_ = Action::Patch;
-        return true;
-    }
     if (id == "shapes") {
         // Preset Shapes: drag a box from corner to corner (Shift keeps it square).
         shapeEnd_ = {startImage_.x, startImage_.y};
@@ -1207,14 +1147,6 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         if (std::hypot(ip.x - points_.back().x, ip.y - points_.back().y) * target_->zoom >= 2)
             points_.push_back({ip.x, ip.y});
         break;
-    case Action::Patch:
-        if (std::hypot(ip.x - patchPoints_.back().x, ip.y - patchPoints_.back().y) * target_->zoom >= 1)
-            patchPoints_.push_back({ip.x, ip.y});
-        break;
-    case Action::Abstract:
-        if (abstract_ && (ip.x != lastImage_.x || ip.y != lastImage_.y))
-            abstract_->DragTo({ip.x, ip.y});
-        break;
     case Action::Move: {
         const int dx = int(std::lround(ip.x - startImage_.x)), dy = int(std::lround(ip.y - startImage_.y));
         const int ldx = int(std::lround(lastImage_.x - startImage_.x)), ldy = int(std::lround(lastImage_.y - startImage_.y));
@@ -1290,103 +1222,6 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     lastImage_ = ip;
 }
 
-void CanvasController::DrawAbstract(NVGcontext* vg, const Rect& r, float zoom) const
-{
-    // The shapes as they will be painted (a filled one as an outline while "Outline while drawing").
-    const float opacity = float(std::clamp(ReadNum("opt-opacity", 100), 1, 100)) / 100.f;
-    const NVGcolor color = nvgRGBA(uint8_t(abstractColor_ >> 16), uint8_t(abstractColor_ >> 8), uint8_t(abstractColor_), uint8_t(std::lround(opacity * 255)));
-    const bool outlined = abstract_->Outlined();
-    const int width = abstractImage_->doc->Width();
-    for (const doc::DabCopy& c : abstractCopies_)
-    for (const doc::AbstractPath& path : abstract_->Paths()) {
-        nvgBeginPath(vg);
-        for (const doc::AbstractPath::Segment& s : path.segments) {
-            const float ax = r.x + c.X(s.a.x, width) * zoom, ay = r.y + c.Y(s.a.y) * zoom;
-            if (s.op == 'M')
-                nvgMoveTo(vg, ax, ay);
-            else if (s.op == 'L')
-                nvgLineTo(vg, ax, ay);
-            else
-                nvgQuadTo(vg, ax, ay, r.x + c.X(s.b.x, width) * zoom, r.y + c.Y(s.b.y) * zoom);
-        }
-        if (path.fill && !outlined) {
-            nvgFillColor(vg, color);
-            nvgFill(vg);
-        } else if (path.fill || path.width > 0) {
-            nvgLineCap(vg, NVG_ROUND);
-            nvgLineJoin(vg, NVG_BEVEL);
-            nvgStrokeWidth(vg, path.fill ? 1.f : path.width * zoom);
-            nvgStrokeColor(vg, color);
-            nvgStroke(vg);
-        }
-    }
-}
-
-void CanvasController::FinishAbstract()
-{
-    WindowManager::Image* image = abstractImage_;
-    std::unique_ptr<doc::AbstractStroke> stroke = std::move(abstract_);
-    abstractImage_ = nullptr;
-    if (!image || !stroke)
-        return;
-    stroke->Release({lastImage_.x, lastImage_.y});
-    const float opacity = float(std::clamp(ReadNum("opt-opacity", 100), 1, 100)) / 100.f;
-    const std::string svg = stroke->Svg(std::format("#{:06x}", abstractColor_ & 0xFFFFFF), opacity, abstractCopies_, image->doc->Width());
-    if (!svg.empty())
-        PaintSvgOnLayer(*image->doc, svg, ReadCheck("opt-aa", true), "Abstract Brush");
-}
-
-void CanvasController::FinishPatch()
-{
-    WindowManager::Image* image = patchImage_;
-    std::vector<doc::PointF> points = std::move(patchPoints_);
-    patchPoints_.clear();
-    patchImage_ = nullptr;
-    if (!image || points.empty())
-        return;
-    doc::Document& d = *image->doc;
-    const int w = d.Width(), h = d.Height();
-    // The stroke as a mask: discs of the brush's size along it (only what is selected, when there is a selection).
-    const float radius = float(std::max(1, ReadNum("opt-size", 32))) / 2;
-    std::vector<uint8_t> mask(size_t(w) * h, 0);
-    auto dab = [&](float cx, float cy) {
-        for (int y = std::max(0, int(cy - radius)); y <= std::min(h - 1, int(cy + radius)); ++y)
-            for (int x = std::max(0, int(cx - radius)); x <= std::min(w - 1, int(cx + radius)); ++x)
-                if (std::hypot(x + 0.5f - cx, y + 0.5f - cy) <= radius)
-                    mask[size_t(y) * w + x] = 255;
-    };
-    dab(points[0].x, points[0].y);
-    for (size_t i = 1; i < points.size(); ++i) {
-        const float len = std::hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-        const int steps = std::max(1, int(std::ceil(len / std::max(1.f, radius / 2))));
-        for (int k = 1; k <= steps; ++k)
-            dab(points[i - 1].x + (points[i].x - points[i - 1].x) * k / steps, points[i - 1].y + (points[i].y - points[i - 1].y) * k / steps);
-    }
-    if (d.HasSelection())
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-                if (d.SelectionAt(x, y) == 0)
-                    mask[size_t(y) * w + x] = 0;
-    d.BeginEdit();
-    std::vector<doc::Rgba>& px = d.Current().px;
-    const std::vector<doc::Rgba> before = px;
-    const doc::IRect changed = doc::Inpaint(px, w, h, mask, ReadNum("opt-patch", 4), ReadNum("opt-accuracy", 50));
-    // Below full opacity the old pixels show through the patch.
-    if (const int opacity = std::clamp(ReadNum("opt-opacity", 100), 1, 100); opacity < 100)
-        for (int y = changed.y0; y < changed.y1; ++y)
-            for (int x = changed.x0; x < changed.x1; ++x) {
-                const size_t i = size_t(y) * w + x;
-                if (!mask[i])
-                    continue;
-                const doc::Rgba o = before[i], n = px[i];
-                auto mix = [&](uint8_t a, uint8_t b) { return uint8_t((a * (100 - opacity) + b * opacity + 50) / 100); };
-                px[i] = {mix(o.r, n.r), mix(o.g, n.g), mix(o.b, n.b), mix(o.a, n.a)};
-            }
-    d.Invalidate(changed);
-    d.EndEdit("Smart Patch", changed);
-    host_.documentChanged();
-}
-
 void CanvasController::OnMouseUp()
 {
     if ((stroke_ || retouch_ || tube_) && target_) {
@@ -1422,10 +1257,6 @@ void CanvasController::OnMouseUp()
     }
     if (action_ == Action::Shape && target_)
         CommitShape();
-    if (action_ == Action::Patch)
-        FinishPatch();
-    if (action_ == Action::Abstract)
-        FinishAbstract();
     if (action_ == Action::Draw)
         EndDrag();
     if (action_ == Action::Guide && target_) {

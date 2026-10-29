@@ -1,7 +1,6 @@
 #pragma once
 // Draws image windows' canvases and runs the painting and selection tools on them.
 
-#include "doc/AbstractBrush.hpp"
 #include "doc/Deform.hpp"
 #include "doc/Paint.hpp"
 #include "doc/Retouch.hpp"
@@ -139,21 +138,9 @@ public:
 private:
     bool Press(Rml::Element* target, int button, bool shift, bool ctrl, Rml::Vector2f mouse);
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide,
-        Patch, Abstract };
-    // Smart Patch: the stroke painted over the flaw (image points), filled in when the mouse is let go.
-    std::vector<doc::PointF> patchPoints_;
-    // Abstract Brush: the stroke being drawn (shown as it grows), painted when the mouse is let go.
-    std::unique_ptr<doc::AbstractStroke> abstract_;
-    WindowManager::Image* abstractImage_ = nullptr;
-    unsigned abstractColor_ = 0;
-    std::vector<doc::DabCopy> abstractCopies_;
-    double antsDrawnAt_ = -1;
-    int floatStartX_ = 0, floatStartY_ = 0; // a floating selection's top-left corner when its move began // the frame time marching ants were last drawn at // Mirror and Wrap Around Edit: where the stroke is also painted
-    void FinishAbstract();
-    void DrawAbstract(NVGcontext* vg, const Rect& r, float zoom) const;
-    WindowManager::Image* patchImage_ = nullptr;
-    void FinishPatch();
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide };
+    double antsDrawnAt_ = -1;               // the frame time marching ants were last drawn at
+    int floatStartX_ = 0, floatStartY_ = 0; // a floating selection's top-left corner when its move began
 
     // Object Selector: choose the object under the mouse (the current vector layer first, then the others from the
     // top), then move it or, by a handle, resize it.

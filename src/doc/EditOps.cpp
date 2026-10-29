@@ -3,6 +3,7 @@
 #include "doc/Selection.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <cstdlib>
 #include <vector>
@@ -129,6 +130,110 @@ void PasteIntoSelection(Document& doc, const ClipImage& clip)
             px[size_t(y) * doc.Width() + x] = p;
         }
     AddFloating(doc, std::move(px));
+}
+
+IRect RemoveMatte(Document& doc, bool white, bool inSelection)
+{
+    Layer& layer = doc.Current();
+    const IRect area = inSelection ? doc.EditArea() : doc.Bounds();
+    const bool selectionAlpha = inSelection && doc.HasSelection() && !layer.floating;
+    const float matte = white ? 255.f : 0.f;
+    IRect changed;
+    for (int y = area.y0; y < area.y1; ++y)
+        for (int x = area.x0; x < area.x1; ++x) {
+            Rgba& p = layer.px[size_t(y) * doc.Width() + x];
+            const int m = doc.SelectionAt(x, y);
+            if (inSelection && m == 0)
+                continue;
+            const float a = p.a / 255.f * (selectionAlpha ? m / 255.f : 1.f);
+            // Nothing there, or nothing mixed in.
+            if (a <= 0 || a >= 1)
+                continue;
+            auto unmix = [&](uint8_t c) { return uint8_t(std::clamp(std::lround((c - (1 - a) * matte) / a), 0L, 255L)); };
+            const Rgba q{unmix(p.r), unmix(p.g), unmix(p.b), p.a};
+            if (q.r != p.r || q.g != p.g || q.b != p.b) {
+                p = q;
+                changed = changed.Union({x, y, x + 1, y + 1});
+            }
+        }
+    doc.Invalidate(changed);
+    return changed;
+}
+
+IRect Defringe(Document& doc, int width)
+{
+    if (!doc.HasSelection())
+        return {};
+    width = std::clamp(width, 1, 100);
+    const int w = doc.Width(), h = doc.Height();
+    const IRect r = doc.SelectionBounds();
+    // How far in from the selection's edge each selected pixel is (in steps to any of its 8 neighbours), up to
+    // width + 1; the image's own edge is not an edge of the selection.
+    constexpr int kFar = 1 << 20;
+    std::vector<int> depth(size_t(w) * h, 0);
+    std::deque<std::pair<int, int>> queue;
+    for (int y = r.y0; y < r.y1; ++y)
+        for (int x = r.x0; x < r.x1; ++x) {
+            if (doc.SelectionAt(x, y) < 128)
+                continue;
+            bool edge = false;
+            for (int dy = -1; dy <= 1 && !edge; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = x + dx, ny = y + dy;
+                    if (nx >= 0 && ny >= 0 && nx < w && ny < h && doc.SelectionAt(nx, ny) < 128) {
+                        edge = true;
+                        break;
+                    }
+                }
+            depth[size_t(y) * w + x] = edge ? 1 : kFar;
+            if (edge)
+                queue.push_back({x, y});
+        }
+    while (!queue.empty()) {
+        const auto [x, y] = queue.front();
+        queue.pop_front();
+        const int d = depth[size_t(y) * w + x];
+        if (d > width)
+            continue;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) {
+                const int nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h)
+                    continue;
+                int& n = depth[size_t(ny) * w + nx];
+                if (n > d + 1) {
+                    n = d + 1;
+                    queue.push_back({nx, ny});
+                }
+            }
+    }
+    // From the innermost fringe outwards: each pixel the average colour of its neighbours further in (already
+    // done), weighted by their alpha.
+    Layer& layer = doc.Current();
+    IRect changed;
+    for (int d = width; d >= 1; --d)
+        for (int y = r.y0; y < r.y1; ++y)
+            for (int x = r.x0; x < r.x1; ++x) {
+                if (depth[size_t(y) * w + x] != d)
+                    continue;
+                float sr = 0, sg = 0, sb = 0, sa = 0;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h || depth[size_t(ny) * w + nx] <= d)
+                            continue;
+                        const Rgba q = layer.px[size_t(ny) * w + nx];
+                        const float k = q.a / 255.f;
+                        sr += q.r * k, sg += q.g * k, sb += q.b * k, sa += k;
+                    }
+                if (sa <= 0)
+                    continue; // nothing further in (a thin part): left as it is
+                Rgba& p = layer.px[size_t(y) * w + x];
+                p = {uint8_t(std::lround(sr / sa)), uint8_t(std::lround(sg / sa)), uint8_t(std::lround(sb / sa)), p.a};
+                changed = changed.Union({x, y, x + 1, y + 1});
+            }
+    doc.Invalidate(changed);
+    return changed;
 }
 
 void InvertSelection(Document& doc)

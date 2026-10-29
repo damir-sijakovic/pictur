@@ -35,6 +35,15 @@ void PasteAsLayer(Document& doc, const ClipImage& clip, const std::string& name)
 void PasteAsSelection(Document& doc, const ClipImage& clip, bool transparent, Rgba background, const PointF* at = nullptr);
 void PasteIntoSelection(Document& doc, const ClipImage& clip);
 
+// Layers > Matting and Selections > Matting: pixels blended with black or white at their edges (antialiased against
+// that background) get their own colour back, c = (seen - (1 - a) x matte) / a, a being how much of the pixel is
+// there: its alpha, times the selection (inSelection; not for a floating selection, whose alpha is the selection).
+// Returns the changed area.
+IRect RemoveMatte(Document& doc, bool white, bool inSelection);
+// Selections > Matting > Defringe: selected pixels within 'width' (1..100) of the selection's edge take their colour
+// from those further in, a step at a time (the fringe of an old background goes); alpha stays.
+IRect Defringe(Document& doc, int width);
+
 void InvertSelection(Document& doc);
 // Adds neighbouring pixels of similar colour (Magic Wand tolerance) to the selection.
 void GrowSelection(Document& doc, const std::vector<Rgba>& pixels, int tolerance);

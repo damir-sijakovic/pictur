@@ -84,15 +84,11 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"clone", "Clone Brush", "rubber-stamp", "Right click to set the source, then paint with the left button.", ToolKind::Brush},
         {"replacer", "Color Replacer", "replace", "Replace the background color with the foreground color.", ToolKind::Brush},
         {"retouch", "Retouch", "hand-finger", "Retouch the image: lighten, darken, soften, sharpen, smudge...", ToolKind::Retouch},
-        // Krita's Smart Patch: paint over the flaw; when the mouse is let go it is filled in from around it.
-        {"scratch", "Scratch Remover", "bandage", "Paint over a scratch or flaw; when you let go, it is filled in from the picture around it.",
-            ToolKind::SmartPatch},
+        // PSP's Scratch Remover: being written (a placeholder for now).
+        {"scratch", "Scratch Remover", "bandage", "Remove scratches and other flaws (not available yet).", ToolKind::ScratchRemover},
         {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
         {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
-        // Alchemy's Shapes and Splatter (see doc/AbstractBrush.hpp).
-        {"abstract", "Abstract Brush", "boom", "Draw shapes made from the mouse's movement, in the foreground (left) or background (right) color.",
-            ToolKind::Abstract},
         {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill},
         {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
         {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw},
@@ -439,26 +435,8 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             extra = R"(<div style="height: 30px;"/><div class="optrow" style="justify-content: center;">)" + Num("opt-tolerance", "Tolerance:", 20, 0, 200) + "</div>";
         break;
     }
-    case ToolKind::Abstract:
-        // Alchemy's modules and their settings: Shapes is filled or outlined; Splatter's marks widen as the mouse slows.
-        page = Row(Combo("opt-amode", "Mode:", {"Shapes", "Splatter", "Speed", "Scrawl"}, 0, 166)) +
-            Row(Combo("opt-astyle", "Style:", {"Outline", "Fill"}, 0, 80) + Num("opt-width", "Line width:", 1, 1, 100)) +
-            Row(Num("opt-opacity", "Opacity:", 100, 1, 100) + Num("opt-asize", "Splatter:", 50, 1, 100) + Num("opt-drips", "Drips:", 10, 0, 50)) +
-            Row(Num("opt-aspeed", "Speed:", 15, 0, 35) + Check("opt-astraight", "Straight lines", false)) +
-            Row(Num("opt-aflow", "Flow:", 10, 1, 25) + Num("opt-adetail", "Detail:", 10, 2, 50) + Num("opt-anoise", "Noise:", 10, 1, 50)) +
-            Row(Check("opt-aoutline", "Outline while drawing", false)) + Row(Check("opt-aa", "Antialias", true));
-        break;
-    case ToolKind::SmartPatch:
-        // As Krita's: the brush's size, then how hard to look for the best patches (Accuracy) and their size.
-        page = Row(Num("opt-size", "Size:", 32, 1, 500) +
-                   R"(<div class="optcell" style="width: 96px;"><div class="optlabel">Patch radius:</div>)"
-                   R"(<div class="numedit" id="opt-patch" value="4" min="2" max="16" status="The size of the patches compared and copied, in pixels."/></div>)") +
-            Row(R"(<div class="optcell" style="width: 96px;"><div class="optlabel">Opacity:</div>)"
-                R"(<div class="numedit" id="opt-opacity" value="100" min="1" max="100" status="How much the patch covers: lower keeps more of the old pixels below it."/></div>)") +
-            Row(R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Accuracy:</div>)"
-                R"(<div class="numedit" id="opt-accuracy" value="50" min="0" max="100" style="width: 166px;" )"
-                R"(status="How hard to look for the best patches: higher is slower and better."/>)"
-                R"(<div style="display: flex; flex-direction: row; justify-content: space-between;"><span>low/fast</span><span>high/slow</span></div></div>)");
+    case ToolKind::ScratchRemover:
+        page = R"(<div style="height: 60px;"/><div style="text-align: center; color: #808080;">The Scratch Remover is being written.</div><div style="height: 70px;"/>)";
         break;
     case ToolKind::Retouch: {
         // As in PSP: the brush, then Build up (always off for retouching) beside the retouch mode.
@@ -548,7 +526,7 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     };
     // Reset for the tools with settings (not those with only buttons or the crop rectangle's live values).
     const bool reset = t.kind != ToolKind::Arrow && t.kind != ToolKind::Zoom && t.kind != ToolKind::Deform && t.kind != ToolKind::Mover &&
-        t.kind != ToolKind::Object && t.kind != ToolKind::Crop;
+        t.kind != ToolKind::Object && t.kind != ToolKind::Crop && t.kind != ToolKind::ScratchRemover;
     return Tabs(tabs, shown, reset) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) +
         (import.empty() ? "" : pageRml("import", import)) + pageRml("cursor", cursorPage);
 }
