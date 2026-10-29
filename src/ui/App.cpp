@@ -1429,12 +1429,22 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
+    } else if (cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore") {
+        // Effects > Blur: the fixed small blurs, at once (no dialog, as in PSP), inside the selection.
+        static const std::map<std::string, std::pair<const char*, doc::SmallBlur>> blurs{{"fx.blur.blur", {"Blur", doc::SmallBlur::Blur}},
+            {"fx.blur.more", {"Blur More", doc::SmallBlur::BlurMore}}, {"fx.blur.soften", {"Soften", doc::SmallBlur::Soften}},
+            {"fx.blur.softenmore", {"Soften More", doc::SmallBlur::SoftenMore}}};
+        const auto& [name, kind] = blurs.at(cmd);
+        EditImage(name, [kind](doc::Document& d) {
+            const std::vector<doc::Rgba> before = d.Current().px;
+            return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallBlur(px, w, h, kind); });
+        });
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
-               cmd == "fx.blur.gaussian" ||
+               cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" ||
                cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither") {
         doc::Document* d = ActiveDocument();
         const std::string dialog = AdjustDialogs::DialogFor(cmd);

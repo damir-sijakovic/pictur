@@ -98,6 +98,47 @@ constexpr const char* kExpand = "uniform vec2 offset;\n"
                                 "    color = c.a > 0.5 / 255.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);\n"
                                 "}\n";
 
+// Motion blur: 'count' samples 'step' apart (texture coordinates) along the line, centred; to straight alpha.
+constexpr const char* kMotion = "uniform vec2 texel;\n"
+                                "uniform vec2 step;\n"
+                                "uniform int count;\n"
+                                "void main() {\n"
+                                "    vec2 uv = gl_FragCoord.xy * texel;\n"
+                                "    vec4 sum = vec4(0.0);\n"
+                                "    float middle = float(count - 1) * 0.5;\n"
+                                "    for (int i = 0; i < count; ++i)\n"
+                                "        sum += texture(src, uv + (float(i) - middle) * step);\n"
+                                "    sum /= float(count);\n"
+                                "    color = sum.a > 0.5 / 255.0 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);\n"
+                                "}\n";
+
+// One direction of a box: 'radius' pixels each way, every one counting the same (texelFetch, the edge pixels repeated).
+// unpremultiply: to straight alpha (the last pass).
+constexpr const char* kBox = "uniform ivec2 dir;\n"
+                             "uniform int radius;\n"
+                             "uniform bool unpremultiply;\n"
+                             "void main() {\n"
+                             "    ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(src, 0) - 1;\n"
+                             "    vec4 sum = vec4(0.0);\n"
+                             "    for (int i = -radius; i <= radius; ++i)\n"
+                             "        sum += texelFetch(src, clamp(p + i * dir, ivec2(0), last), 0);\n"
+                             "    sum /= float(2 * radius + 1);\n"
+                             "    color = unpremultiply ? (sum.a > 0.5 / 255.0 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0)) : sum;\n"
+                             "}\n";
+
+// A small kernel (up to 5 x 5, 'size' across, weights row by row), the edge pixels repeated; to straight alpha.
+constexpr const char* kKernel = "uniform float weights[25];\n"
+                                "uniform int size;\n"
+                                "void main() {\n"
+                                "    ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(src, 0) - 1;\n"
+                                "    int r = size / 2;\n"
+                                "    vec4 sum = vec4(0.0);\n"
+                                "    for (int y = -r; y <= r; ++y)\n"
+                                "        for (int x = -r; x <= r; ++x)\n"
+                                "            sum += weights[(y + r) * size + (x + r)] * texelFetch(src, clamp(p + ivec2(x, y), ivec2(0), last), 0);\n"
+                                "    color = sum.a > 0.5 / 255.0 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);\n"
+                                "}\n";
+
 GLuint Compile(GLenum type, const std::string& source)
 {
     const GLuint shader = glCreateShader(type);
@@ -356,6 +397,21 @@ void ReadBack(std::vector<doc::Rgba>& px)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 }
 
+bool BoxHook(std::vector<doc::Rgba>& px, int w, int h, int aperture)
+{
+    return pictur::gpu::BoxBlur(px, w, h, aperture);
+}
+
+bool ConvolveHook(std::vector<doc::Rgba>& px, int w, int h, const std::vector<float>& kernel, int size)
+{
+    return pictur::gpu::Convolve(px, w, h, kernel, size);
+}
+
+bool MotionHook(std::vector<doc::Rgba>& px, int w, int h, double angle, double length)
+{
+    return pictur::gpu::MotionBlur(px, w, h, angle, length);
+}
+
 bool BlurHook(std::vector<doc::Rgba>& px, int w, int h, double radius, bool clampEdges)
 {
     return pictur::gpu::GaussianBlur(px, w, h, radius, clampEdges);
@@ -368,6 +424,9 @@ void Install()
     g_thread = std::this_thread::get_id();
     g_installed = true;
     doc::SetGpuGaussianBlur(&BlurHook);
+    doc::SetGpuMotionBlur(&MotionHook);
+    doc::SetGpuBoxBlur(&BoxHook);
+    doc::SetGpuConvolve(&ConvolveHook);
 }
 
 void Release()
@@ -375,6 +434,9 @@ void Release()
     if (!g_installed)
         return;
     doc::SetGpuGaussianBlur(nullptr);
+    doc::SetGpuMotionBlur(nullptr);
+    doc::SetGpuBoxBlur(nullptr);
+    doc::SetGpuConvolve(nullptr);
     FreeTextures();
     for (auto& [name, program] : g.programs)
         if (program)
@@ -467,6 +529,101 @@ bool GaussianBlur(std::vector<doc::Rgba>& px, int width, int height, double radi
         return false;
     px = std::move(out);
     return true;
+}
+
+bool MotionBlur(std::vector<doc::Rgba>& px, int width, int height, double angle, double length)
+{
+    if (length < 1)
+        return true;
+    if (!Ready(width, height) || px.size() != size_t(width) * height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) {
+    } // errors from before are not this run's
+    SavedState saved;
+    const GLuint premultiply = Program("premultiply", kPremultiply), motion = Program("motion", kMotion);
+    if (!premultiply || !motion || !Upload(px, width, height))
+        return false;
+    Pass(premultiply, g.input, g.fbo[0]);
+    Draw();
+    // As on the CPU: samples about a pixel apart, centred. Texture rows run as the picture's (row 0 first), so y down
+    // in the picture is +v.
+    const double a = angle * 3.14159265358979323846 / 180;
+    const int count = std::max(2, int(std::ceil(length)) + 1);
+    const double spacing = length / double(count - 1);
+    Pass(motion, g.work[0], g.fbo[2]);
+    glUniform2f(glGetUniformLocation(motion, "texel"), 1.f / float(width), 1.f / float(height));
+    glUniform2f(glGetUniformLocation(motion, "step"), float(std::sin(a) * spacing / width), float(-std::cos(a) * spacing / height));
+    glUniform1i(glGetUniformLocation(motion, "count"), count);
+    Draw();
+    std::vector<doc::Rgba> out(px.size());
+    ReadBack(out);
+    if (glGetError() != GL_NO_ERROR)
+        return false;
+    px = std::move(out);
+    return true;
+}
+
+// A run's start and end, shared by the effects below: ready, the picture uploaded and premultiplied into work[0];
+// then the 8-bit output read back.
+namespace {
+
+bool Begin(const std::vector<doc::Rgba>& px, int width, int height)
+{
+    if (!Ready(width, height) || px.size() != size_t(width) * height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) {
+    } // errors from before are not this run's
+    const GLuint premultiply = Program("premultiply", kPremultiply);
+    if (!premultiply || !Upload(px, width, height))
+        return false;
+    Pass(premultiply, g.input, g.fbo[0]);
+    Draw();
+    return true;
+}
+
+bool Finish(std::vector<doc::Rgba>& px)
+{
+    std::vector<doc::Rgba> out(px.size());
+    ReadBack(out);
+    if (glGetError() != GL_NO_ERROR)
+        return false;
+    px = std::move(out);
+    return true;
+}
+
+} // namespace
+
+bool BoxBlur(std::vector<doc::Rgba>& px, int width, int height, int aperture)
+{
+    SavedState saved;
+    const GLuint box = Program("box", kBox);
+    if (!box || !Begin(px, width, height))
+        return false;
+    auto pass = [&](GLuint from, GLuint fbo, int dx, int dy, bool last) {
+        Pass(box, from, fbo);
+        glUniform2i(glGetUniformLocation(box, "dir"), dx, dy);
+        glUniform1i(glGetUniformLocation(box, "radius"), aperture / 2);
+        glUniform1i(glGetUniformLocation(box, "unpremultiply"), last ? 1 : 0);
+        Draw();
+    };
+    pass(g.work[0], g.fbo[1], 1, 0, false);
+    pass(g.work[1], g.fbo[2], 0, 1, true);
+    return Finish(px);
+}
+
+bool Convolve(std::vector<doc::Rgba>& px, int width, int height, const std::vector<float>& kernel, int size)
+{
+    if (size < 1 || size > 5 || kernel.size() != size_t(size) * size)
+        return false;
+    SavedState saved;
+    const GLuint program = Program("kernel", kKernel);
+    if (!program || !Begin(px, width, height))
+        return false;
+    Pass(program, g.work[0], g.fbo[2]);
+    glUniform1fv(glGetUniformLocation(program, "weights"), GLsizei(kernel.size()), kernel.data());
+    glUniform1i(glGetUniformLocation(program, "size"), size);
+    Draw();
+    return Finish(px);
 }
 
 } // namespace pictur::gpu

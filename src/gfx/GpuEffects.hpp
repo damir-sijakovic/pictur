@@ -18,5 +18,10 @@ void Release();
 
 // As doc::GaussianBlur.
 bool GaussianBlur(std::vector<doc::Rgba>& px, int width, int height, double radius, bool clampEdges);
+// As doc::BoxBlur and doc::Convolve.
+bool BoxBlur(std::vector<doc::Rgba>& px, int width, int height, int aperture);
+bool Convolve(std::vector<doc::Rgba>& px, int width, int height, const std::vector<float>& kernel, int size);
+// As doc::MotionBlur.
+bool MotionBlur(std::vector<doc::Rgba>& px, int width, int height, double angle, double length);
 
 } // namespace pictur::gpu

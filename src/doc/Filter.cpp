@@ -139,6 +139,181 @@ void GaussianBlur(std::vector<Rgba>& px, int width, int height, double radius, b
     }
 }
 
+namespace {
+GpuMotionBlurFn g_gpuMotionBlur = nullptr;
+} // namespace
+
+void SetGpuMotionBlur(GpuMotionBlurFn fn)
+{
+    g_gpuMotionBlur = fn;
+}
+
+void MotionBlur(std::vector<Rgba>& px, int width, int height, double angle, double length)
+{
+    if (length < 1 || width <= 0 || height <= 0)
+        return;
+    if (g_gpuMotionBlur && g_gpuMotionBlur(px, width, height, angle, length))
+        return;
+    // Samples a pixel apart along the line, centred on the pixel.
+    const double a = angle * std::numbers::pi / 180;
+    const double dx = std::sin(a), dy = -std::cos(a);
+    const int count = std::max(2, int(std::ceil(length)) + 1);
+    const double spacing = length / double(count - 1);
+    std::vector<std::array<float, 4>> pre(px.size());
+    for (size_t i = 0; i < px.size(); ++i) {
+        const float k = px[i].a / 255.f;
+        pre[i] = {px[i].r * k, px[i].g * k, px[i].b * k, float(px[i].a)};
+    }
+    // Bilinear, the edge pixels repeated past the edges.
+    auto sample = [&](double x, double y, std::array<float, 4>& sum) {
+        x = std::clamp(x, 0.0, double(width - 1));
+        y = std::clamp(y, 0.0, double(height - 1));
+        const int x0 = int(x), y0 = int(y), x1 = std::min(x0 + 1, width - 1), y1 = std::min(y0 + 1, height - 1);
+        const float tx = float(x - x0), ty = float(y - y0);
+        const auto &p00 = pre[size_t(y0) * width + x0], &p10 = pre[size_t(y0) * width + x1], &p01 = pre[size_t(y1) * width + x0],
+                   &p11 = pre[size_t(y1) * width + x1];
+        for (int c = 0; c < 4; ++c)
+            sum[c] += (p00[c] * (1 - tx) + p10[c] * tx) * (1 - ty) + (p01[c] * (1 - tx) + p11[c] * tx) * ty;
+    };
+    std::vector<Rgba> out(px.size());
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                std::array<float, 4> sum{};
+                for (int i = 0; i < count; ++i) {
+                    const double t = (double(i) - double(count - 1) / 2) * spacing;
+                    sample(x + dx * t, y + dy * t, sum);
+                }
+                const float alpha = sum[3] / float(count);
+                auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+                out[size_t(y) * width + x] = alpha > 0.5f ? Rgba{ch(sum[0] * 255 / sum[3]), ch(sum[1] * 255 / sum[3]), ch(sum[2] * 255 / sum[3]), ch(alpha)}
+                                                          : Rgba{0, 0, 0, 0};
+            }
+    });
+    px = std::move(out);
+}
+
+namespace {
+GpuBoxBlurFn g_gpuBoxBlur = nullptr;
+GpuConvolveFn g_gpuConvolve = nullptr;
+
+// Colours premultiplied by alpha, as floats; and back.
+std::vector<std::array<float, 4>> Premultiplied(const std::vector<Rgba>& px)
+{
+    std::vector<std::array<float, 4>> out(px.size());
+    for (size_t i = 0; i < px.size(); ++i) {
+        const float k = px[i].a / 255.f;
+        out[i] = {px[i].r * k, px[i].g * k, px[i].b * k, float(px[i].a)};
+    }
+    return out;
+}
+
+Rgba Straight(const std::array<float, 4>& p)
+{
+    auto ch = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
+    return p[3] > 0.5f ? Rgba{ch(p[0] * 255 / p[3]), ch(p[1] * 255 / p[3]), ch(p[2] * 255 / p[3]), ch(p[3])} : Rgba{0, 0, 0, 0};
+}
+} // namespace
+
+void SetGpuBoxBlur(GpuBoxBlurFn fn)
+{
+    g_gpuBoxBlur = fn;
+}
+
+void SetGpuConvolve(GpuConvolveFn fn)
+{
+    g_gpuConvolve = fn;
+}
+
+void BoxBlur(std::vector<Rgba>& px, int width, int height, int aperture)
+{
+    aperture = std::clamp(aperture | 1, 1, 31);
+    if (aperture < 3 || width <= 0 || height <= 0)
+        return;
+    if (g_gpuBoxBlur && g_gpuBoxBlur(px, width, height, aperture))
+        return;
+    // Across, then down: a running sum over the window (the edge pixels repeated past the edges).
+    const int r = aperture / 2;
+    std::vector<std::array<float, 4>> a = Premultiplied(px), b(px.size());
+    auto pass = [&](const std::vector<std::array<float, 4>>& in, std::vector<std::array<float, 4>>& out, bool rows) {
+        const int lines = rows ? height : width, length = rows ? width : height;
+        const size_t step = rows ? 1 : size_t(width);
+        ParallelRows(lines, [&](int l0, int l1) {
+            for (int l = l0; l < l1; ++l) {
+                const size_t start = rows ? size_t(l) * width : size_t(l);
+                auto at = [&](int i) -> const std::array<float, 4>& { return in[start + size_t(std::clamp(i, 0, length - 1)) * step]; };
+                std::array<double, 4> sum{};
+                for (int i = -r; i <= r; ++i)
+                    for (int c = 0; c < 4; ++c)
+                        sum[c] += at(i)[c];
+                for (int i = 0; i < length; ++i) {
+                    auto& o = out[start + size_t(i) * step];
+                    for (int c = 0; c < 4; ++c)
+                        o[c] = float(sum[c] / aperture);
+                    for (int c = 0; c < 4; ++c)
+                        sum[c] += at(i + r + 1)[c] - at(i - r)[c];
+                }
+            }
+        });
+    };
+    pass(a, b, true);
+    pass(b, a, false);
+    for (size_t i = 0; i < px.size(); ++i)
+        px[i] = Straight(a[i]);
+}
+
+void Convolve(std::vector<Rgba>& px, int width, int height, const std::vector<float>& kernel, int size)
+{
+    if (width <= 0 || height <= 0 || size < 1 || kernel.size() != size_t(size) * size)
+        return;
+    if (g_gpuConvolve && g_gpuConvolve(px, width, height, kernel, size))
+        return;
+    const int r = size / 2;
+    const std::vector<std::array<float, 4>> pre = Premultiplied(px);
+    ParallelRows(height, [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = 0; x < width; ++x) {
+                std::array<float, 4> sum{};
+                for (int ky = -r; ky <= r; ++ky)
+                    for (int kx = -r; kx <= r; ++kx) {
+                        const float w = kernel[size_t(ky + r) * size + (kx + r)];
+                        const auto& p = pre[size_t(std::clamp(y + ky, 0, height - 1)) * width + std::clamp(x + kx, 0, width - 1)];
+                        for (int c = 0; c < 4; ++c)
+                            sum[c] += p[c] * w;
+                    }
+                px[size_t(y) * width + x] = Straight(sum);
+            }
+    });
+}
+
+void ApplySmallBlur(std::vector<Rgba>& px, int width, int height, SmallBlur kind)
+{
+    // Blur: the 3 x 3 binomial (a small Gaussian); Blur More: the 5 x 5 one. Soften and Soften More keep the pixel
+    // itself weighted more, so they blur less.
+    static const std::vector<float> blur = [] {
+        std::vector<float> k;
+        for (int y : {1, 2, 1})
+            for (int x : {1, 2, 1})
+                k.push_back(float(x * y) / 16);
+        return k;
+    }();
+    static const std::vector<float> blurMore = [] {
+        std::vector<float> k;
+        for (int y : {1, 4, 6, 4, 1})
+            for (int x : {1, 4, 6, 4, 1})
+                k.push_back(float(x * y) / 256);
+        return k;
+    }();
+    static const std::vector<float> soften{1 / 20.f, 1 / 20.f, 1 / 20.f, 1 / 20.f, 12 / 20.f, 1 / 20.f, 1 / 20.f, 1 / 20.f, 1 / 20.f};
+    static const std::vector<float> softenMore{1 / 20.f, 2 / 20.f, 1 / 20.f, 2 / 20.f, 8 / 20.f, 2 / 20.f, 1 / 20.f, 2 / 20.f, 1 / 20.f};
+    switch (kind) {
+    case SmallBlur::Blur: Convolve(px, width, height, blur, 3); break;
+    case SmallBlur::BlurMore: Convolve(px, width, height, blurMore, 5); break;
+    case SmallBlur::Soften: Convolve(px, width, height, soften, 3); break;
+    case SmallBlur::SoftenMore: Convolve(px, width, height, softenMore, 3); break;
+    }
+}
+
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn)
 {
     std::vector<Rgba> result = original;

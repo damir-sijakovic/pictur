@@ -21,6 +21,30 @@ void GaussianBlur(std::vector<Rgba>& px, int width, int height, double radius, b
 using GpuGaussianBlurFn = bool (*)(std::vector<Rgba>& px, int width, int height, double radius, bool clampEdges);
 void SetGpuGaussianBlur(GpuGaussianBlurFn fn);
 
+// Effects > Blur > Motion Blur: each pixel the average of the picture along a straight line through it, 'length'
+// pixels long (1..100, half each way), at 'angle' degrees clockwise from straight up: the streak a camera moving that
+// way leaves. Samples between pixels are interpolated (so any angle is smooth), on colours premultiplied by alpha;
+// past the edges the edge pixels repeat.
+void MotionBlur(std::vector<Rgba>& px, int width, int height, double angle, double length);
+// The GPU's Motion Blur, as for Gaussian Blur.
+using GpuMotionBlurFn = bool (*)(std::vector<Rgba>& px, int width, int height, double angle, double length);
+void SetGpuMotionBlur(GpuMotionBlurFn fn);
+
+// Effects > Blur > Average: each pixel the plain average of the square of 'aperture' pixels (odd, 3..31) around it
+// (a box blur), on colours premultiplied by alpha; past the edges the edge pixels repeat.
+void BoxBlur(std::vector<Rgba>& px, int width, int height, int aperture);
+// Effects > Blur > Blur, Blur More, Soften, Soften More: a small fixed kernel (3 x 3 or 5 x 5).
+enum class SmallBlur { Blur, BlurMore, Soften, SoftenMore };
+void ApplySmallBlur(std::vector<Rgba>& px, int width, int height, SmallBlur kind);
+// A size x size kernel (odd, up to 5; weights row by row, summing to 1) over the picture, premultiplied, edges
+// repeated.
+void Convolve(std::vector<Rgba>& px, int width, int height, const std::vector<float>& kernel, int size);
+// The GPU's versions, as for Gaussian Blur.
+using GpuBoxBlurFn = bool (*)(std::vector<Rgba>& px, int width, int height, int aperture);
+using GpuConvolveFn = bool (*)(std::vector<Rgba>& px, int width, int height, const std::vector<float>& kernel, int size);
+void SetGpuBoxBlur(GpuBoxBlurFn fn);
+void SetGpuConvolve(GpuConvolveFn fn);
+
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.
 IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);

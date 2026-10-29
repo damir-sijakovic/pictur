@@ -170,13 +170,13 @@
     <mi cmd="fx.user" icon="adjustments-cog"><u>U</u>ser Defined...</mi>
 </div>
 <div class="menu" id="m-fx-blur">
-    <mi cmd="fx.blur.average" disabled="1"><u>A</u>verage...</mi>
-    <mi cmd="fx.blur.blur" disabled="1"><u>B</u>lur</mi>
-    <mi cmd="fx.blur.more" disabled="1">B<u>l</u>ur More</mi>
+    <mi cmd="fx.blur.average" status="Blur the image: each pixel the average of the square around it."><u>A</u>verage...</mi>
+    <mi cmd="fx.blur.blur" status="Blur the image a little."><u>B</u>lur</mi>
+    <mi cmd="fx.blur.more" status="Blur the image more.">B<u>l</u>ur More</mi>
     <mi cmd="fx.blur.gaussian"><u>G</u>aussian Blur...</mi>
-    <mi cmd="fx.blur.motion" disabled="1"><u>M</u>otion Blur...</mi>
-    <mi cmd="fx.blur.soften" disabled="1"><u>S</u>often</mi>
-    <mi cmd="fx.blur.softenmore" disabled="1">So<u>f</u>ten More</mi>
+    <mi cmd="fx.blur.motion" status="Blur the image as if it or the camera moved, along a direction."><u>M</u>otion Blur...</mi>
+    <mi cmd="fx.blur.soften" status="Soften the image a little."><u>S</u>often</mi>
+    <mi cmd="fx.blur.softenmore" status="Soften the image more.">So<u>f</u>ten More</mi>
 </div>
 <div class="menu" id="m-fx-sharpen">
     <mi cmd="fx.sharpen.sharpen" disabled="1"><u>S</u>harpen</mi>

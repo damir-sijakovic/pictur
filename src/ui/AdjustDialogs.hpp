@@ -121,7 +121,7 @@ private:
     std::string presetDir_, userPresetDir_;
     std::string presetShown_;      // the preset list's value last seen
     bool presetApplied_ = false;   // the values just changed by a preset (it stays chosen)
-    bool dialDrag_ = false;
+    Rml::Element* dialDrag_ = nullptr; // the dial being dragged
     unsigned cutoutShadow_ = 0x000000, cutoutInterior_ = 0xFFFFFF;
     std::vector<uint8_t> previewSelection_; // Chisel: the selection scaled as the preview (empty: no selection)
     // Channel Mixer: the fields show one output channel's settings (or the monochrome ones).

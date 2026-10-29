@@ -168,7 +168,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"adj.hsl", "dlg-adj-hsl"}, {"adj.huemap", "dlg-adj-huemap"}, {"adj.levels", "dlg-adj-levels"}, {"adj.rgb", "dlg-adj-rgb"},
         {"adj.threshold", "dlg-adj-threshold"}, {"col.colorize", "dlg-adj-colorize"},
         {"col.posterize", "dlg-adj-posterize"}, {"col.solarize", "dlg-adj-solarize"},
-        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.3d.shadow", "dlg-fx-shadow"},
+        {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.blur.motion", "dlg-fx-motion"}, {"fx.blur.average", "dlg-fx-average"}, {"fx.3d.shadow", "dlg-fx-shadow"},
         {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -417,6 +417,22 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
 
 bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
 {
+    if (dialog == "dlg-fx-average") {
+        // Odd sizes only: an even one counts as the next odd size up.
+        const int aperture = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("av-size")) | 1, 3, 31);
+        fn = [aperture](std::vector<doc::Rgba>& px, int w, int h) { doc::BoxBlur(px, w, h, aperture); };
+        return true;
+    }
+    if (dialog == "dlg-fx-motion") {
+        auto value = [&](const char* id, double lo, double hi, double fallback) {
+            auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+            const std::string v = b ? b->GetValue() : std::string();
+            return v.empty() ? fallback : std::clamp(std::atof(v.c_str()), lo, hi);
+        };
+        const double angle = value("mb-angle", -100000, 100000, 0), length = value("mb-int", 1, 100, 10);
+        fn = [angle, length](std::vector<doc::Rgba>& px, int w, int h) { doc::MotionBlur(px, w, h, angle, length); };
+        return true;
+    }
     if (dialog == "dlg-fx-gaussian") {
         // As PSP's: one radius (the bell curve's standard deviation).
         auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("gb-radius"));
@@ -1111,7 +1127,7 @@ void AdjustDialogs::DeleteBevelPreset()
 
 void AdjustDialogs::SetDialAngle(float x, float y)
 {
-    Rml::Element* dial = doc_->GetElementById("ib-dial");
+    Rml::Element* dial = dialDrag_;
     if (!dial)
         return;
     const Rml::Vector2f p = Pos(dial), s = Size(dial);
@@ -1120,7 +1136,7 @@ void AdjustDialogs::SetDialAngle(float x, float y)
         return;
     // Degrees clockwise from the top.
     const int angle = (int(std::lround(std::atan2(dx, -dy) * 180 / std::numbers::pi)) + 360) % 360;
-    if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ib-angle")))
+    if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(Attr(dial, "for"))))
         b->SetValue(std::to_string(angle));
 }
 
@@ -1278,7 +1294,7 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
         if (dialog == "dlg-fx-shadow" || dialog == "dlg-fx-pattern") {
-            static const std::pair<const char*, const char*> defaults[] = {{"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"pg-size", "16"}, {"pg-angle", "0"}};
+            static const std::pair<const char*, const char*> defaults[] = {{"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"pg-size", "16"}, {"pg-angle", "0"}, {"mb-angle", "0"}, {"mb-int", "10"}};
             if (dialog == "dlg-fx-shadow")
                 SetShadowColor(0x000000);
             for (const char* id : {"pg-type"})
@@ -1375,7 +1391,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -1628,6 +1644,12 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
     mouseX_ = x;
     mouseY_ = y;
     Rml::Element* target = event.GetTargetElement();
+    // A dial (paint="bevel-dial", its angle box named by for=""): clicking or dragging aims it.
+    if (Attr(target, "paint") == "bevel-dial") {
+        dialDrag_ = target;
+        SetDialAngle(x, y);
+        return true;
+    }
     // A preview: dragging it moves the view.
     if (!whole_ && target->IsClassSet("adj-preview") && !preview_.empty()) {
         panning_ = true;
@@ -1653,11 +1675,7 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
             return true;
         }
         shapes->SetClass("shown", false);
-        if (target->GetId() == "ib-dial") {
-            dialDrag_ = true;
-            SetDialAngle(x, y);
-            return true;
-        }
+
     }
     // Levels markers: the nearest one follows the mouse.
     if (target->GetAttribute<Rml::String>("paint", "") == "levels-bar" && levelsShown_ >= 0) {
@@ -1730,7 +1748,7 @@ void AdjustDialogs::OnMouseMove(float x, float y)
 void AdjustDialogs::OnMouseUp()
 {
     panning_ = false;
-    dialDrag_ = false;
+    dialDrag_ = nullptr;
     drag_ = nullptr;
     levelsDrag_ = nullptr;
     if (curveDrag_)
@@ -1831,9 +1849,14 @@ void AdjustDialogs::Update(const std::string& dialog)
                     del->SetAttribute("disabled", "");
             }
         }
-        // The dial shows the angle box's angle.
-        if (Rml::Element* dial = doc_->GetElementById("ib-dial"))
-            if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ib-angle")))
+
+    }
+    // Dials show their angle box's angle.
+    {
+        Rml::ElementList all;
+        root->QuerySelectorAll(all, "[paint=bevel-dial]");
+        for (Rml::Element* dial : all)
+            if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(Attr(dial, "for"))))
                 if (dial->GetAttribute<Rml::String>("angle", "") != b->GetValue())
                     dial->SetAttribute("angle", b->GetValue());
     }
