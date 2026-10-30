@@ -395,6 +395,7 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
         retouch_.reset();
         tube_.reset();
         art_.reset();
+        oil_.reset();
         target_ = nullptr;
     }
     if (strokeEndImage_ == image)
@@ -808,7 +809,7 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
 
     // HTML and vector layers' pixels come from their markup: no painting on them.
     static const char* const kPixelTools[] = {"deform", "mover", "paintbrush", "clone", "replacer", "retouch", "scratch", "eraser", "tube",
-        "airbrush", "artbrush", "fill"};
+        "airbrush", "artbrush", "oilbrush", "fill"};
     if (d.Current().kind != doc::LayerKind::Raster && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
         const doc::LayerKind kind = d.Current().kind;
         host_.status(std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
@@ -1055,6 +1056,24 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
         action_ = Action::Stroke;
         return true;
     }
+    if (id == "oilbrush") {
+        // The left button paints the foreground colour, the right the background.
+        doc::OilBrushSettings s;
+        s.natural = ReadSelect("opt-oilmix", 0) == 0;
+        s.size = ReadNum("opt-size", 30);
+        s.bristles = ReadNum("opt-bristles", 50);
+        s.pressure = ReadNum("opt-pressure", 50);
+        s.wetness = ReadNum("opt-wetness", 60);
+        s.relief = ReadNum("opt-relief", 50);
+        s.color = doc::Rgba::FromRgb(rightButton_ ? host_.background() : host_.foreground());
+        d.BeginEdit();
+        oil_ = std::make_unique<doc::OilStroke>(d, s);
+        strokeName_ = "Oil Brush";
+        oil_->MoveTo(startImage_.x, startImage_.y);
+        lastDab_ = now_;
+        action_ = Action::Stroke;
+        return true;
+    }
     if (id == "artbrush") {
         // The left button paints the foreground colour, the right the background; Squares fill with the other.
         doc::ArtBrushSettings s;
@@ -1256,6 +1275,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
             tube_->LineTo(ip.x, ip.y, now_);
         if (art_)
             art_->LineTo(ip.x, ip.y);
+        if (oil_)
+            oil_->LineTo(ip.x, ip.y);
         break;
     default:
         break;
@@ -1266,14 +1287,21 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 
 void CanvasController::OnMouseUp()
 {
-    if ((stroke_ || retouch_ || tube_ || art_) && target_) {
+    if ((stroke_ || retouch_ || tube_ || art_ || oil_) && target_) {
         strokeEndImage_ = target_;
         strokeEnd_ = lastImage_;
-        target_->doc->EndEdit(strokeName_, stroke_ ? stroke_->Changed() : retouch_ ? retouch_->Changed() : tube_ ? tube_->Changed() : art_->Changed());
+        if (oil_)
+            oil_->Finish(); // the paint settles before the step is recorded
+        target_->doc->EndEdit(strokeName_, stroke_   ? stroke_->Changed()
+                                            : retouch_ ? retouch_->Changed()
+                                            : tube_    ? tube_->Changed()
+                                            : art_     ? art_->Changed()
+                                                       : oil_->Changed());
         stroke_.reset();
         retouch_.reset();
         tube_.reset();
         art_.reset();
+        oil_.reset();
         host_.documentChanged();
     }
     const float dragged = std::hypot(lastMouse_.x - startMouse_.x, lastMouse_.y - startMouse_.y);
@@ -2602,6 +2630,11 @@ void CanvasController::Update(double now)
     if (action_ == Action::Airbrush && stroke_ && target_) {
         const Rml::Vector2f ip = windows_.ToImage(target_, lastMouse_);
         SprayTo({ip.x, ip.y});
+    }
+    // Oil Brush: the bristles and the paint move on, 60 steps a second.
+    if (oil_ && target_ && action_ == Action::Stroke) {
+        oil_->Advance(std::clamp(now - lastDab_, 0.0, 0.1));
+        lastDab_ = now;
     }
     // Art Brush: Ribbon's followers and Spray go on while the button is held.
     if (art_ && target_ && action_ == Action::Stroke) {

@@ -14,7 +14,7 @@ class Event;
 namespace pictur::ui {
 
 enum class ToolKind { Arrow, Zoom, Deform, Crop, Mover, Selection, Freehand, MagicWand, Dropper, Brush, Retouch, Eraser, Tube, Fill, Text, Draw, Shapes, Object,
-    ScratchRemover, ArtBrush };
+    ScratchRemover, ArtBrush, OilBrush };
 
 struct Tool {
     const char* id;

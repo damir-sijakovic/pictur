@@ -90,6 +90,7 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
         {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
+        {"oilbrush", "Oil Brush", "palette", "Paint with wet oil paint: the bristles lay it and push it around, colours mix as paint does.", ToolKind::OilBrush},
         {"artbrush", "Art Brush", "boom", "Paint with generative brushes: sketchy, shaded, fur, web, ribbon, crayon, ink, marker...", ToolKind::ArtBrush},
         {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill},
         {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
@@ -437,6 +438,13 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             extra = R"(<div style="height: 30px;"/><div class="optrow" style="justify-content: center;">)" + Num("opt-tolerance", "Tolerance:", 20, 0, 200) + "</div>";
         break;
     }
+    case ToolKind::OilBrush:
+        // After Fluid Paint: how the colours mix, the brush, and the paint.
+        page = Row(Combo("opt-oilmix", "Mixing:", {"Natural (as paint)", "Digital (RGB)"}, 0, 166)) +
+            Row(Num("opt-size", "Size:", 30, 4, 200) + Num("opt-bristles", "Bristles:", 50, 10, 100)) +
+            Row(Num("opt-pressure", "Pressure:", 50, 0, 100) + Num("opt-wetness", "Wetness:", 60, 0, 100)) +
+            Row(Num("opt-relief", "Relief:", 50, 0, 100) + R"(<div class="optcell"/>)") + R"(<div style="height: 8px;"/>)";
+        break;
     case ToolKind::ArtBrush: {
         // The brush type, its size (how far its marks reach and how wide) and opacity.
         std::string kinds = R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Brush:</div><select id="opt-artkind">)";
