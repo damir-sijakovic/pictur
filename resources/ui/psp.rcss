@@ -347,6 +347,7 @@ select selectbox option:hover, select selectbox option:checked:hover { backgroun
 }
 .button.default { bevel: default; }
 .button:active { bevel: pressed; padding-top: 5px; padding-left: 1px; }
+.button.scratch-box.on { bevel: pressed; }
 
 fieldset {
     display: block;

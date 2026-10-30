@@ -84,8 +84,8 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"clone", "Clone Brush", "rubber-stamp", "Right click to set the source, then paint with the left button.", ToolKind::Brush},
         {"replacer", "Color Replacer", "replace", "Replace the background color with the foreground color.", ToolKind::Brush},
         {"retouch", "Retouch", "hand-finger", "Retouch the image: lighten, darken, soften, sharpen, smudge...", ToolKind::Retouch},
-        // PSP's Scratch Remover: being written (a placeholder for now).
-        {"scratch", "Scratch Remover", "bandage", "Remove scratches and other flaws (not available yet).", ToolKind::ScratchRemover},
+        // PSP's Scratch Remover: a box dragged along a flaw, filled from the picture around it.
+        {"scratch", "Scratch Remover", "bandage", "Remove scratches and other flaws: drag a box along one.", ToolKind::ScratchRemover},
         {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
         {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
@@ -436,7 +436,15 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         break;
     }
     case ToolKind::ScratchRemover:
-        page = R"(<div style="height: 60px;"/><div style="text-align: center; color: #808080;">The Scratch Remover is being written.</div><div style="height: 70px;"/>)";
+        // As PSP's: the box's width, and its ends (square or pointed).
+        page = R"(<div style="height: 16px;"/><div class="optrow" style="justify-content: center;">)" + Num("opt-width", "Width:", 20, 1, 200) + "</div>" +
+            R"(<div style="height: 14px;"/><div style="text-align: center;">Selection boxes:</div>)"
+            R"(<div id="opt-scratchbox" class="valuebox" value="0" style="display: none;"/>)"
+            R"(<div class="optrow" style="justify-content: center; margin-top: 6px;"><div class="button scratch-box" box="0" paint="scratch-box" )"
+            R"(style="width: 64px; height: 24px;" tip="Square ends" status="A box with square ends."/></div>)"
+            R"(<div class="optrow" style="justify-content: center; margin-top: 6px;"><div class="button scratch-box" box="1" paint="scratch-box" )"
+            R"(style="width: 64px; height: 24px;" tip="Pointed ends" status="A box with pointed ends, for scratches in corners."/></div>)"
+            R"(<div style="height: 14px;"/>)";
         break;
     case ToolKind::Retouch: {
         // As in PSP: the brush, then Build up (always off for retouching) beside the retouch mode.
@@ -526,7 +534,7 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     };
     // Reset for the tools with settings (not those with only buttons or the crop rectangle's live values).
     const bool reset = t.kind != ToolKind::Arrow && t.kind != ToolKind::Zoom && t.kind != ToolKind::Deform && t.kind != ToolKind::Mover &&
-        t.kind != ToolKind::Object && t.kind != ToolKind::Crop && t.kind != ToolKind::ScratchRemover;
+        t.kind != ToolKind::Object && t.kind != ToolKind::Crop;
     return Tabs(tabs, shown, reset) + pageRml("main", page) + (extra.empty() ? "" : pageRml("extra", extra)) +
         (import.empty() ? "" : pageRml("import", import)) + pageRml("cursor", cursorPage);
 }
@@ -603,6 +611,13 @@ void ToolOptions::SetNumEditNumber(Rml::Element* ne, double value)
 
 void ToolOptions::SyncPreview()
 {
+    // Scratch Remover: the box button chosen shows pressed.
+    if (Rml::Element* box = doc_->GetElementById("opt-scratchbox")) {
+        Rml::ElementList buttons;
+        doc_->GetElementsByClassName(buttons, "scratch-box");
+        for (Rml::Element* b : buttons)
+            b->SetClass("on", Attr(b, "box") == Attr(box, "value", "0"));
+    }
     Rml::Element* preview = doc_->GetElementById("opt-preview");
     if (!preview)
         return;
@@ -736,6 +751,13 @@ bool ToolOptions::OnClick(Rml::Event& event)
                 Db().Remove(key);
         current_ = nullptr;
         Select(id);
+        return true;
+    }
+    if (Rml::Element* button = ClosestClass(target, "scratch-box")) {
+        if (Rml::Element* box = doc_->GetElementById("opt-scratchbox"))
+            box->SetAttribute("value", Attr(button, "box", "0"));
+        SyncPreview();
+        Capture();
         return true;
     }
     if (target->GetId() == "opt-tube" || target->GetId() == "opt-tube-drop") {

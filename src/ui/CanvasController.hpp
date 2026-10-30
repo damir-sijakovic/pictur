@@ -138,7 +138,7 @@ public:
 private:
     bool Press(Rml::Element* target, int button, bool shift, bool ctrl, Rml::Vector2f mouse);
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide, Scratch };
     double antsDrawnAt_ = -1;               // the frame time marching ants were last drawn at
     int floatStartX_ = 0, floatStartY_ = 0; // a floating selection's top-left corner when its move began
 
@@ -228,11 +228,16 @@ private:
     // An SVG element (image coordinates) painted onto the current raster layer, through the selection (undoable).
     bool PaintSvgOnLayer(doc::Document& d, const std::string& element, bool aa, const char* undoName);
     doc::PointF shapeEnd_{};
+    // Scratch Remover: the box's far end while it is dragged out; its outline (image pixels); removing the scratch.
+    doc::PointF scratchEnd_{};
+    std::vector<doc::PointF> ScratchOutline() const;
+    void RemoveScratch();
     bool shapeSquare_ = false; // Shift held at the press: the box stays square
 
     doc::BrushSettings ReadBrush() const;
     int ReadNum(const char* id, int fallback) const;
     int ReadSelect(const char* id, int fallback) const;
+    std::string ReadValue(const char* id, const char* fallback) const; // a value box's value
     bool ReadCheck(const char* id, bool fallback) const;
     void PickColor(Rml::Vector2f mouse, bool background);
     void PanOverview(Rml::Vector2f mouse);

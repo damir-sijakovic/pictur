@@ -249,6 +249,29 @@ void RegisterPainters(NvgRenderer& renderer)
     // Tool Options brush preview: the real brush tip, black on white, shrunk when it does not fit.
     // Styles swatch corner: a black right triangle filling the top-right half of the box, outlined in white
     // so it shows on dark colours.
+    // Scratch Remover's box buttons: a box with square ends (box="0") or pointed ends.
+    renderer.SetPainter("scratch-box", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const bool pointed = el->GetAttribute<Rml::String>("box", "0") == "1";
+        const float cx = std::round(r.x + r.w / 2), cy = std::round(r.y + r.h / 2), hw = 20, hh = 5;
+        nvgBeginPath(vg);
+        if (pointed) {
+            nvgMoveTo(vg, cx - hw - hh, cy + 0.5f);
+            nvgLineTo(vg, cx - hw + 0.5f, cy - hh + 0.5f);
+            nvgLineTo(vg, cx + hw + 0.5f, cy - hh + 0.5f);
+            nvgLineTo(vg, cx + hw + hh + 1, cy + 0.5f);
+            nvgLineTo(vg, cx + hw + 0.5f, cy + hh + 0.5f);
+            nvgLineTo(vg, cx - hw + 0.5f, cy + hh + 0.5f);
+            nvgClosePath(vg);
+        } else {
+            nvgRect(vg, cx - hw + 0.5f, cy - hh + 0.5f, 2 * hw, 2 * hh);
+        }
+        nvgFillColor(vg, nvgRGB(192, 192, 192));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    });
+
     renderer.SetPainter("corner-arrow", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         const float x0 = std::round(r.x), y0 = std::round(r.y), x1 = std::round(r.Right()), y1 = std::round(r.Bottom());
         nvgBeginPath(vg);

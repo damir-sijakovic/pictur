@@ -1,4 +1,5 @@
 #include "ui/CanvasController.hpp"
+#include "doc/Inpaint.hpp"
 
 #include "gfx/ShapeLibrary.hpp"
 #include "gfx/SvgDraw.hpp"
@@ -218,6 +219,8 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     }
     if (pointsImage_ == image && !points_.empty())
         DrawAntsPolygon(vg, r, image->zoom, points_, action_ == Action::Select);
+    if (action_ == Action::Scratch && target_ == image)
+        DrawAntsPolygon(vg, r, image->zoom, ScratchOutline(), true);
     if (cropImage_ == image && !crop_.Empty() && tools_.Current().kind == ToolKind::Crop) {
         const std::vector<doc::PointF> box{{float(crop_.x0), float(crop_.y0)}, {float(crop_.x1), float(crop_.y0)},
             {float(crop_.x1), float(crop_.y1)}, {float(crop_.x0), float(crop_.y1)}};
@@ -426,6 +429,12 @@ int CanvasController::ReadSelect(const char* id, int fallback) const
         return v.empty() ? fallback : std::atoi(v.c_str());
     }
     return fallback;
+}
+
+std::string CanvasController::ReadValue(const char* id, const char* fallback) const
+{
+    Rml::Element* el = doc_->GetElementById(id);
+    return el ? Attr(el, "value", fallback) : std::string(fallback);
 }
 
 bool CanvasController::ReadCheck(const char* id, bool fallback) const
@@ -823,6 +832,12 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
             return true;
         return StartDraw(image, startImage_, shift);
     }
+    if (id == "scratch") {
+        // Scratch Remover: drag a box along the scratch; letting go fills it from around it.
+        scratchEnd_ = {startImage_.x, startImage_.y};
+        action_ = Action::Scratch;
+        return true;
+    }
     if (id == "shapes") {
         // Preset Shapes: drag a box from corner to corner (Shift keeps it square).
         shapeEnd_ = {startImage_.x, startImage_.y};
@@ -1187,6 +1202,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     case Action::Draw:
         DragDraw(ip);
         break;
+    case Action::Scratch:
+        scratchEnd_ = {ip.x, ip.y};
+        break;
     case Action::Shape: {
         shapeEnd_ = {ip.x, ip.y};
         if (shapeSquare_) {
@@ -1257,6 +1275,8 @@ void CanvasController::OnMouseUp()
     }
     if (action_ == Action::Shape && target_)
         CommitShape();
+    if (action_ == Action::Scratch && target_)
+        RemoveScratch();
     if (action_ == Action::Draw)
         EndDrag();
     if (action_ == Action::Guide && target_) {
@@ -2798,6 +2818,57 @@ void CanvasController::CancelDeform()
     }
     deform_ = {};
     action_ = Action::None;
+    host_.documentChanged();
+}
+
+std::vector<doc::PointF> CanvasController::ScratchOutline() const
+{
+    const float x0 = startImage_.x, y0 = startImage_.y, x1 = scratchEnd_.x, y1 = scratchEnd_.y;
+    const float len = std::hypot(x1 - x0, y1 - y0);
+    const float ux = len > 0 ? (x1 - x0) / len : 1, uy = len > 0 ? (y1 - y0) / len : 0;
+    const float half = float(std::max(1, ReadNum("opt-width", 20))) / 2;
+    const float nx = -uy * half, ny = ux * half;
+    if (ReadValue("opt-scratchbox", "0") == "1")
+        return {{x0 - ux * half, y0 - uy * half}, {x0 + nx, y0 + ny}, {x1 + nx, y1 + ny}, {x1 + ux * half, y1 + uy * half}, {x1 - nx, y1 - ny}, {x0 - nx, y0 - ny}};
+    return {{x0 + nx, y0 + ny}, {x1 + nx, y1 + ny}, {x1 - nx, y1 - ny}, {x0 - nx, y0 - ny}};
+}
+
+void CanvasController::RemoveScratch()
+{
+    doc::Document& d = *target_->doc;
+    const int w = d.Width(), h = d.Height();
+    std::vector<uint8_t> mask = doc::ScratchBox(w, h, startImage_.x, startImage_.y, scratchEnd_.x, scratchEnd_.y, float(std::max(1, ReadNum("opt-width", 20))),
+        ReadValue("opt-scratchbox", "0") == "1");
+    // Only inside the selection, and only on the layer's own pixels when its transparency is locked.
+    doc::Layer& layer = d.Current();
+    doc::IRect changed;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            uint8_t& m = mask[size_t(y) * w + x];
+            if (!m)
+                continue;
+            m = uint8_t(m * d.SelectionAt(x, y) / 255);
+            if (layer.lockAlpha && layer.px[size_t(y) * w + x].a == 0)
+                m = 0;
+            if (m)
+                changed = changed.Union({x, y, x + 1, y + 1});
+        }
+    if (changed.Empty())
+        return;
+    d.BeginEdit();
+    const std::vector<uint8_t> alpha = [&] {
+        std::vector<uint8_t> a;
+        if (layer.lockAlpha || layer.background)
+            for (const doc::Rgba& p : layer.px)
+                a.push_back(p.a);
+        return a;
+    }();
+    doc::Inpaint(layer.px, w, h, mask);
+    if (!alpha.empty())
+        for (size_t i = 0; i < layer.px.size(); ++i)
+            layer.px[i].a = alpha[i];
+    d.Invalidate(changed);
+    d.EndEdit("Scratch Remover", changed);
     host_.documentChanged();
 }
 
