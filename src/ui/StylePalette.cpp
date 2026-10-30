@@ -440,13 +440,14 @@ void StylePalette::CloseFlyout()
             flyout->SetClass("shown", false);
 }
 
-bool StylePalette::UseSolidColor(bool background)
+bool StylePalette::UseSolidColor(bool background, bool keepTexture)
 {
     Style& s = Slot(background);
     TextureStyle& t = background ? bgTex_ : fgTex_;
-    const bool changed = s.kind != Kind::Color || t.on;
+    const bool changed = s.kind != Kind::Color || (t.on && !keepTexture);
     s.kind = Kind::Color;
-    t.on = false;
+    if (!keepTexture)
+        t.on = false;
     UpdateTextureSwatches();
     return changed;
 }

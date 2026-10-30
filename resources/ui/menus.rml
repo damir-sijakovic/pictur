@@ -209,17 +209,17 @@
     <mi cmd="fx.noise.filmgrain" status="Add grain as film has: clumped, strongest in the mid-tones.">Film <u>G</u>rain...</mi>
 </div>
 <div class="menu" id="m-fx-enhance">
-    <mi cmd="fx.photo.balance">Automatic C<u>o</u>lor Balance...</mi>
-    <mi cmd="fx.photo.contrast">Automatic <u>C</u>ontrast Enhancement...</mi>
-    <mi cmd="fx.photo.saturation">Automatic Sa<u>t</u>uration Enhancement...</mi>
+    <mi cmd="fx.photo.balance" status="Take out a colour cast and tone the picture warmer or cooler.">Automatic C<u>o</u>lor Balance...</mi>
+    <mi cmd="fx.photo.contrast" status="Stretch the picture to its own darkest and lightest.">Automatic <u>C</u>ontrast Enhancement...</mi>
+    <mi cmd="fx.photo.saturation" status="Bring dull colours up to a natural strength.">Automatic Sa<u>t</u>uration Enhancement...</mi>
     <sep/>
-    <mi cmd="fx.photo.deinterlace" disabled="1"><u>D</u>einterlace...</mi>
-    <mi cmd="fx.photo.jpeg"><u>J</u>PEG Artifact Removal...</mi>
-    <mi cmd="fx.photo.moire">Moiré <u>P</u>attern Removal...</mi>
+    <mi cmd="fx.photo.deinterlace" status="Rebuild every other line of a frame grabbed from video."><u>D</u>einterlace...</mi>
+    <mi cmd="fx.photo.jpeg" status="Smooth away the blocks and ringing of a heavily compressed JPEG."><u>J</u>PEG Artifact Removal...</mi>
+    <mi cmd="fx.photo.moire" status="Smooth away the patterns a scanned print shows.">Moiré <u>P</u>attern Removal...</mi>
     <sep/>
-    <mi cmd="fx.photo.scratches" disabled="1">Automatic Small <u>S</u>cratch Removal...</mi>
-    <mi cmd="fx.photo.clarify">C<u>l</u>arify...</mi>
-    <mi cmd="fx.photo.fade"><u>F</u>ade Correction...</mi>
+    <mi cmd="fx.photo.scratches" status="Fill in small scratches and specks.">Automatic Small <u>S</u>cratch Removal...</mi>
+    <mi cmd="fx.photo.clarify" status="Bring up local contrast: a hazy picture made clearer.">C<u>l</u>arify...</mi>
+    <mi cmd="fx.photo.fade" status="Restore the colours of a faded photo."><u>F</u>ade Correction...</mi>
     <mi cmd="fx.photo.manual" disabled="1"><u>M</u>anual Color Correction...</mi>
     <mi cmd="fx.photo.redeye">Red-e<u>y</u>e Removal...</mi>
 </div>

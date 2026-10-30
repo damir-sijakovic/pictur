@@ -66,9 +66,9 @@ public:
     void SaveState() const;
 
     const Style& Get(bool background) const { return background ? bg_ : fg_; }
-    // The foreground or background style made the plain colour, without a texture (the remote control's colours).
-    // Returns whether anything changed.
-    bool UseSolidColor(bool background);
+    // The foreground or background style made the plain colour, without a texture (the remote control's colours)
+    // unless keepTexture (Recent Colors). Returns whether anything changed.
+    bool UseSolidColor(bool background, bool keepTexture = false);
     void Swap();
     // What a painting tool paints with on a document: null when the style is a solid colour.
     // Gradients span the selection's bounds, or the whole image.

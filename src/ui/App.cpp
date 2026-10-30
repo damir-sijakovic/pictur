@@ -747,6 +747,11 @@ void App::LoadSettings()
     Checker().stripe1 = color("background.stripe1", Checker().stripe1);
     Checker().stripe2 = color("background.stripe2", Checker().stripe2);
     bg_ = color("colors.bg", bg_);
+    recentColors_.clear();
+    std::istringstream recent(db.Get("colors.recent", ""));
+    for (std::string hex; std::getline(recent, hex, ',');)
+        if (hex.size() == 6 && recentColors_.size() < 10)
+            recentColors_.push_back(unsigned(std::strtoul(hex.c_str(), nullptr, 16)));
     // 16 custom colours of the Color dialog, comma separated.
     windows_->LoadState();
     swatches_->Load();
@@ -803,6 +808,10 @@ void App::SaveSettings() const
     swatches_->SaveState();
     histogram_->SaveState();
     db.Set("colors.fg", std::format("{:06x}", fg_ & 0xFFFFFF));
+    std::string recent;
+    for (unsigned rgb : recentColors_)
+        recent += (recent.empty() ? "" : ",") + std::format("{:06x}", rgb & 0xFFFFFF);
+    db.Set("colors.recent", recent);
     db.Set("transparency.size", std::to_string(Checker().size));
     db.Set("transparency.light", std::format("{:06x}", Checker().light & 0xFFFFFF));
     db.Set("transparency.dark", std::format("{:06x}", Checker().dark & 0xFFFFFF));
@@ -1146,6 +1155,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             SaveSettings();
         } else if (cmd == "dialog.ok" && top == "dlg-palpick") {
             (pickBackground_ ? bg_ : fg_) = palettes_->Picked();
+            RememberColor(palettes_->Picked());
             CloseDialog();
             UpdateColors();
         } else if (cmd == "dialog.ok" && top == "dlg-paledit") {
@@ -1432,7 +1442,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || (cmd.starts_with("fx.photo.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
@@ -1478,7 +1488,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const std::vector<doc::Rgba> before = d.Current().px;
             return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallBlur(px, w, h, kind); }, backdrop);
         });
-    } else if (cmd.starts_with("adj.") || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || (cmd.starts_with("fx.tex.") && cmd != "fx.tex.emboss") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
+    } else if (cmd.starts_with("adj.") || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || (cmd.starts_with("fx.tex.") && cmd != "fx.tex.emboss") || (cmd.starts_with("fx.photo.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" ||
                cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither") {
         doc::Document* d = ActiveDocument();
@@ -1654,6 +1664,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "texture.swap") {
         styles_->SwapTextures();
         SaveSettings();
+    } else if (cmd == "color.other") {
+        // Recent Colors' Other...: the Color dialog for the same swatch.
+        if (TopDialog() == "dlg-recent")
+            CloseDialog();
+        styles_->UseSolidColor(recentBackground_, true);
+        ShowColorDialog(recentBackground_);
     } else if (cmd == "color.swap") {
         std::swap(fg_, bg_);
         styles_->Swap();
@@ -3365,9 +3381,44 @@ void App::ShowColorDialog(bool background)
     }
     colors_->Prepare("Color", background ? bg_ : fg_, [this, background](unsigned rgb) {
         (background ? bg_ : fg_) = rgb;
+        RememberColor(rgb);
         UpdateColors();
     });
     ShowDialog("dlg-color");
+}
+
+void App::RememberColor(unsigned rgb)
+{
+    rgb &= 0xFFFFFF;
+    recentColors_.erase(std::remove(recentColors_.begin(), recentColors_.end(), rgb), recentColors_.end());
+    recentColors_.insert(recentColors_.begin(), rgb);
+    if (recentColors_.size() > 10)
+        recentColors_.resize(10);
+}
+
+void App::ShowRecentColors(bool background)
+{
+    recentBackground_ = background;
+    for (size_t i = 0; i < 10; ++i)
+        if (Rml::Element* swatch = doc_->GetElementById(std::format("rc-{}", i))) {
+            const bool used = i < recentColors_.size();
+            swatch->SetClass("rc-empty", !used);
+            if (used) {
+                swatch->SetAttribute("rgb", std::format("{:06x}", recentColors_[i]));
+                swatch->SetProperty("background-color", Hex(recentColors_[i]));
+            } else {
+                swatch->RemoveAttribute("rgb");
+                swatch->RemoveProperty("background-color");
+            }
+        }
+    ShowDialog("dlg-recent");
+    // Beside the pointer (as PSP's), inside the window.
+    if (Rml::Element* dlg = doc_->GetElementById("dlg-recent")) {
+        const Rml::Vector2i dim = context_->GetDimensions();
+        const Rml::Vector2f s = Size(dlg);
+        SetPx(dlg, "left", std::round(std::clamp(mouse_.x - s.x - 4, 0.f, std::max(0.f, float(dim.x) - s.x))));
+        SetPx(dlg, "top", std::round(std::clamp(mouse_.y - 10, 0.f, std::max(0.f, float(dim.y) - s.y))));
+    }
 }
 
 // ---- events ------------------------------------------------------------------
@@ -3393,9 +3444,31 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // Recent Colors: a colour chosen for the swatch it was opened from, as a solid colour.
+    if (TopDialog() == "dlg-recent") {
+        if (Rml::Element* swatch = ClosestClass(target, "rc-swatch"); swatch && swatch->HasAttribute("rgb")) {
+            const unsigned rgb = unsigned(std::strtoul(Attr(swatch, "rgb").c_str(), nullptr, 16));
+            CloseDialog();
+            (recentBackground_ ? bg_ : fg_) = rgb;
+            styles_->UseSolidColor(recentBackground_, true);
+            RememberColor(rgb);
+            UpdateColors();
+            event.StopPropagation();
+            return;
+        }
+    }
+    // Right-clicking the foreground or background swatch: Recent Colors.
+    if (event.GetParameter<int>("button", 0) == 1 && dialogs_.empty() && !ClosestClass(target, "arrow"))
+        for (Rml::Element* e = target; e; e = e->GetParentNode())
+            if (const std::string id = e->GetId(); id == "cp-fg-style" || id == "cp-fg-small" || id == "cp-bg-style" || id == "cp-bg-small") {
+                ShowRecentColors(id == "cp-bg-style" || id == "cp-bg-small");
+                event.StopPropagation();
+                return;
+            }
     // Color Palette: left click picks the foreground, right click the background.
     if (const int c = swatches_->ColorAt(target, mouse_); c >= 0) {
         (event.GetParameter<int>("button", 0) == 1 ? bg_ : fg_) = unsigned(c);
+        RememberColor(unsigned(c));
         UpdateColors();
         event.StopPropagation();
         return;
@@ -3442,6 +3515,7 @@ void App::OnMouseDown(Rml::Event& event)
         HslFieldColor((mouse_.x - p.x) / std::max(1.f, s.x - 1), (mouse_.y - p.y) / std::max(1.f, s.y), rgb);
         const unsigned c = unsigned(rgb[0]) << 16 | unsigned(rgb[1]) << 8 | rgb[2];
         (event.GetParameter<int>("button", 0) == 1 ? bg_ : fg_) = c;
+        RememberColor(c);
         UpdateColors();
     }
 }

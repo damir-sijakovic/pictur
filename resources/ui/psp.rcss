@@ -743,6 +743,9 @@ textarea.text { bevel: sunken; background-color: $window; color: $windowtext; pa
 #gg-body > div, #gg-body > input, #gg-body > fieldset, #gg-body > select,
 #gp-body > div, #gp-body > input, #gp-body > fieldset { position: absolute; }
 .gg-swatch { bevel: sunken; }
+#dlg-recent .dbody > div { position: absolute; }
+.rc-swatch.rc-empty { background-color: transparent; }
+.rc-sep { height: 2px; bevel: sunken; }
 
 /* ---- Text Entry ------------------------------------------------------------------- */
 #te-body > div, #te-body > input, #te-body > fieldset, #te-body > select { position: absolute; }

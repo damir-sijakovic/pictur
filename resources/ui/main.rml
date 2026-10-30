@@ -3520,6 +3520,247 @@
     </div>
 </div>
 
+<!-- Right-clicking the foreground or background swatch, as PSP's Recent Colors: ten basic colours, the ten last chosen,
+     and Other... for the Color dialog -->
+<div class="dialog active" id="dlg-recent" style="width: 172px;">
+    <div class="caption"><div class="ctitle">Recent Colors</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody" style="position: relative; height: 176px; padding: 0;">
+        <div class="gg-swatch rc-swatch" rgb="ff0000" style="left: 10px; top: 10px; width: 24px; height: 20px; background-color: #ff0000;"/>
+        <div class="gg-swatch rc-swatch" rgb="00ff00" style="left: 42px; top: 10px; width: 24px; height: 20px; background-color: #00ff00;"/>
+        <div class="gg-swatch rc-swatch" rgb="0000ff" style="left: 74px; top: 10px; width: 24px; height: 20px; background-color: #0000ff;"/>
+        <div class="gg-swatch rc-swatch" rgb="808080" style="left: 106px; top: 10px; width: 24px; height: 20px; background-color: #808080;"/>
+        <div class="gg-swatch rc-swatch" rgb="c0c0c0" style="left: 138px; top: 10px; width: 24px; height: 20px; background-color: #c0c0c0;"/>
+        <div class="gg-swatch rc-swatch" rgb="00ffff" style="left: 10px; top: 38px; width: 24px; height: 20px; background-color: #00ffff;"/>
+        <div class="gg-swatch rc-swatch" rgb="ff00ff" style="left: 42px; top: 38px; width: 24px; height: 20px; background-color: #ff00ff;"/>
+        <div class="gg-swatch rc-swatch" rgb="ffff00" style="left: 74px; top: 38px; width: 24px; height: 20px; background-color: #ffff00;"/>
+        <div class="gg-swatch rc-swatch" rgb="000000" style="left: 106px; top: 38px; width: 24px; height: 20px; background-color: #000000;"/>
+        <div class="gg-swatch rc-swatch" rgb="ffffff" style="left: 138px; top: 38px; width: 24px; height: 20px; background-color: #ffffff;"/>
+        <div class="rc-sep" style="left: 6px; top: 66px; width: 160px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-0" style="left: 10px; top: 76px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-1" style="left: 42px; top: 76px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-2" style="left: 74px; top: 76px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-3" style="left: 106px; top: 76px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-4" style="left: 138px; top: 76px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-5" style="left: 10px; top: 104px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-6" style="left: 42px; top: 104px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-7" style="left: 74px; top: 104px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-8" style="left: 106px; top: 104px; width: 24px; height: 20px;"/>
+        <div class="gg-swatch rc-swatch rc-recent" id="rc-9" style="left: 138px; top: 104px; width: 24px; height: 20px;"/>
+        <div class="rc-sep" style="left: 6px; top: 132px; width: 160px;"/>
+        <div class="button" cmd="color.other" style="left: 82px; top: 144px; width: 80px; height: 22px;" status="Choose any colour in the Color dialog."><u>O</u>ther...</div>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Automatic Color Balance, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-autobalance" style="width: 410px;">
+    <div class="caption"><div class="ctitle">Automatic Color Balance</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 410px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 276px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 165px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 179px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 199px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 70px; top: 150px;"><u>S</u>trength:</div>
+        <div style="left: 70px; top: 168px;"><div class="numedit" id="ab-strength" value="30" min="0" max="100" style="width: 66px;" status="How much of the correction is made."/></div>
+        <div class="checkrow" style="left: 230px; top: 172px;" status="Take the whole colour cast out (else half of it)."><input type="checkbox" class="checkbox" id="ab-cast"/><span><u>R</u>emove color cast</span></div>
+        <fieldset style="left: 10px; top: 206px; width: 390px; height: 162px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Illuminant temperature</div></fieldset>
+        <div style="left: 92px; top: 226px;"><u>T</u>emperature:</div>
+        <input type="text" class="text" id="ab-temp" value="6500" style="left: 172px; top: 222px; width: 60px; height: 20px;"/>
+        <div style="left: 20px; top: 254px;">Warmer (orange)</div>
+        <div style="left: 316px; top: 254px;">Cooler (blue)</div>
+        <div class="trackbar" paint="trackbar" id="ab-temp-t" orient="h" side="before" min="2500" max="9300" value="6500" ticks="0" for="ab-temp" style="left: 20px; top: 272px; width: 370px; height: 22px;" status="The light the picture is toned for: lower is warmer."/>
+        <div style="left: 14px; top: 298px;">2500K</div>
+        <div style="left: 96px; top: 298px;">4200K</div>
+        <div style="left: 222px; top: 298px;">6500K</div>
+        <div style="left: 356px; top: 298px;">9300K</div>
+        <div style="left: 74px; top: 318px;">Fluorescent bulb</div>
+        <div style="left: 14px; top: 340px;">Incandescent bulb</div>
+        <div style="left: 218px; top: 340px;">Sunlight</div>
+        <div class="button default" cmd="dialog.ok" style="left: 64px; top: 374px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 148px; top: 374px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 232px; top: 374px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 318px; top: 373px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Automatic Contrast Enhancement, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-autocontrast" style="width: 440px;">
+    <div class="caption"><div class="ctitle">Automatic Contrast Enhancement</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 292px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 306px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 180px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 194px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 214px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 150px; width: 130px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Bias</div></fieldset>
+        <div class="checkrow" style="left: 20px; top: 166px;" status="Lighter or darker overall."><input type="radio" class="radio" paint="radio" name="ac-bias" value="0" id="ac-bias-0"/><span>Lighter</span></div>
+        <div class="checkrow" style="left: 20px; top: 188px;" status="Lighter or darker overall."><input type="radio" class="radio" paint="radio" name="ac-bias" value="1" id="ac-bias-1" checked=""/><span>Neutral</span></div>
+        <div class="checkrow" style="left: 20px; top: 210px;" status="Lighter or darker overall."><input type="radio" class="radio" paint="radio" name="ac-bias" value="2" id="ac-bias-2"/><span>Darker</span></div>
+        <fieldset style="left: 150px; top: 150px; width: 130px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Strength</div></fieldset>
+        <div class="checkrow" style="left: 160px; top: 166px;" status="How strong the change is."><input type="radio" class="radio" paint="radio" name="ac-strength" value="0" id="ac-strength-0" checked=""/><span>Normal</span></div>
+        <div class="checkrow" style="left: 160px; top: 188px;" status="How strong the change is."><input type="radio" class="radio" paint="radio" name="ac-strength" value="1" id="ac-strength-1"/><span>Mild</span></div>
+        <fieldset style="left: 290px; top: 150px; width: 140px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Appearance</div></fieldset>
+        <div class="checkrow" style="left: 300px; top: 166px;" status="How much contrast the result has."><input type="radio" class="radio" paint="radio" name="ac-look" value="0" id="ac-look-0"/><span>Flat</span></div>
+        <div class="checkrow" style="left: 300px; top: 188px;" status="How much contrast the result has."><input type="radio" class="radio" paint="radio" name="ac-look" value="1" id="ac-look-1" checked=""/><span>Natural</span></div>
+        <div class="checkrow" style="left: 300px; top: 210px;" status="How much contrast the result has."><input type="radio" class="radio" paint="radio" name="ac-look" value="2" id="ac-look-2"/><span>Bold</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 79px; top: 256px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 163px; top: 256px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 247px; top: 256px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 333px; top: 255px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Automatic Saturation Enhancement, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-autosat" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Automatic Saturation Enhancement</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 320px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 150px; width: 160px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Bias</div></fieldset>
+        <div class="checkrow" style="left: 20px; top: 166px;" status="How colourful the result is."><input type="radio" class="radio" paint="radio" name="as-bias" value="0" id="as-bias-0"/><span>Less colorful</span></div>
+        <div class="checkrow" style="left: 20px; top: 188px;" status="How colourful the result is."><input type="radio" class="radio" paint="radio" name="as-bias" value="1" id="as-bias-1" checked=""/><span>Normal</span></div>
+        <div class="checkrow" style="left: 20px; top: 210px;" status="How colourful the result is."><input type="radio" class="radio" paint="radio" name="as-bias" value="2" id="as-bias-2"/><span>More colorful</span></div>
+        <fieldset style="left: 230px; top: 150px; width: 160px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Strength</div></fieldset>
+        <div class="checkrow" style="left: 240px; top: 166px;" status="How strong the change is."><input type="radio" class="radio" paint="radio" name="as-strength" value="0" id="as-strength-0"/><span>Weak</span></div>
+        <div class="checkrow" style="left: 240px; top: 188px;" status="How strong the change is."><input type="radio" class="radio" paint="radio" name="as-strength" value="1" id="as-strength-1" checked=""/><span>Normal</span></div>
+        <div class="checkrow" style="left: 240px; top: 210px;" status="How strong the change is."><input type="radio" class="radio" paint="radio" name="as-strength" value="2" id="as-strength-2"/><span>Strong</span></div>
+        <div class="checkrow" style="left: 16px; top: 254px;" status="Change skin tones less."><input type="checkbox" class="checkbox" id="as-skin"/><span>S<u>k</u>intones present</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 284px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 284px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 284px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 283px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Deinterlace, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-deinterlace" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Deinterlace</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 270px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 100px; top: 150px; width: 142px; height: 70px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Scanlines to retain</div></fieldset>
+        <div class="checkrow" style="left: 112px; top: 168px;" status="Which lines of the picture are kept; the others are made from them."><input type="radio" class="radio" paint="radio" name="di-lines" value="0" id="di-lines-0" checked=""/><span><u>O</u>dd</span></div>
+        <div class="checkrow" style="left: 112px; top: 190px;" status="Which lines of the picture are kept; the others are made from them."><input type="radio" class="radio" paint="radio" name="di-lines" value="1" id="di-lines-1"/><span><u>E</u>ven</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 234px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 234px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 234px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 233px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > JPEG Artifact Removal, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-jpeg" style="width: 342px;">
+    <div class="caption"><div class="ctitle">JPEG Artifact Removal</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 310px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 150px; width: 140px; height: 112px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Strength</div></fieldset>
+        <div class="checkrow" style="left: 20px; top: 166px;" status="How strongly the artifacts are smoothed away."><input type="radio" class="radio" paint="radio" name="jp-strength" value="0" id="jp-strength-0"/><span>Low</span></div>
+        <div class="checkrow" style="left: 20px; top: 188px;" status="How strongly the artifacts are smoothed away."><input type="radio" class="radio" paint="radio" name="jp-strength" value="1" id="jp-strength-1" checked=""/><span>Normal</span></div>
+        <div class="checkrow" style="left: 20px; top: 210px;" status="How strongly the artifacts are smoothed away."><input type="radio" class="radio" paint="radio" name="jp-strength" value="2" id="jp-strength-2"/><span>High</span></div>
+        <div class="checkrow" style="left: 20px; top: 232px;" status="How strongly the artifacts are smoothed away."><input type="radio" class="radio" paint="radio" name="jp-strength" value="3" id="jp-strength-3"/><span>Maximum</span></div>
+        <fieldset style="left: 190px; top: 150px; width: 142px; height: 112px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Restore crispness</div></fieldset>
+        <div style="left: 202px; top: 172px;"><u>A</u>mount</div>
+        <div style="left: 202px; top: 190px;"><div class="numedit" id="jp-crisp" value="50" min="0" max="100" style="width: 66px;" status="How much sharpness is brought back."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 274px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 274px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 274px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 273px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Moiré Pattern Removal, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-moire" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Moiré Pattern Removal</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 244px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 20px; top: 152px;"><u>F</u>ine details:</div>
+        <div style="left: 20px; top: 170px;"><div class="numedit" id="mo-fine" value="1" min="0" max="20" style="width: 66px;" status="Softens fine patterns."/></div>
+        <div style="left: 196px; top: 152px;"><u>R</u>emove bands:</div>
+        <div style="left: 196px; top: 170px;"><div class="numedit" id="mo-bands" value="0" min="0" max="20" style="width: 66px;" status="Smooths away bands of colour."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 208px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 208px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 208px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 207px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Automatic Small Scratch Removal, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-scratches" style="width: 420px;">
+    <div class="caption"><div class="ctitle">Automatic Small Scratch Removal</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 334px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 286px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 170px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 184px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 204px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 150px; width: 260px; height: 76px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Local contrast limits</div></fieldset>
+        <div style="left: 22px; top: 166px;"><u>L</u>ower:</div>
+        <div style="left: 22px; top: 184px;"><div class="numedit" id="sr-lower" value="0" min="0" max="100" style="width: 66px;" status="Scratches must stand out at least this much."/></div>
+        <div style="left: 180px; top: 166px;"><u>U</u>pper:</div>
+        <div style="left: 180px; top: 184px;"><div class="numedit" id="sr-upper" value="50" min="0" max="100" style="width: 66px;" status="Scratches stand out at most this much (more is a real line)."/></div>
+        <fieldset style="left: 280px; top: 150px; width: 130px; height: 92px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Strength</div></fieldset>
+        <div class="checkrow" style="left: 290px; top: 166px;" status="How wide the scratches can be."><input type="radio" class="radio" paint="radio" name="sr-strength" value="0" id="sr-strength-0"/><span>Mild</span></div>
+        <div class="checkrow" style="left: 290px; top: 188px;" status="How wide the scratches can be."><input type="radio" class="radio" paint="radio" name="sr-strength" value="1" id="sr-strength-1" checked=""/><span>Normal</span></div>
+        <div class="checkrow" style="left: 290px; top: 210px;" status="How wide the scratches can be."><input type="radio" class="radio" paint="radio" name="sr-strength" value="2" id="sr-strength-2"/><span>Aggressive</span></div>
+        <div class="checkrow" style="left: 16px; top: 248px;" status="Fill in scratches darker than around them."><input type="checkbox" class="checkbox" id="sr-dark" checked=""/><span>Remove <u>d</u>ark scratches</span></div>
+        <div class="checkrow" style="left: 16px; top: 270px;" status="Fill in scratches lighter than around them."><input type="checkbox" class="checkbox" id="sr-light"/><span>Remove li<u>g</u>ht scratches</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 69px; top: 298px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 153px; top: 298px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 237px; top: 298px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 323px; top: 297px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Clarify, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-clarify" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Clarify</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 244px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 0px; top: 154px; width: 342px; text-align: center;"><u>S</u>trength of effect:</div>
+        <div style="left: 136px; top: 172px;"><div class="numedit" id="cl-strength" value="2" min="1" max="5" style="width: 66px;" status="How much the local contrast is raised."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 208px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 208px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 208px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 207px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Enhance Photo > Fade Correction, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-fade" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Fade Correction</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 244px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 0px; top: 154px; width: 342px; text-align: center;"><u>A</u>mount of correction:</div>
+        <div style="left: 136px; top: 172px;"><div class="numedit" id="fc-amount" value="45" min="0" max="100" style="width: 66px;" status="How much of the fading is corrected."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 208px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 208px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 208px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 207px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

@@ -152,6 +152,11 @@ private:
     // Selections menu, Edit clipboard commands, Crop.
     void SelectionCommand(const std::string& cmd);
     void ShowColorDialog(bool background);
+    // Recent Colors (right-clicking a colour swatch): the colours last chosen, newest first.
+    void ShowRecentColors(bool background);
+    void RememberColor(unsigned rgb);
+    std::vector<unsigned> recentColors_;
+    bool recentBackground_ = false;
     unsigned ImageColor(unsigned rgb);
     // Editor palette: shows the current HTML, vector or shader layer's source and takes edits into it (after a short pause).
     void SyncHtmlEdit();
