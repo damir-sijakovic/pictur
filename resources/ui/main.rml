@@ -2826,6 +2826,110 @@
     </div>
 </div>
 
+<!-- Effects > Illumination > Sunburst, as PSP's: a light spot with rays and lens-flare circles -->
+<div class="dialog active adj-dialog" id="dlg-fx-sunburst" style="width: 380px;">
+    <div class="caption"><div class="ctitle">Sunburst</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 372px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 246px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 150px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 164px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 184px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 152px;"><u>P</u>resets:</div>
+        <select id="sb-preset" style="left: 12px; top: 170px; width: 170px;" status="Settings that come with Pictur.">
+            <option value="bottomleft">Bottom Left</option>
+            <option value="bottomright">Bottom Right</option>
+            <option value="center">Center</option>
+            <option value="custom">Custom</option>
+            <option value="default" selected="">Default</option>
+            <option value="topcenter">Top Center</option>
+            <option value="upperleft">Upper Left</option>
+            <option value="upperright">Upper Right</option>
+        </select>
+        <div style="left: 12px; top: 210px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="sb-color" style="left: 76px; top: 204px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the light's colour"/>
+        <fieldset style="left: 10px; top: 240px; width: 174px; height: 84px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Rays</div></fieldset>
+        <div style="left: 20px; top: 260px;"><u>D</u>ensity:</div>
+        <div style="left: 96px; top: 254px;"><div class="numedit" id="sb-density" value="25" min="1" max="100" style="width: 66px;" status="How many rays there are."/></div>
+        <div style="left: 20px; top: 294px;"><u>B</u>rightness:</div>
+        <div style="left: 96px; top: 288px;"><div class="numedit" id="sb-raybright" value="50" min="0" max="100" style="width: 66px;" status="How bright the rays are."/></div>
+        <fieldset style="left: 196px; top: 148px; width: 174px; height: 118px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Light spot</div></fieldset>
+        <div style="left: 206px; top: 168px;">B<u>r</u>ightness:</div>
+        <div style="left: 288px; top: 162px;"><div class="numedit" id="sb-spot" value="80" min="0" max="100" style="width: 66px;" status="How bright the light spot is."/></div>
+        <div style="left: 206px; top: 202px;"><u>H</u>orizontal:</div>
+        <div style="left: 288px; top: 196px;"><div class="numedit" id="sb-x" value="27" min="0" max="100" style="width: 66px;" status="Where the light is across (percent of the width)."/></div>
+        <div style="left: 206px; top: 236px;"><u>V</u>ertical:</div>
+        <div style="left: 288px; top: 230px;"><div class="numedit" id="sb-y" value="17" min="0" max="100" style="width: 66px;" status="Where the light is down (percent of the height)."/></div>
+        <fieldset style="left: 196px; top: 274px; width: 174px; height: 50px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Circle</div></fieldset>
+        <div style="left: 206px; top: 294px;">Br<u>i</u>ghtness:</div>
+        <div style="left: 288px; top: 288px;"><div class="numedit" id="sb-circle" value="100" min="0" max="100" style="width: 66px;" status="How bright the lens-flare circles are."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 49px; top: 336px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 133px; top: 336px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 217px; top: 336px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 303px; top: 335px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Illumination > Lights, as PSP's: the picture darkened and lit by up to five spotlights -->
+<div class="dialog active adj-dialog" id="dlg-fx-lights" style="width: 520px;">
+    <div class="caption"><div class="ctitle">Lights</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 392px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 386px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 220px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 234px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 254px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 152px;"><u>P</u>resets:</div>
+        <select id="li-preset" style="left: 12px; top: 170px; width: 152px;" status="Settings that come with Pictur.">
+            <option value="custom">Custom</option>
+            <option value="default" selected="">Default</option>
+            <option value="redfill">Red Fill</option>
+            <option value="rgb">RGB Light</option>
+            <option value="softblue">Soft Blue</option>
+            <option value="soft-bottom">Soft Light(bottom)</option>
+            <option value="soft-left">Soft Light(left)</option>
+            <option value="soft-lowerleft">Soft Light(lower left)</option>
+            <option value="soft-lowerright">Soft Light(lower right)</option>
+            <option value="soft-right">Soft Light(right)</option>
+            <option value="soft-top">Soft Light(top)</option>
+            <option value="soft-upperleft">Soft Light(upper left)</option>
+            <option value="soft-upperright">Soft Light(upper right)</option>
+        </select>
+        <div style="left: 12px; top: 216px;"><u>D</u>arkness:</div>
+        <div style="left: 82px; top: 210px;"><div class="numedit" id="li-dark" value="85" min="0" max="100" style="width: 66px;" status="How dark the picture is where no light falls."/></div>
+        <div class="adj-btn li-tab on" cmd="adj.light0" tip="Light 1" style="left: 12px; top: 252px; width: 27px; height: 24px; text-align: center; line-height: 22px;">1</div>
+        <div class="adj-btn li-tab" cmd="adj.light1" tip="Light 2" style="left: 43px; top: 252px; width: 27px; height: 24px; text-align: center; line-height: 22px;">2</div>
+        <div class="adj-btn li-tab" cmd="adj.light2" tip="Light 3" style="left: 74px; top: 252px; width: 27px; height: 24px; text-align: center; line-height: 22px;">3</div>
+        <div class="adj-btn li-tab" cmd="adj.light3" tip="Light 4" style="left: 105px; top: 252px; width: 27px; height: 24px; text-align: center; line-height: 22px;">4</div>
+        <div class="adj-btn li-tab" cmd="adj.light4" tip="Light 5" style="left: 136px; top: 252px; width: 27px; height: 24px; text-align: center; line-height: 22px;">5</div>
+        <fieldset style="left: 176px; top: 148px; width: 334px; height: 194px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Light source</div></fieldset>
+        <div class="checkrow" style="left: 186px; top: 166px;" status="Whether this light shines."><input type="checkbox" class="checkbox" id="li-on" checked=""/><span><u>O</u>n</span></div>
+        <div style="left: 240px; top: 168px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="li-color" style="left: 284px; top: 162px; width: 46px; height: 24px; background-color: #c8c8c8;" tip="Click to choose this light's colour"/>
+        <div style="left: 186px; top: 202px;"><u>I</u>ntensity:</div>
+        <div style="left: 258px; top: 196px;"><div class="numedit" id="li-int" value="40" min="0" max="100" style="width: 66px;" status="How bright this light is."/></div>
+        <div style="left: 186px; top: 236px;">Di<u>r</u>ection:</div>
+        <input type="text" class="text" id="li-dir" value="155" default="155" style="left: 258px; top: 234px; width: 36px; height: 20px;"/>
+        <div id="li-dir-dial" paint="bevel-dial" for="li-dir" angle="155" style="left: 298px; top: 228px; width: 32px; height: 32px;" status="Click or drag to aim this light."/>
+        <div style="left: 186px; top: 270px;"><u>S</u>cale:</div>
+        <div style="left: 258px; top: 264px;"><div class="numedit" id="li-scale" value="10" min="1" max="100" style="width: 66px;" status="How far this light reaches."/></div>
+        <div style="left: 186px; top: 304px;">Co<u>n</u>e size:</div>
+        <div style="left: 258px; top: 298px;"><div class="numedit" id="li-cone" value="45" min="1" max="89" style="width: 66px;" status="How wide the beam is (degrees either side)."/></div>
+        <div style="left: 340px; top: 168px;"><u>H</u>orizontal:</div>
+        <div style="left: 424px; top: 162px;"><div class="numedit" id="li-x" value="-70" min="-100" max="100" style="width: 66px;" status="Where the light stands across (-100 left edge, 100 right edge)."/></div>
+        <div style="left: 340px; top: 202px;"><u>V</u>ertical:</div>
+        <div style="left: 424px; top: 196px;"><div class="numedit" id="li-y" value="-70" min="-100" max="100" style="width: 66px;" status="Where the light stands down (-100 top edge, 100 bottom edge)."/></div>
+        <div style="left: 340px; top: 236px;">S<u>m</u>oothness:</div>
+        <div style="left: 424px; top: 230px;"><div class="numedit" id="li-smooth" value="28" min="0" max="100" style="width: 66px;" status="How soft the beam's edges are."/></div>
+        <div style="left: 340px; top: 270px;"><u>A</u>symmetry:</div>
+        <div style="left: 424px; top: 264px;"><div class="numedit" id="li-asym" value="500" min="0" max="1000" style="width: 66px;" status="How far the beam reaches along its direction against across it (500 even)."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 119px; top: 356px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 203px; top: 356px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 287px; top: 356px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 373px; top: 355px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

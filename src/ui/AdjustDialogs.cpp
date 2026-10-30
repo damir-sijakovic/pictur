@@ -176,6 +176,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.art.chalk", "dlg-fx-chalk"}, {"fx.art.pencil", "dlg-fx-cpencil"}, {"fx.art.neon", "dlg-fx-neon"}, {"fx.art.glowing", "dlg-fx-glowing"},
         {"fx.art.chrome", "dlg-fx-chrome"}, {"fx.art.colorededges", "dlg-fx-colorededges"}, {"fx.art.plainpencil", "dlg-fx-pencil"}, {"fx.art.foil", "dlg-fx-foil"},
         {"fx.art.contours", "dlg-fx-contours"}, {"fx.art.enamel", "dlg-fx-enamel"}, {"fx.art.topography", "dlg-fx-topography"}, {"fx.art.brush", "dlg-fx-brush"},
+        {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.lights", "dlg-fx-lights"},
         {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -225,7 +226,8 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
         if (Rml::Element* shapes = doc_->GetElementById("ib-shapes"))
             shapes->SetClass("shown", false);
     }
-    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel") {
+    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-sunburst" ||
+        dialog == "dlg-fx-lights") {
         whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
@@ -288,6 +290,20 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     }
     if (Rml::Element* eye = doc_->GetElementById(dialog) ? doc_->GetElementById(dialog)->QuerySelector(".adj-eye") : nullptr)
         eye->SetClass("on", autoProof_);
+    if (dialog == "dlg-fx-sunburst" || dialog == "dlg-fx-lights") {
+        // Opens on the settings last used; the preset list stays as it was.
+        if (dialog == "dlg-fx-lights") {
+            static bool first = true;
+            if (first) {
+                first = false;
+                ApplyIllumPreset(dialog, "default");
+            }
+            ShowLight();
+        }
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(dialog == "dlg-fx-lights" ? "li-preset" : "sb-preset")))
+            illumPreset_ = list->GetValue();
+        illumPresetValues_.clear();
+    }
     if (dialog == "dlg-fx-pagecurl") {
         // The whole image in the previews (the curl is placed on it), as PSP's does; the point inside the image.
         static const float kZooms[] = {1 / 8.f, 1 / 6.f, 1 / 5.f, 1 / 4.f, 1 / 3.f, 1 / 2.f, 1};
@@ -452,10 +468,114 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
     return false;
 }
 
+void AdjustDialogs::ShowLight()
+{
+    const doc::LightSource& l = lights_[size_t(std::clamp(lightShown_, 0, 4))];
+    auto set = [&](const char* id, int v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, v);
+    };
+    set("li-int", l.intensity);
+    set("li-x", l.x);
+    set("li-y", l.y);
+    set("li-scale", l.scale);
+    set("li-cone", l.cone);
+    set("li-smooth", l.smoothness);
+    set("li-asym", l.asymmetry);
+    if (auto* dir = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("li-dir")))
+        dir->SetValue(std::to_string(l.direction));
+    if (Rml::Element* on = doc_->GetElementById("li-on")) {
+        if (l.on)
+            on->SetAttribute("checked", "");
+        else
+            on->RemoveAttribute("checked");
+    }
+    SetBoxColor("li-color", l.color.Rgb());
+    Rml::ElementList tabs;
+    doc_->GetElementsByClassName(tabs, "li-tab");
+    for (Rml::Element* t : tabs)
+        t->SetClass("on", Attr(t, "cmd") == "adj.light" + std::to_string(lightShown_));
+}
+
+void AdjustDialogs::StoreLight()
+{
+    doc::LightSource& l = lights_[size_t(std::clamp(lightShown_, 0, 4))];
+    auto get = [&](const char* id, int lo, int hi, int& v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            v = std::clamp(ToolOptions::NumEditValue(el), lo, hi);
+    };
+    get("li-int", 0, 100, l.intensity);
+    get("li-x", -100, 100, l.x);
+    get("li-y", -100, 100, l.y);
+    get("li-scale", 1, 100, l.scale);
+    get("li-cone", 1, 89, l.cone);
+    get("li-smooth", 0, 100, l.smoothness);
+    get("li-asym", 0, 1000, l.asymmetry);
+    if (auto* dir = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("li-dir")); dir && !dir->GetValue().empty())
+        l.direction = ((std::atoi(dir->GetValue().c_str()) % 360) + 360) % 360;
+    l.on = doc_->GetElementById("li-on") && doc_->GetElementById("li-on")->HasAttribute("checked");
+    l.color = doc::Rgba::FromRgb(BoxColor("li-color"));
+}
+
+void AdjustDialogs::ApplyIllumPreset(const std::string& dialog, const std::string& name)
+{
+    if (name == "custom")
+        return;
+    auto set = [&](const char* id, int v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, v);
+    };
+    if (dialog == "dlg-fx-sunburst") {
+        // Where the light is; the rest as Default.
+        static const std::map<std::string, std::pair<int, int>> places{{"default", {27, 17}}, {"center", {50, 50}}, {"topcenter", {50, 12}},
+            {"upperleft", {15, 15}}, {"upperright", {85, 15}}, {"bottomleft", {15, 85}}, {"bottomright", {85, 85}}};
+        const auto it = places.find(name);
+        if (it == places.end())
+            return;
+        set("sb-x", it->second.first);
+        set("sb-y", it->second.second);
+        set("sb-spot", 80);
+        set("sb-density", 25);
+        set("sb-raybright", 50);
+        set("sb-circle", 100);
+        SetBoxColor("sb-color", 0xFFFFFF);
+    } else {
+        int darkness = 85;
+        doc::LightSet set5;
+        doc::LightSource& first = set5[0];
+        first.on = true;
+        // A soft light from an edge or corner, aimed at the middle.
+        static const std::map<std::string, std::array<int, 3>> soft{{"soft-top", {0, -100, 180}}, {"soft-bottom", {0, 100, 0}},
+            {"soft-left", {-100, 0, 90}}, {"soft-right", {100, 0, 270}}, {"soft-upperleft", {-100, -100, 135}}, {"soft-upperright", {100, -100, 225}},
+            {"soft-lowerleft", {-100, 100, 45}}, {"soft-lowerright", {100, 100, 315}}};
+        if (const auto it = soft.find(name); it != soft.end()) {
+            darkness = 60;
+            first = {true, {255, 255, 255, 255}, 45, it->second[2], it->second[0], it->second[1], 20, 70, 80, 500};
+        } else if (name == "redfill") {
+            darkness = 50;
+            first = {true, {255, 70, 50, 255}, 50, 180, 0, -100, 30, 85, 100, 500};
+        } else if (name == "softblue") {
+            darkness = 60;
+            first = {true, {100, 150, 255, 255}, 50, 180, 0, -100, 25, 80, 90, 500};
+        } else if (name == "rgb") {
+            darkness = 70;
+            set5[0] = {true, {255, 40, 40, 255}, 60, 90, -90, 0, 15, 35, 60, 500};
+            set5[1] = {true, {40, 255, 40, 255}, 60, 180, 0, -100, 15, 35, 60, 500};
+            set5[2] = {true, {60, 60, 255, 255}, 60, 270, 90, 0, 15, 35, 60, 500};
+        } else if (name != "default") {
+            return;
+        }
+        lights_ = set5;
+        lightShown_ = 0;
+        set("li-dark", darkness);
+        ShowLight();
+    }
+}
+
 const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
 {
     static const std::map<std::string, unsigned> defaults{{"cr-color", 0xFFFFFF}, {"ce-color", 0x000000}, {"pe-color", 0x0000FF}, {"cf-color", 0xFFFFFF},
-        {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}};
+        {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}, {"sb-color", 0xFFFFFF}, {"li-color", 0xC8C8C8}};
     return defaults;
 }
 
@@ -534,6 +654,24 @@ bool AdjustDialogs::ArtEffect(const std::string& dialog, doc::AreaFn& fn) const
         const int width = value("tp-width", 1, 100, 20), density = value("tp-density", 1, 100, 8), angle = value("tp-angle", -100000, 100000, 45);
         const doc::Rgba c = color("tp-color");
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Topography(px, w, h, width, density, angle, c); };
+        return true;
+    }
+    if (dialog == "dlg-fx-sunburst") {
+        doc::SunburstSettings s;
+        s.x = value("sb-x", 0, 100, 27);
+        s.y = value("sb-y", 0, 100, 17);
+        s.spot = value("sb-spot", 0, 100, 80);
+        s.rayDensity = value("sb-density", 1, 100, 25);
+        s.rayBrightness = value("sb-raybright", 0, 100, 50);
+        s.circleBrightness = value("sb-circle", 0, 100, 100);
+        s.color = color("sb-color");
+        fn = [s](std::vector<doc::Rgba>& px, int w, int h) { doc::Sunburst(px, w, h, s); };
+        return true;
+    }
+    if (dialog == "dlg-fx-lights") {
+        const int darkness = value("li-dark", 0, 100, 85);
+        const doc::LightSet lights = lights_;
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Lights(px, w, h, darkness, lights); };
         return true;
     }
     if (dialog == "dlg-fx-brush") {
@@ -1485,10 +1623,14 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
             out += input->GetValue() + (el->HasAttribute("checked") ? "*" : "") + ";";
     root->GetElementsByTagName(list, "select");
     for (Rml::Element* el : list)
-        if (el->GetId() == "ib-preset") // the preset chooses the values; it is not one
+        if (el->GetId() == "ib-preset" || el->GetId() == "sb-preset" || el->GetId() == "li-preset") // the preset chooses the values; it is not one
             continue;
         else if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
             out += select->GetValue() + ";";
+    if (dialog == "dlg-fx-lights") // all five lights, not just the one shown
+        for (const doc::LightSource& l : lights_)
+            out += std::format("{}{:06x},{},{},{},{},{},{},{},{};", l.on ? "+" : "-", l.color.Rgb(), l.intensity, l.direction, l.x, l.y, l.scale, l.cone,
+                l.smoothness, l.asymmetry);
     if (dialog == "dlg-adj-mixer") // all channels' settings, not just the ones shown
         for (const doc::MixerChannel& m : {mixer_[0], mixer_[1], mixer_[2], mono_})
             out += std::format("{},{},{},{};", m.red, m.green, m.blue, m.constant);
@@ -1557,6 +1699,10 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         // A fresh random seed for the noise.
         if (auto* seed = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("cn-seed")))
             seed->SetValue(std::to_string(std::random_device{}() % 1000000000u));
+    } else if (cmd.starts_with("adj.light") && dialog == "dlg-fx-lights") {
+        StoreLight();
+        lightShown_ = std::clamp(std::atoi(cmd.c_str() + 9), 0, 4);
+        ShowLight();
     } else if (cmd.starts_with("adj.corner") && dialog == "dlg-fx-pagecurl") {
         SetCurlCorner(std::atoi(cmd.c_str() + 10));
     } else if (cmd == "adj.reset") {
@@ -1603,6 +1749,13 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
                 }
         if (dialog == "dlg-fx-chrome")
             check("cr-orig", false);
+        if (dialog == "dlg-fx-sunburst" || dialog == "dlg-fx-lights") {
+            ApplyIllumPreset(dialog, "default");
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(dialog == "dlg-fx-lights" ? "li-preset" : "sb-preset")))
+                list->SetValue("default");
+            illumPreset_ = "default";
+            illumPresetValues_.clear();
+        }
         if (dialog == "dlg-fx-shadow" || dialog == "dlg-fx-pattern") {
             static const std::pair<const char*, const char*> defaults[] = {{"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"pg-size", "16"}, {"pg-angle", "0"}, {"mb-angle", "0"}, {"mb-int", "10"}, {"ch-amount", "50"}, {"cv-amount", "50"}, {"ph-amount", "20"}, {"pv-amount", "20"}, {"pn-amount", "50"}, {"pu-amount", "50"}, {"pxl-w", "10"}, {"pxl-h", "10"}, {"rp-amp", "10"}, {"rp-len", "40"}, {"rp-cx", "50"}, {"rp-cy", "50"}, {"sk-h", "25"}, {"sk-v", "0"}, {"tw-deg", "180"}, {"wv-ax", "20"}, {"wv-lx", "50"}, {"wv-ay", "20"}, {"wv-ly", "50"}, {"wd-str", "10"}, {"ss-amount", "50"}};
             if (dialog == "dlg-fx-shadow")
@@ -1701,7 +1854,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -2176,6 +2329,22 @@ void AdjustDialogs::Update(const std::string& dialog)
                 if (Rml::Element* t = doc_->GetElementById("pxl-h-t"))
                     t->SetAttribute("value", w->GetValue());
             }
+    // Lights: the controls into the light they show. Both: a preset chosen sets the values; values changed by
+    // hand make the preset Custom.
+    if (dialog == "dlg-fx-lights")
+        StoreLight();
+    if (dialog == "dlg-fx-sunburst" || dialog == "dlg-fx-lights")
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(dialog == "dlg-fx-lights" ? "li-preset" : "sb-preset"))) {
+            if (list->GetValue() != illumPreset_) {
+                illumPreset_ = list->GetValue();
+                ApplyIllumPreset(dialog, illumPreset_);
+                illumPresetValues_ = Values(dialog);
+            } else if (!illumPresetValues_.empty() && illumPreset_ != "custom" && Values(dialog) != illumPresetValues_) {
+                list->SetValue("custom");
+                illumPreset_ = "custom";
+                illumPresetValues_.clear();
+            }
+        }
     // Dials show their angle box's angle.
     {
         Rml::ElementList all;

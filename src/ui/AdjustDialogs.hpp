@@ -10,6 +10,7 @@
 #include "doc/Adjust.hpp"
 #include "doc/Document.hpp"
 #include "doc/Filter.hpp"
+#include "doc/Illumination.hpp"
 
 #include <array>
 #include <map>
@@ -112,6 +113,14 @@ private:
     // The Artistic Effects dialogs' colour boxes, by id: their colours (the defaults until changed).
     static const std::map<std::string, unsigned>& ArtColorDefaults();
     std::map<std::string, unsigned> artColors_ = ArtColorDefaults();
+    // Lights: the five lights (the controls show lightShown_'s), and the Illumination dialogs' preset last applied
+    // with the values it gave (changing them by hand makes the preset Custom).
+    doc::LightSet lights_;
+    int lightShown_ = 0;
+    std::string illumPreset_, illumPresetValues_;
+    void ShowLight();  // lights_[lightShown_] into the controls
+    void StoreLight(); // and back
+    void ApplyIllumPreset(const std::string& dialog, const std::string& name);
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.

@@ -271,8 +271,8 @@
     <mi cmd="fx.geo.wind"><u>W</u>ind...</mi>
 </div>
 <div class="menu" id="m-fx-illum">
-    <mi cmd="fx.illum.lights"><u>L</u>ights...</mi>
-    <mi cmd="fx.illum.sunburst"><u>S</u>unburst...</mi>
+    <mi cmd="fx.illum.lights" status="Darken the picture and light it with up to five spotlights."><u>L</u>ights...</mi>
+    <mi cmd="fx.illum.sunburst" status="Add a bright light with rays and lens-flare circles."><u>S</u>unburst...</mi>
 </div>
 <div class="menu" id="m-fx-reflect">
     <mi cmd="fx.refl.feedback"><u>F</u>eedback...</mi>
