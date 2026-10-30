@@ -1,8 +1,8 @@
 #pragma once
 // The Colors > Adjust dialogs of Paint Shop Pro 7 (Brightness/Contrast, Channel Mixer, Color Balance, Curves,
 // Gamma Correction, Highlight/Midtone/Shadow, Hue/Saturation/Lightness, Hue Map, Levels, Red/Green/Blue,
-// Threshold), Colors > Colorize, Posterize, Solarize, Effects > Blur > Gaussian Blur and Effects > Sharpen (Unsharp
-// Mask, High Pass, NL Filter) and Edge Detect (Difference of Gaussians, Edge, Image Gradient): their before/after previews, trackbars and graphs, and the changes they make.
+// Threshold), Colors > Colorize, Posterize, Solarize, and the Effects dialogs (Blur, Sharpen, Noise, Geometric,
+// Artistic, 3D): their before/after previews, trackbars and graphs, and the changes they make.
 //
 // The right preview shows the change; Proof shows it on the image itself, and Auto proof keeps doing so as the
 // values change. Cancel puts the image back; OK makes the change as one undo step.
@@ -69,10 +69,12 @@ public:
     // Colour boxes of the effect dialogs (Cutout's co-shadow and co-interior): the colour, and setting it.
     bool IsColorBox(const std::string& id) const
     {
-        return id == "co-shadow" || id == "co-interior" || id == "ib-light" || id == "pc-back" || id == "pc-color";
+        return id == "co-shadow" || id == "co-interior" || id == "ib-light" || id == "pc-back" || id == "pc-color" || artColors_.contains(id);
     }
     unsigned BoxColor(const std::string& id) const
     {
+        if (const auto it = artColors_.find(id); it != artColors_.end())
+            return it->second;
         return id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : id == "pc-back" ? curlBack_ : id == "pc-color" ? curlColor_ : cutoutInterior_;
     }
     // Bevel presets: Pictur's (builtin) and the user's folders; Save As (false and why when the name cannot be
@@ -100,12 +102,16 @@ private:
     bool Op(const std::string& dialog, doc::PixelOp& op) const;
     // The dialog's change as a filter over a whole buffer (per-pixel changes included).
     bool Effect(const std::string& dialog, doc::AreaFn& fn) const;
+    bool ArtEffect(const std::string& dialog, doc::AreaFn& fn) const; // Effects > Artistic Effects
     doc::DropShadowSettings ShadowSettings() const;
     unsigned shadowColor_ = 0x000000;
     // Page Curl: the corner (0..3, clockwise from the top left) and the colours behind the page and of its back.
     int curlCorner_ = 2;
     unsigned curlBack_ = 0x808080, curlColor_ = 0xFFFFFF;
     void SetCurlCorner(int corner); // also moves the point the corner curls to, to the same place from that corner
+    // The Artistic Effects dialogs' colour boxes, by id: their colours (the defaults until changed).
+    static const std::map<std::string, unsigned>& ArtColorDefaults();
+    std::map<std::string, unsigned> artColors_ = ArtColorDefaults();
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.

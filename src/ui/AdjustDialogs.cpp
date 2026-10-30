@@ -1,4 +1,5 @@
 #include "ui/AdjustDialogs.hpp"
+#include "doc/Artistic.hpp"
 
 #include "app/SettingsDb.hpp"
 
@@ -171,6 +172,10 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.blur.gaussian", "dlg-fx-gaussian"}, {"fx.blur.motion", "dlg-fx-motion"}, {"fx.blur.average", "dlg-fx-average"}, {"fx.noise.add", "dlg-fx-addnoise"}, {"fx.geo.cylh", "dlg-fx-cylh"}, {"fx.geo.cylv", "dlg-fx-cylv"}, {"fx.geo.persph", "dlg-fx-persph"},
         {"fx.geo.perspv", "dlg-fx-perspv"}, {"fx.geo.pinch", "dlg-fx-pinch"}, {"fx.geo.punch", "dlg-fx-punch"}, {"fx.geo.curlyqs", "dlg-fx-curlyqs"},
         {"fx.geo.pixelate", "dlg-fx-pixelate"}, {"fx.geo.ripple", "dlg-fx-ripple"}, {"fx.geo.skew", "dlg-fx-skew"}, {"fx.geo.halo", "dlg-fx-halo"}, {"fx.geo.twirl", "dlg-fx-twirl"}, {"fx.geo.warp", "dlg-fx-warp"}, {"fx.geo.wave", "dlg-fx-wave"}, {"fx.geo.wind", "dlg-fx-wind"}, {"fx.geo.pagecurl", "dlg-fx-pagecurl"}, {"fx.noise.edgesmooth", "dlg-fx-edgesmooth"}, {"fx.noise.median", "dlg-fx-median"}, {"fx.noise.saltpepper", "dlg-fx-saltpepper"}, {"fx.noise.texturesmooth", "dlg-fx-texturesmooth"}, {"fx.noise.colornoise", "dlg-fx-colornoise"}, {"fx.noise.filmgrain", "dlg-fx-filmgrain"}, {"fx.sharpen.unsharp", "dlg-fx-unsharp"}, {"fx.sharpen.smart", "dlg-fx-smart"}, {"fx.sharpen.deblur", "dlg-fx-deblur"}, {"fx.3d.shadow", "dlg-fx-shadow"},
+        {"fx.art.aged", "dlg-fx-aged"}, {"fx.art.sepia", "dlg-fx-sepia"}, {"fx.art.blackpencil", "dlg-fx-blackpencil"}, {"fx.art.charcoal", "dlg-fx-charcoal"},
+        {"fx.art.chalk", "dlg-fx-chalk"}, {"fx.art.pencil", "dlg-fx-cpencil"}, {"fx.art.neon", "dlg-fx-neon"}, {"fx.art.glowing", "dlg-fx-glowing"},
+        {"fx.art.chrome", "dlg-fx-chrome"}, {"fx.art.colorededges", "dlg-fx-colorededges"}, {"fx.art.plainpencil", "dlg-fx-pencil"}, {"fx.art.foil", "dlg-fx-foil"},
+        {"fx.art.contours", "dlg-fx-contours"}, {"fx.art.enamel", "dlg-fx-enamel"}, {"fx.art.topography", "dlg-fx-topography"}, {"fx.art.brush", "dlg-fx-brush"},
         {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -447,8 +452,110 @@ bool AdjustDialogs::Op(const std::string& dialog, doc::PixelOp& op) const
     return false;
 }
 
+const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
+{
+    static const std::map<std::string, unsigned> defaults{{"cr-color", 0xFFFFFF}, {"ce-color", 0x000000}, {"pe-color", 0x0000FF}, {"cf-color", 0xFFFFFF},
+        {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}};
+    return defaults;
+}
+
+bool AdjustDialogs::ArtEffect(const std::string& dialog, doc::AreaFn& fn) const
+{
+    // Trackbar boxes and number boxes alike, clamped.
+    auto value = [&](const std::string& id, int lo, int hi, int fallback) {
+        Rml::Element* el = doc_->GetElementById(id);
+        if (el && el->IsClassSet("numedit"))
+            return std::clamp(ToolOptions::NumEditValue(el), lo, hi);
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(el);
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atoi(v.c_str()), lo, hi);
+    };
+    auto color = [&](const char* id) { return doc::Rgba::FromRgb(BoxColor(id)); };
+    if (dialog == "dlg-fx-aged" || dialog == "dlg-fx-sepia") {
+        const bool aged = dialog == "dlg-fx-aged";
+        const int amount = value(aged ? "ag-amount" : "se-amount", 0, 100, 100);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { aged ? doc::AgedNewspaper(px, w, h, amount) : doc::SepiaToning(px, w, h, amount); };
+        return true;
+    }
+    using Sketch = void (*)(std::vector<doc::Rgba>&, int, int, int, int);
+    static const std::map<std::string, std::pair<std::string, Sketch>> sketches{{"dlg-fx-blackpencil", {"bp", doc::BlackPencil}},
+        {"dlg-fx-charcoal", {"cc", doc::Charcoal}}, {"dlg-fx-chalk", {"ck", doc::ColoredChalk}}, {"dlg-fx-cpencil", {"cp", doc::ColoredPencil}},
+        {"dlg-fx-neon", {"ng", doc::NeonGlow}}};
+    if (const auto it = sketches.find(dialog); it != sketches.end()) {
+        const auto& [pre, effect] = it->second;
+        const int detail = value(pre + "-detail", 0, 100, 100), opacity = value(pre + "-opacity", 0, 100, 100);
+        const Sketch f = effect;
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { f(px, w, h, detail, opacity); };
+        return true;
+    }
+    if (dialog == "dlg-fx-glowing") {
+        const int intensity = value("ge-detail", 0, 10, 10), sharpness = value("ge-opacity", 0, 100, 100);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::GlowingEdges(px, w, h, intensity, sharpness); };
+        return true;
+    }
+    if (dialog == "dlg-fx-chrome") {
+        const int flaws = value("cr-flaws", 0, 10, 4), brightness = value("cr-bright", 0, 100, 50);
+        const bool original = doc_->GetElementById("cr-orig") && doc_->GetElementById("cr-orig")->HasAttribute("checked");
+        const doc::Rgba c = color("cr-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Chrome(px, w, h, flaws, brightness, original, c); };
+        return true;
+    }
+    if (dialog == "dlg-fx-colorededges" || dialog == "dlg-fx-pencil") {
+        const bool edges = dialog == "dlg-fx-colorededges";
+        const std::string pre = edges ? "ce" : "pe";
+        const int lum = value(pre + "-lum", 0, 255, 128), blur = value(pre + "-blur", 0, 100, 7), intensity = value(pre + "-int", 0, 100, 50);
+        const doc::Rgba c = color(edges ? "ce-color" : "pe-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) {
+            edges ? doc::ColoredEdges(px, w, h, lum, blur, intensity, c) : doc::Pencil(px, w, h, lum, blur, intensity, c);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-foil") {
+        const int blur = value("cf-blur", 0, 100, 20), detail = value("cf-detail", 0, 100, 32), angle = value("cf-angle", -100000, 100000, 44);
+        const doc::Rgba c = color("cf-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::ColoredFoil(px, w, h, blur, detail, c, angle); };
+        return true;
+    }
+    if (dialog == "dlg-fx-contours") {
+        const int lum = value("ct-lum", 0, 255, 120), blur = value("ct-blur", 0, 100, 35), detail = value("ct-detail", 1, 100, 15),
+                  intensity = value("ct-int", 0, 100, 100);
+        const doc::Rgba c = color("ct-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Contours(px, w, h, lum, blur, detail, intensity, c); };
+        return true;
+    }
+    if (dialog == "dlg-fx-enamel") {
+        const int blur = value("en-blur", 0, 100, 20), detail = value("en-detail", 0, 100, 16), density = value("en-density", 1, 100, 16),
+                  angle = value("en-angle", -100000, 100000, 45);
+        const doc::Rgba c = color("en-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Enamel(px, w, h, blur, detail, density, angle, c); };
+        return true;
+    }
+    if (dialog == "dlg-fx-topography") {
+        const int width = value("tp-width", 1, 100, 20), density = value("tp-density", 1, 100, 8), angle = value("tp-angle", -100000, 100000, 45);
+        const doc::Rgba c = color("tp-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Topography(px, w, h, width, density, angle, c); };
+        return true;
+    }
+    if (dialog == "dlg-fx-brush") {
+        doc::BrushStrokeSettings s;
+        s.length = value("bs-length", 1, 100, 10);
+        s.density = value("bs-density", 1, 100, 25);
+        s.bristles = value("bs-bristles", 1, 1000, 160);
+        s.width = value("bs-width", 1, 100, 5);
+        s.opacity = value("bs-opacity", 0, 100, 50);
+        s.softness = value("bs-soft", 0, 100, 20);
+        s.angle = value("bs-angle", -100000, 100000, 102);
+        s.color = color("bs-color");
+        fn = [s](std::vector<doc::Rgba>& px, int w, int h) { doc::BrushStrokes(px, w, h, s); };
+        return true;
+    }
+    return false;
+}
+
 bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
 {
+    if (ArtEffect(dialog, fn))
+        return true;
     if (dialog == "dlg-fx-smart") {
         auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ss-amount"));
         const int amount = box ? std::clamp(std::atoi(box->GetValue().c_str()), 0, 100) : 50;
@@ -1320,6 +1427,12 @@ void AdjustDialogs::SetDialAngle(float x, float y)
 
 void AdjustDialogs::SetBoxColor(const std::string& id, unsigned rgb)
 {
+    if (const auto it = artColors_.find(id); it != artColors_.end()) {
+        it->second = rgb & 0xFFFFFF;
+        if (Rml::Element* swatch = doc_->GetElementById(id))
+            swatch->SetProperty("background-color", std::format("#{:06x}", it->second));
+        return;
+    }
     (id == "co-shadow" ? cutoutShadow_ : id == "ib-light" ? bevelLight_ : id == "pc-back" ? curlBack_ : id == "pc-color" ? curlColor_ : cutoutInterior_) =
         rgb & 0xFFFFFF;
     if (Rml::Element* swatch = doc_->GetElementById(id))
@@ -1357,6 +1470,8 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
                     : dialog == "dlg-fx-bevel" ? std::format("{};{:06x};", bevelShape_, bevelLight_)
                     : dialog == "dlg-fx-pagecurl" ? std::format("{};{:06x};{:06x};", curlCorner_, curlBack_, curlColor_)
                                                 : std::string();
+    for (const auto& [id, rgb] : artColors_)
+        out += std::format("{:06x};", rgb);
     Rml::Element* root = doc_->GetElementById(dialog);
     if (!root)
         return out;
@@ -1475,6 +1590,19 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
         };
         if (dialog == "dlg-adj-gamma")
             check("gm-link", true);
+        // Boxes that say their default (angles beside a dial), and the Artistic colours in this dialog.
+        root->GetElementsByTagName(list, "input");
+        for (Rml::Element* el : list)
+            if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(el); box && el->HasAttribute("default"))
+                box->SetValue(Attr(el, "default"));
+        for (const auto& [id, rgb] : ArtColorDefaults())
+            for (Rml::Element* el = doc_->GetElementById(id); el; el = el->GetParentNode())
+                if (el == root) {
+                    SetBoxColor(id, rgb);
+                    break;
+                }
+        if (dialog == "dlg-fx-chrome")
+            check("cr-orig", false);
         if (dialog == "dlg-fx-shadow" || dialog == "dlg-fx-pattern") {
             static const std::pair<const char*, const char*> defaults[] = {{"sh-v", "10"}, {"sh-h", "10"}, {"sh-op", "50"}, {"sh-blur", "5.0"}, {"pg-size", "16"}, {"pg-angle", "0"}, {"mb-angle", "0"}, {"mb-int", "10"}, {"ch-amount", "50"}, {"cv-amount", "50"}, {"ph-amount", "20"}, {"pv-amount", "20"}, {"pn-amount", "50"}, {"pu-amount", "50"}, {"pxl-w", "10"}, {"pxl-h", "10"}, {"rp-amp", "10"}, {"rp-len", "40"}, {"rp-cx", "50"}, {"rp-cy", "50"}, {"sk-h", "25"}, {"sk-v", "0"}, {"tw-deg", "180"}, {"wv-ax", "20"}, {"wv-lx", "50"}, {"wv-ay", "20"}, {"wv-ly", "50"}, {"wd-str", "10"}, {"ss-amount", "50"}};
             if (dialog == "dlg-fx-shadow")
@@ -1573,7 +1701,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);

@@ -232,23 +232,23 @@
     <mi cmd="fx.3d.outer"><u>O</u>uter Bevel...</mi>
 </div>
 <div class="menu" id="m-fx-artistic">
-    <mi cmd="fx.art.aged" disabled="1"><u>A</u>ged Newspaper...</mi>
-    <mi cmd="fx.art.blackpencil" disabled="1"><u>B</u>lack Pencil...</mi>
-    <mi cmd="fx.art.brush" disabled="1">Brush Str<u>o</u>kes...</mi>
-    <mi cmd="fx.art.charcoal" disabled="1"><u>C</u>harcoal...</mi>
-    <mi cmd="fx.art.chrome" disabled="1">Ch<u>r</u>ome...</mi>
-    <mi cmd="fx.art.chalk" disabled="1">Colored Chal<u>k</u>...</mi>
-    <mi cmd="fx.art.colorededges" disabled="1">Colored E<u>d</u>ges...</mi>
-    <mi cmd="fx.art.foil" disabled="1">Colored <u>F</u>oil...</mi>
-    <mi cmd="fx.art.pencil" disabled="1">Colored Penci<u>l</u>...</mi>
-    <mi cmd="fx.art.contours" disabled="1">Conto<u>u</u>rs...</mi>
-    <mi cmd="fx.art.enamel" disabled="1"><u>E</u>namel...</mi>
-    <mi cmd="fx.art.glowing" disabled="1"><u>G</u>lowing Edges...</mi>
-    <mi cmd="fx.art.hotwax" disabled="1"><u>H</u>ot Wax Coating</mi>
-    <mi cmd="fx.art.neon" disabled="1"><u>N</u>eon Glow...</mi>
-    <mi cmd="fx.art.plainpencil" disabled="1"><u>P</u>encil...</mi>
-    <mi cmd="fx.art.sepia" disabled="1"><u>S</u>epia...</mi>
-    <mi cmd="fx.art.topography" disabled="1"><u>T</u>opography...</mi>
+    <mi cmd="fx.art.aged" status="Make the picture look like an old newspaper photo: faded brown-grey on yellowed paper."><u>A</u>ged Newspaper...</mi>
+    <mi cmd="fx.art.blackpencil" status="Redraw the picture as a grey pencil sketch."><u>B</u>lack Pencil...</mi>
+    <mi cmd="fx.art.brush" status="Repaint the picture in brush strokes that follow its shapes.">Brush Str<u>o</u>kes...</mi>
+    <mi cmd="fx.art.charcoal" status="Redraw the picture in bold charcoal strokes."><u>C</u>harcoal...</mi>
+    <mi cmd="fx.art.chrome" status="Turn the picture into polished metal.">Ch<u>r</u>ome...</mi>
+    <mi cmd="fx.art.chalk" status="Redraw the picture in bright coloured chalk.">Colored Chal<u>k</u>...</mi>
+    <mi cmd="fx.art.colorededges" status="Draw the picture's edges in a colour.">Colored E<u>d</u>ges...</mi>
+    <mi cmd="fx.art.foil" status="Emboss the picture as iridescent foil.">Colored <u>F</u>oil...</mi>
+    <mi cmd="fx.art.pencil" status="Redraw the picture in coloured pencil.">Colored Penci<u>l</u>...</mi>
+    <mi cmd="fx.art.contours" status="Draw lines along the picture's levels of brightness, as on a map.">Conto<u>u</u>rs...</mi>
+    <mi cmd="fx.art.enamel" status="Glaze the picture in shiny enamel."><u>E</u>namel...</mi>
+    <mi cmd="fx.art.glowing" status="Make the picture's edges glow on black."><u>G</u>lowing Edges...</mi>
+    <mi cmd="fx.art.hotwax" status="Coat the picture in shiny wax of the foreground colour."><u>H</u>ot Wax Coating</mi>
+    <mi cmd="fx.art.neon" status="Make the picture's edges glow like neon over its negative."><u>N</u>eon Glow...</mi>
+    <mi cmd="fx.art.plainpencil" status="Draw the picture's edges light on paper of a colour."><u>P</u>encil...</mi>
+    <mi cmd="fx.art.sepia" status="Tone the picture brown, as an old photograph."><u>S</u>epia...</mi>
+    <mi cmd="fx.art.topography" status="Turn the picture into lit terraces, as a relief map."><u>T</u>opography...</mi>
 </div>
 <div class="menu" id="m-fx-geometric">
     <mi cmd="fx.geo.circle" status="Fit the image into a circle, as if on a sphere."><u>C</u>ircle...</mi>
