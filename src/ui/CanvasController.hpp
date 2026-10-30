@@ -1,4 +1,5 @@
 #pragma once
+#include "doc/ArtBrush.hpp"
 // Draws image windows' canvases and runs the painting and selection tools on them.
 
 #include "doc/Deform.hpp"
@@ -271,6 +272,7 @@ private:
     std::unique_ptr<doc::Stroke> stroke_;
     std::unique_ptr<doc::RetouchStroke> retouch_;
     std::unique_ptr<doc::TubeStroke> tube_;
+    std::unique_ptr<doc::ArtStroke> art_; // Art Brush
     std::string strokeName_;
     // Where the last brush stroke ended: Shift+click paints a straight line from there.
     WindowManager::Image* strokeEndImage_ = nullptr;

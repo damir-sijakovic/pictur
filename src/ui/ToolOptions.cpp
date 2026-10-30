@@ -1,4 +1,5 @@
 #include "ui/ToolOptions.hpp"
+#include "doc/ArtBrush.hpp"
 #include "doc/Retouch.hpp"
 
 #include "ui/UiUtil.hpp"
@@ -89,6 +90,7 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
         {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
+        {"artbrush", "Art Brush", "boom", "Paint with generative brushes: sketchy, shaded, fur, web, ribbon, crayon, ink, marker...", ToolKind::ArtBrush},
         {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill},
         {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
         {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw},
@@ -433,6 +435,15 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
                 R"(<div style="padding: 14px 0 0 40px;">)" + Check("opt-merged", "Sample merged", false) + "</div>";
         if (replacer)
             extra = R"(<div style="height: 30px;"/><div class="optrow" style="justify-content: center;">)" + Num("opt-tolerance", "Tolerance:", 20, 0, 200) + "</div>";
+        break;
+    }
+    case ToolKind::ArtBrush: {
+        // The brush type, its size (how far its marks reach and how wide) and opacity.
+        std::string kinds = R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Brush:</div><select id="opt-artkind">)";
+        for (int i = 0; i < doc::kArtBrushKinds; ++i)
+            kinds += std::format(R"(<option value="{}"{}>{}</option>)", i, i == 0 ? R"( selected="")" : "", doc::ArtBrushName(doc::ArtBrushKind(i)));
+        page = Row(kinds + "</select></div>") + Row(Num("opt-size", "Size:", 10, 1, 100) + Num("opt-opacity", "Opacity:", 100, 1, 100)) +
+            R"(<div style="height: 58px;"/>)";
         break;
     }
     case ToolKind::ScratchRemover:
