@@ -251,12 +251,12 @@
     <mi cmd="fx.art.topography" disabled="1"><u>T</u>opography...</mi>
 </div>
 <div class="menu" id="m-fx-geometric">
-    <mi cmd="fx.geo.circle" disabled="1"><u>C</u>ircle...</mi>
+    <mi cmd="fx.geo.circle" status="Fit the image into a circle, as if on a sphere."><u>C</u>ircle...</mi>
     <mi cmd="fx.geo.curlyqs">Curly<u>Q</u>s...</mi>
     <mi cmd="fx.geo.cylh">Cylinder - <u>H</u>orizontal...</mi>
     <mi cmd="fx.geo.cylv">C<u>y</u>linder - Vertical...</mi>
     <mi cmd="fx.geo.pagecurl">Pa<u>g</u>e Curl...</mi>
-    <mi cmd="fx.geo.pentagon" disabled="1">Pentag<u>o</u>n</mi>
+    <mi cmd="fx.geo.pentagon" status="Fit the image into a pentagon, as if on a sphere.">Pentag<u>o</u>n</mi>
     <mi cmd="fx.geo.persph">P<u>e</u>rspective - Horizontal...</mi>
     <mi cmd="fx.geo.perspv">Pe<u>r</u>spective - Vertical...</mi>
     <mi cmd="fx.geo.pinch">P<u>i</u>nch...</mi>

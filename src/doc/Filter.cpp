@@ -1079,6 +1079,55 @@ void Wind(std::vector<Rgba>& px, int width, int height, int strength, bool fromL
     });
 }
 
+namespace {
+
+// The picture fitted into a shape: 'reach(angle)' is how far the shape's edge is in that direction (1 at its widest),
+// in the ellipse that fits the picture. Along each direction from the middle the picture's edge is put on the shape's,
+// bulging as on a sphere (the middle larger, the rim smaller).
+template <class Reach>
+void FitIntoShape(std::vector<Rgba>& px, int width, int height, Reach reach)
+{
+    const float hw = float(width) / 2, hh = float(height) / 2;
+    WarpPixels(px, width, height, [&](float x, float y) {
+        const float u = (x - hw) / hw, v = (y - hh) / hh, r = std::hypot(u, v);
+        if (r <= 0)
+            return std::pair{x, y};
+        // The shape's edge counts more the nearer to it (round in the middle, the shape at its rim), so its corners do
+        // not crease the picture all the way in.
+        const float angle = std::atan2(v, u), edge = reach(angle), t = std::min(1.f, r / edge);
+        const float along = r / (1 - (1 - edge) * t * t);
+        if (along > 1)
+            return std::pair{-1.f, -1.f}; // outside the shape: nothing
+        // The point on the unit disc, bulging as on a sphere; then the disc onto the square of the picture by the
+        // elliptical grid mapping (C. Fong, "Analytical Methods for Squaring the Disc", 2015), which bends lines
+        // smoothly.
+        const float sphere = std::asin(along) * 2 / 3.14159265f;
+        const float du = std::cos(angle) * sphere, dv = std::sin(angle) * sphere;
+        const float k = 2 * std::sqrt(2.f), uu = du * du, vv = dv * dv;
+        auto root = [](float t) { return std::sqrt(std::max(0.f, t)); };
+        const float sx = 0.5f * root(2 + uu - vv + k * du) - 0.5f * root(2 + uu - vv - k * du);
+        const float sy = 0.5f * root(2 - uu + vv + k * dv) - 0.5f * root(2 - uu + vv - k * dv);
+        return std::pair{hw + hw * sx, hh + hh * sy};
+    });
+}
+
+} // namespace
+
+void Circle(std::vector<Rgba>& px, int width, int height)
+{
+    FitIntoShape(px, width, height, [](float) { return 1.f; });
+}
+
+void Pentagon(std::vector<Rgba>& px, int width, int height)
+{
+    // A regular pentagon in the unit circle, a corner straight up: its edge's distance in each direction.
+    constexpr float kPi = 3.14159265f, kSide = 2 * kPi / 5;
+    FitIntoShape(px, width, height, [&](float angle) {
+        float a = std::fmod(angle + kPi / 2 + 2 * kPi, kSide); // from the corner at the top
+        return std::cos(kPi / 5) / std::cos(a - kPi / 5);
+    });
+}
+
 void Pixelate(std::vector<Rgba>& px, int width, int height, int blockWidth, int blockHeight)
 {
     const int bw = std::clamp(blockWidth, 1, 200), bh = std::clamp(blockHeight, 1, 200);
@@ -1146,7 +1195,7 @@ void PageCurl(std::vector<Rgba>& px, int width, int height, int corner, float x,
     });
 }
 
-IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn)
+IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn, Rgba backdrop)
 {
     std::vector<Rgba> result = original;
     fn(result, doc.Width(), doc.Height());
@@ -1157,8 +1206,14 @@ IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn
         for (int x = area.x0; x < area.x1; ++x) {
             const size_t i = size_t(y) * w + x;
             const int k = doc.SelectionAt(x, y);
-            const Rgba o = original[i], n = result[i];
-            // The Background layer stays opaque.
+            const Rgba o = original[i];
+            Rgba n = result[i];
+            // The Background layer stays opaque: the backdrop shows through what the filter left transparent.
+            if (layer.background && n.a < 255) {
+                const int a = n.a;
+                auto over = [a](uint8_t c, uint8_t b) { return uint8_t((c * a + b * (255 - a) + 127) / 255); };
+                n = {over(n.r, backdrop.r), over(n.g, backdrop.g), over(n.b, backdrop.b), 255};
+            }
             const uint8_t na = layer.background ? o.a : n.a;
             if (k == 255) {
                 layer.px[i] = {n.r, n.g, n.b, na};

@@ -144,6 +144,10 @@ void Wave(std::vector<Rgba>& px, int width, int height, int amplitudeX, int wave
 // Wind: colours blown along the rows (from the left or the right) into trails up to 'strength' pixels (1..100),
 // each row's gust a little different.
 void Wind(std::vector<Rgba>& px, int width, int height, int strength, bool fromLeft);
+// Circle and Pentagon: the whole picture fitted into the largest ellipse (or regular pentagon, a point at the top)
+// that fits, bulging as on a sphere; outside it is transparent.
+void Circle(std::vector<Rgba>& px, int width, int height);
+void Pentagon(std::vector<Rgba>& px, int width, int height);
 // Pixelate: blocks of blockWidth x blockHeight pixels (1..200) from the top-left corner, each its average colour.
 void Pixelate(std::vector<Rgba>& px, int width, int height, int blockWidth, int blockHeight);
 // Page Curl: the corner (0 top left, 1 top right, 2 bottom right, 3 bottom left) folded over to the point (x, y):
@@ -153,7 +157,9 @@ void PageCurl(std::vector<Rgba>& px, int width, int height, int corner, float x,
 
 // The current layer becomes 'original' through fn inside the edit area, soft selection edges mixing the two.
 // Returns the area written.
-IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn);
+// On the Background layer (which stays opaque), what fn leaves (partly) transparent shows 'backdrop' (the background
+// colour) through it.
+IRect FilterLayer(Document& doc, const std::vector<Rgba>& original, const AreaFn& fn, Rgba backdrop = {255, 255, 255, 255});
 
 // Effects > 3D Effects > Buttonize, as in PSP: the edges of the area shaded as a raised button, lit from the top left.
 // Width is the left and right bands', height the top and bottom bands' (each at most half the area). The edge colour

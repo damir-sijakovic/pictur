@@ -1429,22 +1429,29 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
+    } else if (cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon") {
+        // Effects > Geometric > Circle and Pentagon, at once (as in PSP), inside the selection.
+        const bool circle = cmd == "fx.geo.circle";
+        EditImage(circle ? "Circle" : "Pentagon", [circle, backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
+            const std::vector<doc::Rgba> before = d.Current().px;
+            return doc::FilterLayer(d, before, [circle](std::vector<doc::Rgba>& px, int w, int h) { circle ? doc::Circle(px, w, h) : doc::Pentagon(px, w, h); }, backdrop);
+        });
     } else if (cmd == "fx.noise.despeckle") {
         // Effects > Noise > Despeckle, at once (as in PSP), inside the selection.
-        EditImage("Despeckle", [](doc::Document& d) {
+        EditImage("Despeckle", [backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
             const std::vector<doc::Rgba> before = d.Current().px;
-            return doc::FilterLayer(d, before, [](std::vector<doc::Rgba>& px, int w, int h) { doc::Despeckle(px, w, h); });
+            return doc::FilterLayer(d, before, [](std::vector<doc::Rgba>& px, int w, int h) { doc::Despeckle(px, w, h); }, backdrop);
         });
     } else if (cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more") {
         // Effects > Sharpen: Sharpen and Sharpen More, at once (as in PSP), inside the selection.
         const auto kind = cmd == "fx.sharpen.sharpen" ? doc::SmallSharpen::Sharpen : doc::SmallSharpen::SharpenMore;
-        EditImage(cmd == "fx.sharpen.sharpen" ? "Sharpen" : "Sharpen More", [kind](doc::Document& d) {
+        EditImage(cmd == "fx.sharpen.sharpen" ? "Sharpen" : "Sharpen More", [kind, backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
             const std::vector<doc::Rgba> before = d.Current().px;
-            return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallSharpen(px, w, h, kind); });
+            return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallSharpen(px, w, h, kind); }, backdrop);
         });
     } else if (cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore") {
         // Effects > Blur: the fixed small blurs, at once (no dialog, as in PSP), inside the selection.
@@ -1452,9 +1459,9 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             {"fx.blur.more", {"Blur More", doc::SmallBlur::BlurMore}}, {"fx.blur.soften", {"Soften", doc::SmallBlur::Soften}},
             {"fx.blur.softenmore", {"Soften More", doc::SmallBlur::SoftenMore}}};
         const auto& [name, kind] = blurs.at(cmd);
-        EditImage(name, [kind](doc::Document& d) {
+        EditImage(name, [kind, backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
             const std::vector<doc::Rgba> before = d.Current().px;
-            return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallBlur(px, w, h, kind); });
+            return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallBlur(px, w, h, kind); }, backdrop);
         });
     } else if (cmd.starts_with("adj.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" ||

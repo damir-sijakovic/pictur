@@ -1411,7 +1411,7 @@ void AdjustDialogs::ShowProof(const std::string& dialog)
     else if (dialog == "dlg-fx-bevel")
         bevelOuter_ ? doc::OuterBevelLayer(*target_, original_, BevelSettings()) : doc::InnerBevelLayer(*target_, original_, BevelSettings());
     else
-        doc::FilterLayer(*target_, original_, fn);
+        doc::FilterLayer(*target_, original_, fn, doc::Rgba::FromRgb(background_));
 }
 
 void AdjustDialogs::RestoreImage()
@@ -1567,7 +1567,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
                              : dialog == "dlg-fx-cutout" ? doc::CutoutLayer(*target_, before, CutoutSettings())
                              : dialog == "dlg-fx-bevel" ? (bevelOuter_ ? doc::OuterBevelLayer(*target_, before, BevelSettings())
                                                                        : doc::InnerBevelLayer(*target_, before, BevelSettings()))
-                                                         : doc::FilterLayer(*target_, before, fn);
+                                                         : doc::FilterLayer(*target_, before, fn, doc::Rgba::FromRgb(background_));
     static const std::map<std::string, std::string> names{{"dlg-adj-brightness", "Brightness/Contrast"},
         {"dlg-adj-mixer", "Channel Mixer"}, {"dlg-adj-balance", "Color Balance"}, {"dlg-adj-curves", "Curves"}, {"dlg-adj-gamma", "Gamma Correction"},
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
