@@ -59,6 +59,7 @@ private:
     std::map<const doc::Document*, std::set<std::string>> unfolded_;
     bool Unfolded(const doc::Document* d, int layer, const std::string& path) const;
     std::string Shown(doc::Document* d) const; // what the rows show: layers, objects and folds
+    std::string ShownKey(doc::Document* d) const; // what Refresh compares: Shown and the tab
     Drag drag_ = Drag::None;
     int dragLayer_ = -1;
     int dropTarget_ = -1;

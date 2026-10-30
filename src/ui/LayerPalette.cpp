@@ -49,6 +49,11 @@ std::string LayerPalette::Shown(doc::Document* d) const
     return sig;
 }
 
+std::string LayerPalette::ShownKey(doc::Document* d) const
+{
+    return Shown(d) + std::format("#tab{}", tab_);
+}
+
 int LayerPalette::RowIndex(Rml::Element* el) const
 {
     for (; el; el = el->GetParentNode())
@@ -65,7 +70,7 @@ void LayerPalette::Refresh()
     if (!list || !props)
         return;
 
-    const std::string sig = Shown(d) + std::format("#tab{}", tab_);
+    const std::string sig = ShownKey(d);
     if (sig == shown_)
         return;
     shown_ = sig;
@@ -194,9 +199,10 @@ void LayerPalette::SetOpacityFromMouse(float x)
     l.opacity = float(value) / 100.f;
     d->LayersChanged();
     d->modified = true;
-    // Update just the bar while dragging; keeping the signature in step stops a rebuild under the mouse.
+    // Update just the bar while dragging; keeping what is shown in step stops a rebuild under the mouse (which
+    // would replace the bar being dragged).
     opacityBar_->SetAttribute("value", value);
-    shown_ = Signature(d);
+    shown_ = ShownKey(d);
     host_.changed();
 }
 
@@ -251,7 +257,7 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
             else
                 r->SetClass("sel", i == layer);
         }
-        shown_ = Shown(d);
+        shown_ = ShownKey(d);
         host_.changed();
         return true;
     }
