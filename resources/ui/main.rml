@@ -2930,6 +2930,596 @@
     </div>
 </div>
 
+<!-- Effects > Reflection > Feedback, as PSP's: the picture inside itself, shrinking towards a point -->
+<div class="dialog active adj-dialog" id="dlg-fx-feedback" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Feedback</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 306px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 150px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="fb-opacity-t" orient="h" side="before" min="0" max="100" value="100" ticks="11" for="fb-opacity" style="left: 16px; top: 168px; width: 126px; height: 22px;" status="How much each copy covers the one it lies on."/>
+        <input type="text" class="text" id="fb-opacity" value="100" style="left: 150px; top: 170px; width: 40px; height: 20px;"/>
+        <div style="left: 16px; top: 196px;"><u>I</u>ntensity:</div>
+        <div class="trackbar" paint="trackbar" id="fb-int-t" orient="h" side="before" min="0" max="100" value="30" ticks="11" for="fb-int" style="left: 16px; top: 214px; width: 126px; height: 22px;" status="How many copies there are."/>
+        <input type="text" class="text" id="fb-int" value="30" style="left: 150px; top: 216px; width: 40px; height: 20px;"/>
+        <div style="left: 210px; top: 150px;"><u>H</u>orizontal center:</div>
+        <div class="trackbar" paint="trackbar" id="fb-cx-t" orient="h" side="before" min="0" max="100" value="50" ticks="11" for="fb-cx" style="left: 210px; top: 168px; width: 126px; height: 22px;" status="Where the copies shrink to, across (percent of the width)."/>
+        <input type="text" class="text" id="fb-cx" value="50" style="left: 344px; top: 170px; width: 40px; height: 20px;"/>
+        <div style="left: 210px; top: 196px;"><u>V</u>ertical center:</div>
+        <div class="trackbar" paint="trackbar" id="fb-cy-t" orient="h" side="before" min="0" max="100" value="50" ticks="11" for="fb-cy" style="left: 210px; top: 214px; width: 126px; height: 22px;" status="Where the copies shrink to, down (percent of the height)."/>
+        <input type="text" class="text" id="fb-cy" value="50" style="left: 344px; top: 216px; width: 40px; height: 20px;"/>
+        <div class="checkrow" style="left: 160px; top: 236px;" status="Oval copies instead of rectangles."><input type="checkbox" class="checkbox" id="fb-ell"/><span><u>E</u>lliptical</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 270px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 270px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 270px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 269px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Reflection > Kaleidoscope, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-kaleido" style="width: 430px;">
+    <div class="caption"><div class="ctitle">Kaleidoscope</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 350px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 296px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 175px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 189px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 209px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 204px; height: 156px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image sector</div></fieldset>
+        <div style="left: 18px; top: 168px;">Hori<u>z</u>ontal offset (%):</div>
+        <div style="left: 136px; top: 162px;"><div class="numedit" id="ks-x" value="0" min="-100" max="100" style="width: 66px;" status="Moves the part of the picture used across (percent of half the width)."/></div>
+        <div style="left: 18px; top: 202px;">Vertical o<u>f</u>fset (%):</div>
+        <div style="left: 136px; top: 196px;"><div class="numedit" id="ks-y" value="0" min="-100" max="100" style="width: 66px;" status="Moves the part of the picture used down (percent of half the height)."/></div>
+        <div style="left: 18px; top: 238px;"><u>R</u>otation angle:</div>
+        <input type="text" class="text" id="ks-rot" value="0" default="0" style="left: 118px; top: 236px; width: 40px; height: 20px;"/>
+        <div id="ks-rot-dial" paint="bevel-dial" for="ks-rot" angle="0" style="left: 166px; top: 228px; width: 34px; height: 34px;" status="Click or drag to turn it."/>
+        <div style="left: 18px; top: 272px;">S<u>c</u>ale factor:</div>
+        <div style="left: 136px; top: 266px;"><div class="numedit" id="ks-scale" value="0" min="-100" max="100" style="width: 66px;" status="Bigger (more) or smaller (less) than the picture."/></div>
+        <fieldset style="left: 220px; top: 148px; width: 202px; height: 156px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Kaleidoscope settings</div></fieldset>
+        <div style="left: 230px; top: 168px;">Number of <u>p</u>etals:</div>
+        <div style="left: 340px; top: 162px;"><div class="numedit" id="ks-petals" value="10" min="1" max="31" style="width: 66px;" status="How many times the wedge is mirrored round."/></div>
+        <div style="left: 230px; top: 202px;">Number of or<u>b</u>its:</div>
+        <div style="left: 340px; top: 196px;"><div class="numedit" id="ks-orbits" value="0" min="0" max="10" style="width: 66px;" status="How many more rings are mirrored outwards."/></div>
+        <div style="left: 230px; top: 236px;">Radial s<u>u</u>ction:</div>
+        <div style="left: 340px; top: 230px;"><div class="numedit" id="ks-suction" value="0" min="0" max="100" style="width: 66px;" status="How strongly the picture is drawn towards the middle."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 74px; top: 314px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 158px; top: 314px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 242px; top: 314px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 328px; top: 313px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Reflection > Pattern, as PSP's: the picture tiled, neighbours mirrored -->
+<div class="dialog active adj-dialog" id="dlg-fx-reflpattern" style="width: 430px;">
+    <div class="caption"><div class="ctitle">Pattern</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 350px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 296px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 175px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 189px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 209px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 204px; height: 156px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image sector</div></fieldset>
+        <div style="left: 18px; top: 168px;">Hori<u>z</u>ontal offset (%):</div>
+        <div style="left: 136px; top: 162px;"><div class="numedit" id="pt-x" value="0" min="-100" max="100" style="width: 66px;" status="Moves the part of the picture used across (percent of half the width)."/></div>
+        <div style="left: 18px; top: 202px;">Vertical o<u>f</u>fset (%):</div>
+        <div style="left: 136px; top: 196px;"><div class="numedit" id="pt-y" value="0" min="-100" max="100" style="width: 66px;" status="Moves the part of the picture used down (percent of half the height)."/></div>
+        <div style="left: 18px; top: 238px;"><u>R</u>otation angle:</div>
+        <input type="text" class="text" id="pt-rot" value="0" default="0" style="left: 118px; top: 236px; width: 40px; height: 20px;"/>
+        <div id="pt-rot-dial" paint="bevel-dial" for="pt-rot" angle="0" style="left: 166px; top: 228px; width: 34px; height: 34px;" status="Click or drag to turn it."/>
+        <div style="left: 18px; top: 272px;">S<u>c</u>ale factor:</div>
+        <div style="left: 136px; top: 266px;"><div class="numedit" id="pt-scale" value="0" min="-100" max="100" style="width: 66px;" status="Bigger (more) or smaller (less) than the picture."/></div>
+        <fieldset style="left: 220px; top: 148px; width: 202px; height: 156px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Pattern settings</div></fieldset>
+        <div style="left: 230px; top: 168px;">Number of co<u>l</u>umns:</div>
+        <div style="left: 346px; top: 162px;"><div class="numedit" id="pt-cols" value="3" min="1" max="32" style="width: 66px;" status="How many tiles across."/></div>
+        <div style="left: 230px; top: 202px;">Number of ro<u>w</u>s:</div>
+        <div style="left: 346px; top: 196px;"><div class="numedit" id="pt-rows" value="3" min="1" max="32" style="width: 66px;" status="How many tiles down."/></div>
+        <div style="left: 230px; top: 236px;">Hori<u>z</u>ontal shift:</div>
+        <div style="left: 346px; top: 230px;"><div class="numedit" id="pt-sx" value="0" min="0" max="100" style="width: 66px;" status="Every other row moved across (percent of a tile)."/></div>
+        <div style="left: 230px; top: 270px;">V<u>e</u>rtical shift:</div>
+        <div style="left: 346px; top: 264px;"><div class="numedit" id="pt-sy" value="0" min="0" max="100" style="width: 66px;" status="Every other column moved down (percent of a tile)."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 74px; top: 314px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 158px; top: 314px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 242px; top: 314px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 328px; top: 313px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Reflection > Rotating Mirror, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-rotmirror" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Rotating Mirror</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 282px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 384px; height: 90px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Mirror placement</div></fieldset>
+        <div style="left: 18px; top: 168px;">Hori<u>z</u>ontal offset (%):</div>
+        <div style="left: 136px; top: 162px;"><div class="numedit" id="rm-x" value="0" min="-100" max="100" style="width: 66px;" status="Moves the mirror across (percent of half the width)."/></div>
+        <div style="left: 18px; top: 202px;">Vertical o<u>f</u>fset (%):</div>
+        <div style="left: 136px; top: 196px;"><div class="numedit" id="rm-y" value="0" min="-100" max="100" style="width: 66px;" status="Moves the mirror down (percent of half the height)."/></div>
+        <div style="left: 214px; top: 176px;"><u>R</u>otation angle:</div>
+        <input type="text" class="text" id="rm-rot" value="0" default="0" style="left: 304px; top: 174px; width: 40px; height: 20px;"/>
+        <div id="rm-rot-dial" paint="bevel-dial" for="rm-rot" angle="0" style="left: 350px; top: 166px; width: 34px; height: 34px;" status="Click or drag to turn it."/>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 246px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 246px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 246px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 245px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Blinds, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-blinds" style="width: 360px;">
+    <div class="caption"><div class="ctitle">Blinds</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 290px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 226px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 140px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 154px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 174px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 150px;"><u>W</u>idth:</div>
+        <div class="trackbar" paint="trackbar" id="bl-width-t" orient="h" side="before" min="2" max="200" value="10" ticks="11" for="bl-width" style="left: 16px; top: 168px; width: 150px; height: 22px;" status="How wide each slat is (pixels)."/>
+        <input type="text" class="text" id="bl-width" value="10" style="left: 174px; top: 170px; width: 40px; height: 20px;"/>
+        <div style="left: 16px; top: 196px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="bl-opacity-t" orient="h" side="before" min="0" max="100" value="100" ticks="11" for="bl-opacity" style="left: 16px; top: 214px; width: 150px; height: 22px;" status="How strongly the slats shade the picture."/>
+        <input type="text" class="text" id="bl-opacity" value="100" style="left: 174px; top: 216px; width: 40px; height: 20px;"/>
+        <div style="left: 236px; top: 164px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="bl-color" style="left: 280px; top: 158px; width: 70px; height: 24px; background-color: #000000;" tip="Click to choose the slats' shade"/>
+        <div class="checkrow" style="left: 236px; top: 198px;" status="Slats across (else up and down)."><input type="checkbox" class="checkbox" id="bl-horiz" checked=""/><span><u>H</u>orizontal</span></div>
+        <div class="checkrow" style="left: 236px; top: 222px;" status="The light falls from the left or top (else the right or bottom)."><input type="checkbox" class="checkbox" id="bl-light" checked=""/><span><u>L</u>ight from left/top</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 39px; top: 254px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 123px; top: 254px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 207px; top: 254px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 293px; top: 253px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Fine Leather, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-leather" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Fine Leather</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 322px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 162px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="fl-color" style="left: 62px; top: 156px; width: 70px; height: 24px; background-color: #d2d2d2;" tip="Click to choose the leather's colour"/>
+        <div style="left: 12px; top: 210px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="fl-angle" value="30" default="30" style="left: 62px; top: 208px; width: 40px; height: 20px;"/>
+        <div id="fl-angle-dial" paint="bevel-dial" for="fl-angle" angle="30" style="left: 110px; top: 198px; width: 40px; height: 40px;" status="Click or drag to aim the light."/>
+        <div style="left: 200px; top: 156px;"><u>B</u>lur:</div>
+        <div style="left: 320px; top: 150px;"><div class="numedit" id="fl-blur" value="40" min="0" max="100" style="width: 66px;" status="How soft the grain is."/></div>
+        <div style="left: 200px; top: 190px;">Number of <u>f</u>urrows:</div>
+        <div style="left: 320px; top: 184px;"><div class="numedit" id="fl-furrows" value="40" min="0" max="100" style="width: 66px;" status="How many furrows the leather has."/></div>
+        <div style="left: 200px; top: 224px;"><u>L</u>ength of furrows:</div>
+        <div style="left: 320px; top: 218px;"><div class="numedit" id="fl-length" value="4" min="1" max="20" style="width: 66px;" status="How long the furrows are."/></div>
+        <div style="left: 200px; top: 258px;"><u>T</u>ransparency:</div>
+        <div style="left: 320px; top: 252px;"><div class="numedit" id="fl-trans" value="250" min="0" max="255" style="width: 66px;" status="How much of the picture shows through the leather."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 286px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 286px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 286px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 285px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Fur, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-fur" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Fur</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 264px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 160px;"><u>B</u>lur:</div>
+        <div style="left: 78px; top: 154px;"><div class="numedit" id="fu-blur" value="100" min="0" max="100" style="width: 66px;" status="How soft the coat under the hairs is."/></div>
+        <div style="left: 12px; top: 194px;"><u>D</u>ensity:</div>
+        <div style="left: 78px; top: 188px;"><div class="numedit" id="fu-density" value="90" min="1" max="100" style="width: 66px;" status="How many hairs there are."/></div>
+        <div style="left: 200px; top: 160px;"><u>L</u>ength:</div>
+        <div style="left: 300px; top: 154px;"><div class="numedit" id="fu-length" value="100" min="1" max="100" style="width: 66px;" status="How long the hairs are."/></div>
+        <div style="left: 200px; top: 194px;"><u>T</u>ransparency:</div>
+        <div style="left: 300px; top: 188px;"><div class="numedit" id="fu-trans" value="255" min="0" max="255" style="width: 66px;" status="How much the fur covers the picture."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 228px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 228px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 228px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 227px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Mosaic - Antique, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-mosaica" style="width: 440px;">
+    <div class="caption"><div class="ctitle">Mosaic - Antique</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 320px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 306px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 180px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 194px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 214px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 206px; height: 124px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Grid settings</div></fieldset>
+        <div style="left: 18px; top: 168px;">Number of co<u>l</u>umns:</div>
+        <div style="left: 138px; top: 162px;"><div class="numedit" id="ma-cols" value="50" min="1" max="1000" style="width: 66px;" status="How many tiles across the image or selection."/></div>
+        <div style="left: 18px; top: 202px;">Number of <u>r</u>ows:</div>
+        <div style="left: 138px; top: 196px;"><div class="numedit" id="ma-rows" value="50" min="1" max="1000" style="width: 66px;" status="How many tiles down."/></div>
+        <div class="checkrow" style="left: 18px; top: 236px;" status="As many rows as columns."><input type="checkbox" class="checkbox" id="ma-sym" checked=""/><span><u>S</u>ymmetric</span></div>
+        <fieldset style="left: 222px; top: 148px; width: 210px; height: 124px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Mosaic settings</div></fieldset>
+        <div style="left: 232px; top: 168px;"><u>T</u>ile opacity:</div>
+        <div style="left: 342px; top: 162px;"><div class="numedit" id="ma-tile" value="70" min="0" max="100" style="width: 66px;" status="How much each tile takes its own one colour."/></div>
+        <div style="left: 232px; top: 202px;"><u>G</u>rout width:</div>
+        <div style="left: 342px; top: 196px;"><div class="numedit" id="ma-grout" value="2" min="0" max="20" style="width: 66px;" status="How wide the grout is (pixels)."/></div>
+        <div style="left: 232px; top: 236px;">Grout o<u>p</u>acity:</div>
+        <div style="left: 342px; top: 230px;"><div class="numedit" id="ma-groutop" value="50" min="0" max="100" style="width: 66px;" status="How strongly the grout shows."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 79px; top: 284px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 163px; top: 284px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 247px; top: 284px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 333px; top: 283px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Mosaic - Glass, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-mosaicg" style="width: 440px;">
+    <div class="caption"><div class="ctitle">Mosaic - Glass</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 354px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 306px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 180px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 194px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 214px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 206px; height: 124px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Grid settings</div></fieldset>
+        <div style="left: 18px; top: 168px;">Number of co<u>l</u>umns:</div>
+        <div style="left: 138px; top: 162px;"><div class="numedit" id="mg-cols" value="50" min="1" max="1000" style="width: 66px;" status="How many tiles across the image or selection."/></div>
+        <div style="left: 18px; top: 202px;">Number of <u>r</u>ows:</div>
+        <div style="left: 138px; top: 196px;"><div class="numedit" id="mg-rows" value="50" min="1" max="1000" style="width: 66px;" status="How many tiles down."/></div>
+        <div class="checkrow" style="left: 18px; top: 236px;" status="As many rows as columns."><input type="checkbox" class="checkbox" id="mg-sym" checked=""/><span><u>S</u>ymmetric</span></div>
+        <fieldset style="left: 222px; top: 148px; width: 210px; height: 158px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Mosaic settings</div></fieldset>
+        <div style="left: 232px; top: 168px;">Glass <u>c</u>urvature:</div>
+        <div style="left: 342px; top: 162px;"><div class="numedit" id="mg-curve" value="50" min="0" max="100" style="width: 66px;" status="How much each block bends what is behind it."/></div>
+        <div style="left: 232px; top: 202px;"><u>E</u>dge curvature:</div>
+        <div style="left: 342px; top: 196px;"><div class="numedit" id="mg-edge" value="0" min="0" max="100" style="width: 66px;" status="How rounded the blocks' edges are."/></div>
+        <div style="left: 232px; top: 236px;"><u>G</u>rout width:</div>
+        <div style="left: 342px; top: 230px;"><div class="numedit" id="mg-grout" value="2" min="0" max="20" style="width: 66px;" status="How wide the grout is (pixels)."/></div>
+        <div style="left: 232px; top: 270px;">Grout o<u>p</u>acity:</div>
+        <div style="left: 342px; top: 264px;"><div class="numedit" id="mg-groutop" value="80" min="0" max="100" style="width: 66px;" status="How strongly the grout shows."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 79px; top: 318px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 163px; top: 318px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 247px; top: 318px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 333px; top: 317px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Polished Stone, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-stone" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Polished Stone</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 312px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 148px; width: 160px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Relief</div></fieldset>
+        <div style="left: 20px; top: 168px;"><u>B</u>lur:</div>
+        <div style="left: 90px; top: 162px;"><div class="numedit" id="ps-blur" value="20" min="0" max="100" style="width: 66px;" status="How much the picture is smoothed first."/></div>
+        <div style="left: 20px; top: 202px;"><u>D</u>etail:</div>
+        <div style="left: 90px; top: 196px;"><div class="numedit" id="ps-detail" value="145" min="1" max="200" style="width: 66px;" status="How deep the relief is."/></div>
+        <div style="left: 20px; top: 236px;"><u>P</u>olishing:</div>
+        <div style="left: 90px; top: 230px;"><div class="numedit" id="ps-polish" value="15" min="0" max="100" style="width: 66px;" status="How shiny the stone is."/></div>
+        <fieldset style="left: 178px; top: 148px; width: 154px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lighting</div></fieldset>
+        <div style="left: 186px; top: 180px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="ps-angle" value="45" default="45" style="left: 232px; top: 178px; width: 40px; height: 20px;"/>
+        <div id="ps-angle-dial" paint="bevel-dial" for="ps-angle" angle="45" style="left: 280px; top: 168px; width: 40px; height: 40px;" status="Click or drag to aim the light."/>
+        <div style="left: 186px; top: 234px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="ps-color" style="left: 232px; top: 228px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the highlights' colour"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 276px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 276px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 276px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 275px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Sandstone, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-sand" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Sandstone</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 312px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 148px; width: 160px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Relief</div></fieldset>
+        <div style="left: 20px; top: 168px;"><u>B</u>lur:</div>
+        <div style="left: 90px; top: 162px;"><div class="numedit" id="sd-blur" value="20" min="0" max="100" style="width: 66px;" status="How much the picture is smoothed first."/></div>
+        <div style="left: 20px; top: 202px;"><u>D</u>etail:</div>
+        <div style="left: 90px; top: 196px;"><div class="numedit" id="sd-detail" value="80" min="1" max="200" style="width: 66px;" status="How deep the relief is."/></div>
+        <div style="left: 20px; top: 236px;"><u>L</u>uminance:</div>
+        <div style="left: 90px; top: 230px;"><div class="numedit" id="sd-lum" value="13" min="0" max="100" style="width: 66px;" status="How bright the stone is."/></div>
+        <fieldset style="left: 178px; top: 148px; width: 154px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lighting</div></fieldset>
+        <div style="left: 186px; top: 180px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="sd-angle" value="45" default="45" style="left: 232px; top: 178px; width: 40px; height: 20px;"/>
+        <div id="sd-angle-dial" paint="bevel-dial" for="sd-angle" angle="45" style="left: 280px; top: 168px; width: 40px; height: 40px;" status="Click or drag to aim the light."/>
+        <div style="left: 186px; top: 234px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="sd-color" style="left: 232px; top: 228px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the highlights' colour"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 276px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 276px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 276px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 275px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Soft Plastic, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-plastic" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Soft Plastic</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 312px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 10px; top: 148px; width: 160px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Relief</div></fieldset>
+        <div style="left: 20px; top: 168px;"><u>B</u>lur:</div>
+        <div style="left: 90px; top: 162px;"><div class="numedit" id="pl-blur" value="20" min="0" max="100" style="width: 66px;" status="How much the picture is smoothed first."/></div>
+        <div style="left: 20px; top: 202px;"><u>D</u>etail:</div>
+        <div style="left: 90px; top: 196px;"><div class="numedit" id="pl-detail" value="14" min="1" max="200" style="width: 66px;" status="How deep the relief is."/></div>
+        <div style="left: 20px; top: 236px;">De<u>n</u>sity:</div>
+        <div style="left: 90px; top: 230px;"><div class="numedit" id="pl-density" value="32" min="1" max="100" style="width: 66px;" status="How many soft ridges there are."/></div>
+        <fieldset style="left: 178px; top: 148px; width: 154px; height: 116px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lighting</div></fieldset>
+        <div style="left: 186px; top: 180px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="pl-angle" value="45" default="45" style="left: 232px; top: 178px; width: 40px; height: 20px;"/>
+        <div id="pl-angle-dial" paint="bevel-dial" for="pl-angle" angle="45" style="left: 280px; top: 168px; width: 40px; height: 40px;" status="Click or drag to aim the light."/>
+        <div style="left: 186px; top: 234px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="pl-color" style="left: 232px; top: 228px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the highlights' colour"/>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 276px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 276px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 276px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 275px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Rough Leather, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-rough" style="width: 420px;">
+    <div class="caption"><div class="ctitle">Rough Leather</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 360px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 286px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 170px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 184px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 204px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 162px;">Leather c<u>o</u>lor:</div>
+        <div class="gg-swatch" id="rl-leather" style="left: 102px; top: 156px; width: 70px; height: 24px; background-color: #000000;" tip="Click to choose the leather's colour"/>
+        <div style="left: 12px; top: 210px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="rl-angle" value="45" default="45" style="left: 62px; top: 208px; width: 40px; height: 20px;"/>
+        <div id="rl-angle-dial" paint="bevel-dial" for="rl-angle" angle="45" style="left: 110px; top: 198px; width: 40px; height: 40px;" status="Click or drag to aim the light."/>
+        <div style="left: 220px; top: 156px;"><u>L</u>uminance:</div>
+        <div style="left: 306px; top: 150px;"><div class="numedit" id="rl-lum" value="135" min="0" max="255" style="width: 66px;" status="How bright the leather is (128 as the picture)."/></div>
+        <div style="left: 220px; top: 190px;"><u>C</u>ontrast:</div>
+        <div style="left: 306px; top: 184px;"><div class="numedit" id="rl-contrast" value="5" min="0" max="100" style="width: 66px;" status="How deep the tooling is."/></div>
+        <div style="left: 220px; top: 224px;"><u>S</u>harpness:</div>
+        <div style="left: 306px; top: 218px;"><div class="numedit" id="rl-sharp" value="14" min="0" max="100" style="width: 66px;" status="How fine the grain is."/></div>
+        <div style="left: 220px; top: 258px;"><u>B</u>lur:</div>
+        <div style="left: 306px; top: 252px;"><div class="numedit" id="rl-blur" value="10" min="0" max="100" style="width: 66px;" status="How much the picture is softened first."/></div>
+        <div style="left: 220px; top: 294px;">L<u>i</u>ght color:</div>
+        <div class="gg-swatch" id="rl-light" style="left: 306px; top: 288px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the light's colour"/>
+        <div class="button default" cmd="dialog.ok" style="left: 69px; top: 324px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 153px; top: 324px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 237px; top: 324px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 323px; top: 323px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Straw-wall, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-straw" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Straw-wall</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 360px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 162px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="sw-color" style="left: 62px; top: 156px; width: 70px; height: 24px; background-color: #555555;" tip="Click to choose the straws' shadow colour"/>
+        <div style="left: 12px; top: 210px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="sw-angle" value="100" default="100" style="left: 62px; top: 208px; width: 40px; height: 20px;"/>
+        <div id="sw-angle-dial" paint="bevel-dial" for="sw-angle" angle="100" style="left: 110px; top: 198px; width: 40px; height: 40px;" status="Click or drag to aim the light."/>
+        <div style="left: 210px; top: 156px;"><u>B</u>lur:</div>
+        <div style="left: 306px; top: 150px;"><div class="numedit" id="sw-blur" value="40" min="0" max="100" style="width: 66px;" status="How soft the straws are."/></div>
+        <div style="left: 210px; top: 190px;"><u>D</u>ensity:</div>
+        <div style="left: 306px; top: 184px;"><div class="numedit" id="sw-density" value="15" min="1" max="100" style="width: 66px;" status="How many straws there are."/></div>
+        <div style="left: 210px; top: 224px;"><u>L</u>ength:</div>
+        <div style="left: 306px; top: 218px;"><div class="numedit" id="sw-length" value="14" min="1" max="100" style="width: 66px;" status="How long the straws are."/></div>
+        <div style="left: 210px; top: 258px;"><u>W</u>idth:</div>
+        <div style="left: 306px; top: 252px;"><div class="numedit" id="sw-width" value="1" min="1" max="10" style="width: 66px;" status="How thick the straws are."/></div>
+        <div style="left: 210px; top: 292px;"><u>T</u>ransparency:</div>
+        <div style="left: 306px; top: 286px;"><div class="numedit" id="sw-trans" value="0" min="0" max="255" style="width: 66px;" status="How much of the picture's own colour shows."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 324px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 324px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 324px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 323px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Sculpture, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-sculpture" style="width: 520px;">
+    <div class="caption"><div class="ctitle">Sculpture</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 400px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 386px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 220px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 234px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 254px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 150px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Pattern</div></fieldset>
+        <div style="left: 16px; top: 162px;">Pattern:</div>
+        <select id="sc-image" style="left: 16px; top: 180px; width: 134px;" status="The pattern image (from Pictur's patterns folder)."></select>
+        <div style="left: 16px; top: 218px;"><u>S</u>ize (%):</div>
+        <div class="trackbar" paint="trackbar" id="sc-size-t" orient="h" side="before" min="10" max="250" value="100" ticks="11" for="sc-size" style="left: 16px; top: 236px; width: 84px; height: 22px;" status="How big the pattern is."/>
+        <input type="text" class="text" id="sc-size" value="100" style="left: 108px; top: 238px; width: 40px; height: 20px;"/>
+        <fieldset style="left: 166px; top: 148px; width: 170px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image</div></fieldset>
+        <div style="left: 176px; top: 160px;">Smoot<u>h</u>ness:</div>
+        <div class="trackbar" paint="trackbar" id="sc-smooth-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="sc-smooth" style="left: 176px; top: 178px; width: 100px; height: 22px;" status="How soft the relief is."/>
+        <input type="text" class="text" id="sc-smooth" value="0" style="left: 284px; top: 180px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 206px;"><u>D</u>epth:</div>
+        <div class="trackbar" paint="trackbar" id="sc-depth-t" orient="h" side="before" min="1" max="100" value="20" ticks="11" for="sc-depth" style="left: 176px; top: 224px; width: 100px; height: 22px;" status="How deep the relief is."/>
+        <input type="text" class="text" id="sc-depth" value="20" style="left: 284px; top: 226px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 252px;">A<u>m</u>bience:</div>
+        <div class="trackbar" paint="trackbar" id="sc-amb-t" orient="h" side="before" min="-100" max="100" value="0" ticks="11" for="sc-amb" style="left: 176px; top: 270px; width: 100px; height: 22px;" status="Lighter or darker all over."/>
+        <input type="text" class="text" id="sc-amb" value="0" style="left: 284px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 298px;">S<u>h</u>ininess:</div>
+        <div class="trackbar" paint="trackbar" id="sc-shine-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="sc-shine" style="left: 176px; top: 316px; width: 100px; height: 22px;" status="How shiny the surface is."/>
+        <input type="text" class="text" id="sc-shine" value="0" style="left: 284px; top: 318px; width: 40px; height: 20px;"/>
+        <fieldset style="left: 344px; top: 148px; width: 168px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Light</div></fieldset>
+        <div style="left: 354px; top: 166px;">C<u>o</u>lor:</div>
+        <div class="gg-swatch" id="sc-color" style="left: 398px; top: 160px; width: 60px; height: 24px; background-color: #ffffff;" tip="Click to choose the light's colour"/>
+        <div style="left: 354px; top: 196px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="sc-angle" value="315" default="315" style="left: 354px; top: 214px; width: 40px; height: 20px;"/>
+        <div id="sc-angle-dial" paint="bevel-dial" for="sc-angle" angle="315" style="left: 406px; top: 192px; width: 50px; height: 50px;" status="Click or drag to aim the light."/>
+        <div style="left: 354px; top: 252px;"><u>I</u>ntensity:</div>
+        <div class="trackbar" paint="trackbar" id="sc-int-t" orient="h" side="before" min="0" max="100" value="50" ticks="11" for="sc-int" style="left: 354px; top: 270px; width: 100px; height: 22px;" status="How strong the light is."/>
+        <input type="text" class="text" id="sc-int" value="50" style="left: 462px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 354px; top: 298px;"><u>E</u>levation:</div>
+        <div class="trackbar" paint="trackbar" id="sc-elev-t" orient="h" side="before" min="1" max="90" value="30" ticks="11" for="sc-elev" style="left: 354px; top: 316px; width: 100px; height: 22px;" status="How high the light stands (90: straight above)."/>
+        <input type="text" class="text" id="sc-elev" value="30" style="left: 462px; top: 318px; width: 40px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 119px; top: 364px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 203px; top: 364px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 287px; top: 364px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 373px; top: 363px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Texture, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-texture" style="width: 520px;">
+    <div class="caption"><div class="ctitle">Texture</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 400px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 386px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 220px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 234px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 254px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 150px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Texture</div></fieldset>
+        <div style="left: 16px; top: 162px;">Texture:</div>
+        <select id="tx-image" style="left: 16px; top: 180px; width: 134px;" status="The texture image (from Pictur's textures folder)."></select>
+        <div style="left: 16px; top: 218px;"><u>S</u>ize (%):</div>
+        <div class="trackbar" paint="trackbar" id="tx-size-t" orient="h" side="before" min="10" max="250" value="100" ticks="11" for="tx-size" style="left: 16px; top: 236px; width: 84px; height: 22px;" status="How big the texture is."/>
+        <input type="text" class="text" id="tx-size" value="100" style="left: 108px; top: 238px; width: 40px; height: 20px;"/>
+        <fieldset style="left: 166px; top: 148px; width: 170px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image</div></fieldset>
+        <div style="left: 176px; top: 160px;">Smoot<u>h</u>ness:</div>
+        <div class="trackbar" paint="trackbar" id="tx-smooth-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="tx-smooth" style="left: 176px; top: 178px; width: 100px; height: 22px;" status="How soft the relief is."/>
+        <input type="text" class="text" id="tx-smooth" value="0" style="left: 284px; top: 180px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 206px;"><u>D</u>epth:</div>
+        <div class="trackbar" paint="trackbar" id="tx-depth-t" orient="h" side="before" min="1" max="100" value="1" ticks="11" for="tx-depth" style="left: 176px; top: 224px; width: 100px; height: 22px;" status="How deep the relief is."/>
+        <input type="text" class="text" id="tx-depth" value="1" style="left: 284px; top: 226px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 252px;">A<u>m</u>bience:</div>
+        <div class="trackbar" paint="trackbar" id="tx-amb-t" orient="h" side="before" min="-100" max="100" value="0" ticks="11" for="tx-amb" style="left: 176px; top: 270px; width: 100px; height: 22px;" status="Lighter or darker all over."/>
+        <input type="text" class="text" id="tx-amb" value="0" style="left: 284px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 298px;">S<u>h</u>ininess:</div>
+        <div class="trackbar" paint="trackbar" id="tx-shine-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="tx-shine" style="left: 176px; top: 316px; width: 100px; height: 22px;" status="How shiny the surface is."/>
+        <input type="text" class="text" id="tx-shine" value="0" style="left: 284px; top: 318px; width: 40px; height: 20px;"/>
+        <fieldset style="left: 344px; top: 148px; width: 168px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Light</div></fieldset>
+        <div style="left: 354px; top: 166px;">C<u>o</u>lor:</div>
+        <div class="gg-swatch" id="tx-color" style="left: 398px; top: 160px; width: 60px; height: 24px; background-color: #ffffff;" tip="Click to choose the light's colour"/>
+        <div style="left: 354px; top: 196px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="tx-angle" value="315" default="315" style="left: 354px; top: 214px; width: 40px; height: 20px;"/>
+        <div id="tx-angle-dial" paint="bevel-dial" for="tx-angle" angle="315" style="left: 406px; top: 192px; width: 50px; height: 50px;" status="Click or drag to aim the light."/>
+        <div style="left: 354px; top: 252px;"><u>I</u>ntensity:</div>
+        <div class="trackbar" paint="trackbar" id="tx-int-t" orient="h" side="before" min="0" max="100" value="50" ticks="11" for="tx-int" style="left: 354px; top: 270px; width: 100px; height: 22px;" status="How strong the light is."/>
+        <input type="text" class="text" id="tx-int" value="50" style="left: 462px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 354px; top: 298px;"><u>E</u>levation:</div>
+        <div class="trackbar" paint="trackbar" id="tx-elev-t" orient="h" side="before" min="1" max="90" value="30" ticks="11" for="tx-elev" style="left: 354px; top: 316px; width: 100px; height: 22px;" status="How high the light stands (90: straight above)."/>
+        <input type="text" class="text" id="tx-elev" value="30" style="left: 462px; top: 318px; width: 40px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 119px; top: 364px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 203px; top: 364px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 287px; top: 364px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 373px; top: 363px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Tiles, as PSP's (no presets yet) -->
+<div class="dialog active adj-dialog" id="dlg-fx-tiles" style="width: 520px;">
+    <div class="caption"><div class="ctitle">Tiles</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 400px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 386px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 220px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 234px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 254px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 148px; width: 150px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Tile</div></fieldset>
+        <div style="left: 16px; top: 160px;">Tile s<u>h</u>ape:</div>
+        <select id="ti-shape" style="left: 16px; top: 178px; width: 134px;" status="The tiles' shape.">
+            <option value="0" selected="">Square</option>
+            <option value="1">Hexagonal</option>
+            <option value="2">Triangular</option>
+        </select>
+        <div style="left: 16px; top: 206px;">Tile an<u>g</u>ularity:</div>
+        <div class="trackbar" paint="trackbar" id="ti-ang-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="ti-ang" style="left: 16px; top: 224px; width: 84px; height: 22px;" status="How sharp the tiles' bevels are (0 rounded)."/>
+        <input type="text" class="text" id="ti-ang" value="0" style="left: 108px; top: 226px; width: 40px; height: 20px;"/>
+        <div style="left: 16px; top: 252px;"><u>T</u>ile size:</div>
+        <div class="trackbar" paint="trackbar" id="ti-size-t" orient="h" side="before" min="2" max="200" value="10" ticks="11" for="ti-size" style="left: 16px; top: 270px; width: 84px; height: 22px;" status="How big the tiles are (pixels)."/>
+        <input type="text" class="text" id="ti-size" value="10" style="left: 108px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 16px; top: 298px;"><u>B</u>order size:</div>
+        <div class="trackbar" paint="trackbar" id="ti-border-t" orient="h" side="before" min="0" max="50" value="1" ticks="11" for="ti-border" style="left: 16px; top: 316px; width: 84px; height: 22px;" status="How wide the tiles' bevelled borders are (pixels)."/>
+        <input type="text" class="text" id="ti-border" value="1" style="left: 108px; top: 318px; width: 40px; height: 20px;"/>
+        <fieldset style="left: 166px; top: 148px; width: 170px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Image</div></fieldset>
+        <div style="left: 176px; top: 160px;">Smoot<u>h</u>ness:</div>
+        <div class="trackbar" paint="trackbar" id="ti-smooth-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="ti-smooth" style="left: 176px; top: 178px; width: 100px; height: 22px;" status="How soft the relief is."/>
+        <input type="text" class="text" id="ti-smooth" value="0" style="left: 284px; top: 180px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 206px;"><u>D</u>epth:</div>
+        <div class="trackbar" paint="trackbar" id="ti-depth-t" orient="h" side="before" min="1" max="100" value="1" ticks="11" for="ti-depth" style="left: 176px; top: 224px; width: 100px; height: 22px;" status="How deep the relief is."/>
+        <input type="text" class="text" id="ti-depth" value="1" style="left: 284px; top: 226px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 252px;">A<u>m</u>bience:</div>
+        <div class="trackbar" paint="trackbar" id="ti-amb-t" orient="h" side="before" min="-100" max="100" value="0" ticks="11" for="ti-amb" style="left: 176px; top: 270px; width: 100px; height: 22px;" status="Lighter or darker all over."/>
+        <input type="text" class="text" id="ti-amb" value="0" style="left: 284px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 176px; top: 298px;">S<u>h</u>ininess:</div>
+        <div class="trackbar" paint="trackbar" id="ti-shine-t" orient="h" side="before" min="0" max="100" value="0" ticks="11" for="ti-shine" style="left: 176px; top: 316px; width: 100px; height: 22px;" status="How shiny the surface is."/>
+        <input type="text" class="text" id="ti-shine" value="0" style="left: 284px; top: 318px; width: 40px; height: 20px;"/>
+        <fieldset style="left: 344px; top: 148px; width: 168px; height: 204px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Light</div></fieldset>
+        <div style="left: 354px; top: 166px;">C<u>o</u>lor:</div>
+        <div class="gg-swatch" id="ti-color" style="left: 398px; top: 160px; width: 60px; height: 24px; background-color: #ffffff;" tip="Click to choose the light's colour"/>
+        <div style="left: 354px; top: 196px;"><u>A</u>ngle:</div>
+        <input type="text" class="text" id="ti-angle" value="315" default="315" style="left: 354px; top: 214px; width: 40px; height: 20px;"/>
+        <div id="ti-angle-dial" paint="bevel-dial" for="ti-angle" angle="315" style="left: 406px; top: 192px; width: 50px; height: 50px;" status="Click or drag to aim the light."/>
+        <div style="left: 354px; top: 252px;"><u>I</u>ntensity:</div>
+        <div class="trackbar" paint="trackbar" id="ti-int-t" orient="h" side="before" min="0" max="100" value="40" ticks="11" for="ti-int" style="left: 354px; top: 270px; width: 100px; height: 22px;" status="How strong the light is."/>
+        <input type="text" class="text" id="ti-int" value="40" style="left: 462px; top: 272px; width: 40px; height: 20px;"/>
+        <div style="left: 354px; top: 298px;"><u>E</u>levation:</div>
+        <div class="trackbar" paint="trackbar" id="ti-elev-t" orient="h" side="before" min="1" max="90" value="90" ticks="11" for="ti-elev" style="left: 354px; top: 316px; width: 100px; height: 22px;" status="How high the light stands (90: straight above)."/>
+        <input type="text" class="text" id="ti-elev" value="90" style="left: 462px; top: 318px; width: 40px; height: 20px;"/>
+        <div class="button default" cmd="dialog.ok" style="left: 119px; top: 364px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 203px; top: 364px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 287px; top: 364px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 373px; top: 363px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
+<!-- Effects > Texture > Weave, as PSP's -->
+<div class="dialog active adj-dialog" id="dlg-fx-weave" style="width: 400px;">
+    <div class="caption"><div class="ctitle">Weave</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 332px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 266px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 160px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 174px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 194px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 16px; top: 150px;"><u>G</u>ap size:</div>
+        <div class="trackbar" paint="trackbar" id="we-gap-t" orient="h" side="before" min="0" max="200" value="25" ticks="11" for="we-gap" style="left: 16px; top: 168px; width: 170px; height: 22px;" status="How far apart the strands are (pixels)."/>
+        <input type="text" class="text" id="we-gap" value="25" style="left: 194px; top: 170px; width: 40px; height: 20px;"/>
+        <div style="left: 16px; top: 196px;"><u>W</u>idth:</div>
+        <div class="trackbar" paint="trackbar" id="we-width-t" orient="h" side="before" min="1" max="200" value="75" ticks="11" for="we-width" style="left: 16px; top: 214px; width: 170px; height: 22px;" status="How wide the strands are (pixels)."/>
+        <input type="text" class="text" id="we-width" value="75" style="left: 194px; top: 216px; width: 40px; height: 20px;"/>
+        <div style="left: 16px; top: 242px;"><u>O</u>pacity:</div>
+        <div class="trackbar" paint="trackbar" id="we-opacity-t" orient="h" side="before" min="0" max="100" value="100" ticks="11" for="we-opacity" style="left: 16px; top: 260px; width: 170px; height: 22px;" status="How strongly the strands' sides are shaded."/>
+        <input type="text" class="text" id="we-opacity" value="100" style="left: 194px; top: 262px; width: 40px; height: 20px;"/>
+        <div style="left: 270px; top: 152px;">W<u>e</u>ave color:</div>
+        <div class="gg-swatch" id="we-color" style="left: 270px; top: 170px; width: 70px; height: 24px; background-color: #000000;" tip="Click to choose the strands' shade"/>
+        <div style="left: 270px; top: 204px;">Gap <u>c</u>olor:</div>
+        <div class="gg-swatch" id="we-gapcolor" style="left: 270px; top: 222px; width: 70px; height: 24px; background-color: #000000;" tip="Click to choose the gaps' colour"/>
+        <div class="checkrow" style="left: 270px; top: 260px;" status="Fill the gaps with the gap colour (else the picture shows)."><input type="checkbox" class="checkbox" id="we-fill" checked=""/><span><u>F</u>ill gaps</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 59px; top: 296px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 143px; top: 296px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 227px; top: 296px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 313px; top: 295px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

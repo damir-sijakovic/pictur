@@ -65,6 +65,8 @@ add_library(pictur_doc STATIC
     src/doc/Filter.cpp
     src/doc/Artistic.cpp
     src/doc/Illumination.cpp
+    src/doc/Reflection.cpp
+    src/doc/TextureEffects.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp

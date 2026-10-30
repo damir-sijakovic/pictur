@@ -1,5 +1,7 @@
 #include "ui/AdjustDialogs.hpp"
 #include "doc/Artistic.hpp"
+#include "doc/Reflection.hpp"
+#include "doc/ImageFile.hpp"
 
 #include "app/SettingsDb.hpp"
 
@@ -176,6 +178,11 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.art.chalk", "dlg-fx-chalk"}, {"fx.art.pencil", "dlg-fx-cpencil"}, {"fx.art.neon", "dlg-fx-neon"}, {"fx.art.glowing", "dlg-fx-glowing"},
         {"fx.art.chrome", "dlg-fx-chrome"}, {"fx.art.colorededges", "dlg-fx-colorededges"}, {"fx.art.plainpencil", "dlg-fx-pencil"}, {"fx.art.foil", "dlg-fx-foil"},
         {"fx.art.contours", "dlg-fx-contours"}, {"fx.art.enamel", "dlg-fx-enamel"}, {"fx.art.topography", "dlg-fx-topography"}, {"fx.art.brush", "dlg-fx-brush"},
+        {"fx.tex.blinds", "dlg-fx-blinds"}, {"fx.tex.leather", "dlg-fx-leather"}, {"fx.tex.fur", "dlg-fx-fur"}, {"fx.tex.mosaica", "dlg-fx-mosaica"},
+        {"fx.tex.mosaicg", "dlg-fx-mosaicg"}, {"fx.tex.stone", "dlg-fx-stone"}, {"fx.tex.rough", "dlg-fx-rough"}, {"fx.tex.sand", "dlg-fx-sand"},
+        {"fx.tex.sculpture", "dlg-fx-sculpture"}, {"fx.tex.plastic", "dlg-fx-plastic"}, {"fx.tex.straw", "dlg-fx-straw"}, {"fx.tex.texture", "dlg-fx-texture"},
+        {"fx.tex.tiles", "dlg-fx-tiles"}, {"fx.tex.weave", "dlg-fx-weave"},
+        {"fx.refl.feedback", "dlg-fx-feedback"}, {"fx.refl.kaleido", "dlg-fx-kaleido"}, {"fx.refl.pattern", "dlg-fx-reflpattern"}, {"fx.refl.mirror", "dlg-fx-rotmirror"},
         {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.lights", "dlg-fx-lights"},
         {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
@@ -227,7 +234,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
             shapes->SetClass("shown", false);
     }
     if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-sunburst" ||
-        dialog == "dlg-fx-lights") {
+        dialog == "dlg-fx-lights" || dialog == "dlg-fx-feedback" || dialog == "dlg-fx-kaleido" || dialog == "dlg-fx-reflpattern" || dialog == "dlg-fx-rotmirror") {
         whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
@@ -290,6 +297,10 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     }
     if (Rml::Element* eye = doc_->GetElementById(dialog) ? doc_->GetElementById(dialog)->QuerySelector(".adj-eye") : nullptr)
         eye->SetClass("on", autoProof_);
+    if (dialog == "dlg-fx-sculpture")
+        LoadImageList("sc-image", patternDir_);
+    if (dialog == "dlg-fx-texture")
+        LoadImageList("tx-image", textureDir_);
     if (dialog == "dlg-fx-sunburst" || dialog == "dlg-fx-lights") {
         // Opens on the settings last used; the preset list stays as it was.
         if (dialog == "dlg-fx-lights") {
@@ -572,10 +583,65 @@ void AdjustDialogs::ApplyIllumPreset(const std::string& dialog, const std::strin
     }
 }
 
+void AdjustDialogs::LoadImageList(const char* selectId, const std::string& dir)
+{
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(selectId));
+    if (!list || list->GetNumOptions() > 0)
+        return;
+    std::vector<std::filesystem::path> files;
+    std::error_code ec;
+    for (const auto& it : std::filesystem::directory_iterator(dir, ec)) {
+        std::string ext = it.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (it.is_regular_file(ec) && doc::IsImageFileExtension(ext))
+            files.push_back(it.path());
+    }
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.filename().string() < b.filename().string(); });
+    for (const auto& f : files)
+        list->Add(Escape(f.stem().string()), f.string());
+    if (!files.empty())
+        list->SetSelection(0);
+}
+
+std::shared_ptr<const doc::PatternImage> AdjustDialogs::Image(const std::string& path) const
+{
+    if (path.empty())
+        return nullptr;
+    auto& slot = images_[path];
+    if (!slot) {
+        auto image = std::make_shared<doc::PatternImage>();
+        doc::LoadImageFile(path, *image);
+        slot = image;
+    }
+    return slot;
+}
+
+doc::ReliefLight AdjustDialogs::Relief(const std::string& pre) const
+{
+    auto value = [&](const std::string& id, int lo, int hi, int fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : std::clamp(std::atoi(v.c_str()), lo, hi);
+    };
+    doc::ReliefLight r;
+    r.smoothness = value(pre + "-smooth", 0, 100, 0);
+    r.depth = value(pre + "-depth", 1, 100, 20);
+    r.ambience = value(pre + "-amb", -100, 100, 0);
+    r.shininess = value(pre + "-shine", 0, 100, 0);
+    r.light = doc::Rgba::FromRgb(BoxColor(pre + "-color"));
+    r.angle = value(pre + "-angle", -100000, 100000, 315);
+    r.intensity = value(pre + "-int", 0, 100, 50);
+    r.elevation = value(pre + "-elev", 1, 90, 30);
+    return r;
+}
+
 const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
 {
     static const std::map<std::string, unsigned> defaults{{"cr-color", 0xFFFFFF}, {"ce-color", 0x000000}, {"pe-color", 0x0000FF}, {"cf-color", 0xFFFFFF},
-        {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}, {"sb-color", 0xFFFFFF}, {"li-color", 0xC8C8C8}};
+        {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}, {"sb-color", 0xFFFFFF}, {"li-color", 0xC8C8C8},
+        {"bl-color", 0x000000}, {"fl-color", 0xD2D2D2}, {"ps-color", 0xFFFFFF}, {"sd-color", 0xFFFFFF}, {"pl-color", 0xFFFFFF}, {"rl-leather", 0x000000},
+        {"rl-light", 0xFFFFFF}, {"sw-color", 0x555555}, {"sc-color", 0xFFFFFF}, {"tx-color", 0xFFFFFF}, {"ti-color", 0xFFFFFF}, {"we-color", 0x000000},
+        {"we-gapcolor", 0x000000}};
     return defaults;
 }
 
@@ -590,7 +656,7 @@ bool AdjustDialogs::ArtEffect(const std::string& dialog, doc::AreaFn& fn) const
         const std::string v = b ? b->GetValue() : std::string();
         return v.empty() ? fallback : std::clamp(std::atoi(v.c_str()), lo, hi);
     };
-    auto color = [&](const char* id) { return doc::Rgba::FromRgb(BoxColor(id)); };
+    auto color = [&](const std::string& id) { return doc::Rgba::FromRgb(BoxColor(id)); };
     if (dialog == "dlg-fx-aged" || dialog == "dlg-fx-sepia") {
         const bool aged = dialog == "dlg-fx-aged";
         const int amount = value(aged ? "ag-amount" : "se-amount", 0, 100, 100);
@@ -654,6 +720,133 @@ bool AdjustDialogs::ArtEffect(const std::string& dialog, doc::AreaFn& fn) const
         const int width = value("tp-width", 1, 100, 20), density = value("tp-density", 1, 100, 8), angle = value("tp-angle", -100000, 100000, 45);
         const doc::Rgba c = color("tp-color");
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Topography(px, w, h, width, density, angle, c); };
+        return true;
+    }
+    auto checked = [&](const char* id) { Rml::Element* el = doc_->GetElementById(id); return el && el->HasAttribute("checked"); };
+    if (dialog == "dlg-fx-blinds") {
+        const int slat = value("bl-width", 2, 200, 10), opacity = value("bl-opacity", 0, 100, 100);
+        const bool horizontal = checked("bl-horiz"), lightFirst = checked("bl-light");
+        const doc::Rgba c = color("bl-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Blinds(px, w, h, slat, opacity, c, horizontal, lightFirst); };
+        return true;
+    }
+    if (dialog == "dlg-fx-leather") {
+        const int angle = value("fl-angle", -100000, 100000, 30), blur = value("fl-blur", 0, 100, 40), furrows = value("fl-furrows", 0, 100, 40),
+                  length = value("fl-length", 1, 20, 4), transparency = value("fl-trans", 0, 255, 250);
+        const doc::Rgba c = color("fl-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::FineLeather(px, w, h, c, angle, blur, furrows, length, transparency); };
+        return true;
+    }
+    if (dialog == "dlg-fx-fur") {
+        const int blur = value("fu-blur", 0, 100, 100), density = value("fu-density", 1, 100, 90), length = value("fu-length", 1, 100, 100),
+                  transparency = value("fu-trans", 0, 255, 255);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Fur(px, w, h, blur, density, length, transparency); };
+        return true;
+    }
+    if (dialog == "dlg-fx-mosaica" || dialog == "dlg-fx-mosaicg") {
+        // Columns and rows across the area the dialog was opened on: tiles keep their size in a zoomed preview.
+        const bool antique = dialog == "dlg-fx-mosaica";
+        const std::string pre = antique ? "ma" : "mg";
+        const float cellW = float(std::max(1, area_.W())) / float(value(pre + "-cols", 1, 1000, 50));
+        const float cellH = float(std::max(1, area_.H())) / float(value(pre + "-rows", 1, 1000, 50));
+        const int grout = value(pre + "-grout", 0, 20, 2), groutOpacity = value(pre + "-groutop", 0, 100, 50);
+        if (antique) {
+            const int tile = value("ma-tile", 0, 100, 70);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::MosaicAntique(px, w, h, cellW, cellH, tile, grout, groutOpacity); };
+        } else {
+            const int curve = value("mg-curve", 0, 100, 50), edge = value("mg-edge", 0, 100, 0);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::MosaicGlass(px, w, h, cellW, cellH, curve, edge, grout, groutOpacity); };
+        }
+        return true;
+    }
+    if (dialog == "dlg-fx-stone" || dialog == "dlg-fx-sand" || dialog == "dlg-fx-plastic") {
+        const std::string pre = dialog == "dlg-fx-stone" ? "ps" : dialog == "dlg-fx-sand" ? "sd" : "pl";
+        const int blur = value(pre + "-blur", 0, 100, 20), detail = value(pre + "-detail", 1, 200, 80), angle = value(pre + "-angle", -100000, 100000, 45);
+        const doc::Rgba c = color(pre + "-color");
+        if (pre == "ps") {
+            const int polish = value("ps-polish", 0, 100, 15);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::PolishedStone(px, w, h, blur, detail, polish, angle, c); };
+        } else if (pre == "sd") {
+            const int lum = value("sd-lum", 0, 100, 13);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Sandstone(px, w, h, blur, detail, lum, angle, c); };
+        } else {
+            const int density = value("pl-density", 1, 100, 32);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::SoftPlastic(px, w, h, blur, detail, density, angle, c); };
+        }
+        return true;
+    }
+    if (dialog == "dlg-fx-rough") {
+        const int angle = value("rl-angle", -100000, 100000, 45), lum = value("rl-lum", 0, 255, 135), contrast = value("rl-contrast", 0, 100, 5),
+                  sharp = value("rl-sharp", 0, 100, 14), blur = value("rl-blur", 0, 100, 10);
+        const doc::Rgba leather = color("rl-leather"), light = color("rl-light");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::RoughLeather(px, w, h, leather, angle, lum, contrast, sharp, blur, light); };
+        return true;
+    }
+    if (dialog == "dlg-fx-straw") {
+        const int angle = value("sw-angle", -100000, 100000, 100), blur = value("sw-blur", 0, 100, 40), density = value("sw-density", 1, 100, 15),
+                  length = value("sw-length", 1, 100, 14), width = value("sw-width", 1, 10, 1), transparency = value("sw-trans", 0, 255, 0);
+        const doc::Rgba c = color("sw-color");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::StrawWall(px, w, h, c, angle, blur, density, length, width, transparency); };
+        return true;
+    }
+    if (dialog == "dlg-fx-sculpture" || dialog == "dlg-fx-texture") {
+        const bool sculpture = dialog == "dlg-fx-sculpture";
+        const std::string pre = sculpture ? "sc" : "tx";
+        auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(pre + "-image"));
+        const auto source = Image(list ? list->GetValue() : std::string());
+        if (!source || source->Empty()) {
+            fn = [](std::vector<doc::Rgba>&, int, int) {};
+            return true;
+        }
+        const auto image = std::make_shared<const doc::PatternImage>(doc::ScalePattern(*source, value(pre + "-size", 10, 250, 100)));
+        const doc::ReliefLight light = Relief(pre);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) {
+            sculpture ? doc::Sculpture(px, w, h, *image, light) : doc::TextureRelief(px, w, h, *image, light);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-tiles") {
+        auto* shape = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ti-shape"));
+        const int kind = shape ? std::clamp(std::atoi(shape->GetValue().c_str()), 0, 2) : 0;
+        const int angularity = value("ti-ang", 0, 100, 0), size = value("ti-size", 2, 200, 10), border = value("ti-border", 0, 50, 1);
+        const doc::ReliefLight light = Relief("ti");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Tiles(px, w, h, kind, angularity, size, border, light); };
+        return true;
+    }
+    if (dialog == "dlg-fx-weave") {
+        const int gap = value("we-gap", 0, 200, 25), width = value("we-width", 1, 200, 75), opacity = value("we-opacity", 0, 100, 100);
+        const bool fill = checked("we-fill");
+        const doc::Rgba weave = color("we-color"), gapColor = color("we-gapcolor");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Weave(px, w, h, gap, width, opacity, weave, gapColor, fill); };
+        return true;
+    }
+    if (dialog == "dlg-fx-feedback") {
+        const int opacity = value("fb-opacity", 0, 100, 100), intensity = value("fb-int", 0, 100, 30), cx = value("fb-cx", 0, 100, 50),
+                  cy = value("fb-cy", 0, 100, 50);
+        const bool elliptical = doc_->GetElementById("fb-ell") && doc_->GetElementById("fb-ell")->HasAttribute("checked");
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Feedback(px, w, h, opacity, intensity, cx, cy, elliptical); };
+        return true;
+    }
+    if (dialog == "dlg-fx-kaleido" || dialog == "dlg-fx-reflpattern") {
+        const bool kaleido = dialog == "dlg-fx-kaleido";
+        const std::string pre = kaleido ? "ks" : "pt";
+        doc::ReflectionSector sector;
+        sector.offsetX = value(pre + "-x", -100, 100, 0);
+        sector.offsetY = value(pre + "-y", -100, 100, 0);
+        sector.rotation = value(pre + "-rot", -100000, 100000, 0);
+        sector.scale = value(pre + "-scale", -100, 100, 0);
+        if (kaleido) {
+            const int petals = value("ks-petals", 1, 31, 10), orbits = value("ks-orbits", 0, 10, 0), suction = value("ks-suction", 0, 100, 0);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::Kaleidoscope(px, w, h, sector, petals, orbits, suction); };
+        } else {
+            const int cols = value("pt-cols", 1, 32, 3), rows = value("pt-rows", 1, 32, 3), sx = value("pt-sx", 0, 100, 0), sy = value("pt-sy", 0, 100, 0);
+            fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::ReflectionPattern(px, w, h, sector, cols, rows, sx, sy); };
+        }
+        return true;
+    }
+    if (dialog == "dlg-fx-rotmirror") {
+        const int x = value("rm-x", -100, 100, 0), y = value("rm-y", -100, 100, 0), rotation = value("rm-rot", -100000, 100000, 0);
+        fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::RotatingMirror(px, w, h, x, y, rotation); };
         return true;
     }
     if (dialog == "dlg-fx-sunburst") {
@@ -1749,6 +1942,18 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
                 }
         if (dialog == "dlg-fx-chrome")
             check("cr-orig", false);
+        if (dialog == "dlg-fx-feedback")
+            check("fb-ell", false);
+        if (dialog == "dlg-fx-blinds") {
+            check("bl-horiz", true);
+            check("bl-light", true);
+        }
+        check("ma-sym", true);
+        check("mg-sym", true);
+        if (dialog == "dlg-fx-weave")
+            check("we-fill", true);
+        if (dialog == "dlg-fx-tiles")
+            first("ti-shape");
         if (dialog == "dlg-fx-sunburst" || dialog == "dlg-fx-lights") {
             ApplyIllumPreset(dialog, "default");
             if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(dialog == "dlg-fx-lights" ? "li-preset" : "sb-preset")))
@@ -1854,7 +2059,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -2313,6 +2518,14 @@ void AdjustDialogs::Update(const std::string& dialog)
             }
         }
 
+    }
+    // Symmetric: the mosaics' rows follow their columns.
+    if (dialog == "dlg-fx-mosaica" || dialog == "dlg-fx-mosaicg") {
+        const std::string pre = dialog == "dlg-fx-mosaica" ? "ma" : "mg";
+        if (Rml::Element* sym = doc_->GetElementById(pre + "-sym"); sym && sym->HasAttribute("checked"))
+            if (Rml::Element *cols = doc_->GetElementById(pre + "-cols"), *rows = doc_->GetElementById(pre + "-rows");
+                cols && rows && ToolOptions::NumEditValue(rows) != ToolOptions::NumEditValue(cols))
+                ToolOptions::SetNumEditValue(rows, ToolOptions::NumEditValue(cols));
     }
     // Symmetric: CurlyQs' rows follow its columns, Pixelate's block height its width.
     if (dialog == "dlg-fx-curlyqs")

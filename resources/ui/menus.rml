@@ -275,28 +275,28 @@
     <mi cmd="fx.illum.sunburst" status="Add a bright light with rays and lens-flare circles."><u>S</u>unburst...</mi>
 </div>
 <div class="menu" id="m-fx-reflect">
-    <mi cmd="fx.refl.feedback"><u>F</u>eedback...</mi>
-    <mi cmd="fx.refl.kaleido"><u>K</u>aleidoscope...</mi>
-    <mi cmd="fx.refl.pattern"><u>P</u>attern...</mi>
-    <mi cmd="fx.refl.mirror"><u>R</u>otating Mirror...</mi>
+    <mi cmd="fx.refl.feedback" status="Show the picture inside itself, again and again."><u>F</u>eedback...</mi>
+    <mi cmd="fx.refl.kaleido" status="Mirror a wedge of the picture round into a kaleidoscope."><u>K</u>aleidoscope...</mi>
+    <mi cmd="fx.refl.pattern" status="Tile the picture, neighbours mirrored."><u>P</u>attern...</mi>
+    <mi cmd="fx.refl.mirror" status="Mirror the picture across a line at any angle."><u>R</u>otating Mirror...</mi>
 </div>
 <div class="menu" id="m-fx-texture">
     <mi cmd="fx.tex.pattern" status="Fill the image or selection with checkers, stripes, waves, dots, grids, hexagons, bricks, rings and more in the foreground and background colors.">Pattern <u>G</u>enerator...</mi>
-    <mi cmd="fx.tex.blinds"><u>B</u>linds...</mi>
-    <mi cmd="fx.tex.emboss"><u>E</u>mboss</mi>
-    <mi cmd="fx.tex.leather"><u>F</u>ine Leather...</mi>
-    <mi cmd="fx.tex.fur">F<u>u</u>r...</mi>
-    <mi cmd="fx.tex.mosaica"><u>M</u>osaic - Antique...</mi>
-    <mi cmd="fx.tex.mosaicg">M<u>o</u>saic - Glass...</mi>
-    <mi cmd="fx.tex.stone"><u>P</u>olished Stone...</mi>
-    <mi cmd="fx.tex.rough"><u>R</u>ough Leather...</mi>
-    <mi cmd="fx.tex.sand"><u>S</u>andstone...</mi>
-    <mi cmd="fx.tex.sculpture">Scul<u>p</u>ture...</mi>
-    <mi cmd="fx.tex.plastic">Sof<u>t</u> Plastic...</mi>
-    <mi cmd="fx.tex.straw">S<u>t</u>raw-wall...</mi>
-    <mi cmd="fx.tex.texture">Te<u>x</u>ture...</mi>
-    <mi cmd="fx.tex.tiles">T<u>i</u>les...</mi>
-    <mi cmd="fx.tex.weave"><u>W</u>eave...</mi>
+    <mi cmd="fx.tex.blinds" status="Shade the picture in slats, as seen through blinds."><u>B</u>linds...</mi>
+    <mi cmd="fx.tex.emboss" status="Turn the picture into grey relief."><u>E</u>mboss</mi>
+    <mi cmd="fx.tex.leather" status="Turn the picture into fine-grained leather."><u>F</u>ine Leather...</mi>
+    <mi cmd="fx.tex.fur" status="Redraw the picture in fur.">F<u>u</u>r...</mi>
+    <mi cmd="fx.tex.mosaica" status="Lay the picture in old, uneven mosaic tiles."><u>M</u>osaic - Antique...</mi>
+    <mi cmd="fx.tex.mosaicg" status="Lay the picture in glass mosaic blocks.">M<u>o</u>saic - Glass...</mi>
+    <mi cmd="fx.tex.stone" status="Turn the picture into polished stone."><u>P</u>olished Stone...</mi>
+    <mi cmd="fx.tex.rough" status="Tool the picture into rough leather."><u>R</u>ough Leather...</mi>
+    <mi cmd="fx.tex.sand" status="Turn the picture into sandstone."><u>S</u>andstone...</mi>
+    <mi cmd="fx.tex.sculpture" status="Carve the picture into a pattern, lit as a relief.">S<u>c</u>ulpture...</mi>
+    <mi cmd="fx.tex.plastic" status="Mould the picture in soft plastic.">Sof<u>t</u> Plastic...</mi>
+    <mi cmd="fx.tex.straw" status="Lay straws over the picture.">Str<u>a</u>w-wall...</mi>
+    <mi cmd="fx.tex.texture" status="Give the picture the relief of a texture.">Te<u>x</u>ture...</mi>
+    <mi cmd="fx.tex.tiles" status="Lay the picture on raised tiles.">T<u>i</u>les...</mi>
+    <mi cmd="fx.tex.weave" status="Weave the picture into strands."><u>W</u>eave...</mi>
 </div>
 
 <!-- ============ Colors ============ -->

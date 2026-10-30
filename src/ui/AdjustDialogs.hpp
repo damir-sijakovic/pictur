@@ -11,9 +11,11 @@
 #include "doc/Document.hpp"
 #include "doc/Filter.hpp"
 #include "doc/Illumination.hpp"
+#include "doc/TextureEffects.hpp"
 
 #include <array>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -82,6 +84,12 @@ public:
     // used), Delete (only the user's).
     // Dither to Palette's palettes (.gpl files).
     void SetPaletteDir(std::string dir) { paletteDir_ = std::move(dir); }
+    // Sculpture's patterns and Texture's textures (image files).
+    void SetImageDirs(std::string patterns, std::string textures)
+    {
+        patternDir_ = std::move(patterns);
+        textureDir_ = std::move(textures);
+    }
     void SetPresetDirs(std::string builtin, std::string user)
     {
         presetDir_ = std::move(builtin);
@@ -121,6 +129,12 @@ private:
     void ShowLight();  // lights_[lightShown_] into the controls
     void StoreLight(); // and back
     void ApplyIllumPreset(const std::string& dialog, const std::string& name);
+    std::string patternDir_, textureDir_;
+    void LoadImageList(const char* selectId, const std::string& dir); // fills the list once
+    // The images Sculpture and Texture use, by path, loaded on first use.
+    mutable std::map<std::string, std::shared_ptr<const doc::PatternImage>> images_;
+    std::shared_ptr<const doc::PatternImage> Image(const std::string& path) const;
+    doc::ReliefLight Relief(const std::string& pre) const; // a dialog's Image and Light groups
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.

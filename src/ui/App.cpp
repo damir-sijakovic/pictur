@@ -13,6 +13,7 @@
 #include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/Artistic.hpp"
+#include "doc/TextureEffects.hpp"
 #include "doc/EditOps.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/Channels.hpp"
@@ -214,6 +215,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_ = std::make_unique<AdjustDialogs>(doc_);
     adjust_->RegisterPainters(renderer);
     adjust_->SetPaletteDir(resourceDir + "/palettes");
+    adjust_->SetImageDirs(resourceDir + "/patterns", resourceDir + "/textures");
     adjust_->SetPresetDirs(resourceDir + "/presets/bevel", (fs::path(Db().Path()).parent_path() / "presets" / "bevel").string());
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
@@ -1430,7 +1432,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
@@ -1440,6 +1442,12 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage(circle ? "Circle" : "Pentagon", [circle, backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
             const std::vector<doc::Rgba> before = d.Current().px;
             return doc::FilterLayer(d, before, [circle](std::vector<doc::Rgba>& px, int w, int h) { circle ? doc::Circle(px, w, h) : doc::Pentagon(px, w, h); }, backdrop);
+        });
+    } else if (cmd == "fx.tex.emboss") {
+        // Effects > Texture > Emboss, at once (as in PSP), inside the selection.
+        EditImage("Emboss", [backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
+            const std::vector<doc::Rgba> before = d.Current().px;
+            return doc::FilterLayer(d, before, [](std::vector<doc::Rgba>& px, int w, int h) { doc::Emboss(px, w, h); }, backdrop);
         });
     } else if (cmd == "fx.art.hotwax") {
         // Effects > Artistic > Hot Wax Coating, at once (as in PSP) in the foreground colour, inside the selection.
@@ -1470,7 +1478,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const std::vector<doc::Rgba> before = d.Current().px;
             return doc::FilterLayer(d, before, [kind](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplySmallBlur(px, w, h, kind); }, backdrop);
         });
-    } else if (cmd.starts_with("adj.") || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
+    } else if (cmd.starts_with("adj.") || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || (cmd.starts_with("fx.tex.") && cmd != "fx.tex.emboss") || cmd == "col.colorize" || cmd == "col.posterize" || cmd == "col.solarize" ||
                cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" ||
                cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither") {
         doc::Document* d = ActiveDocument();
