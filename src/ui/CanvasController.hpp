@@ -232,6 +232,8 @@ private:
     doc::PointF shapeEnd_{};
     // Scratch Remover: the box's far end while it is dragged out; its outline (image pixels); removing the scratch.
     doc::PointF scratchEnd_{};
+    // Scrolls the image while a drag reaches the window's edge (called each frame).
+    void AutoScroll(double seconds);
     std::vector<doc::PointF> ScratchOutline() const;
     void RemoveScratch();
     bool shapeSquare_ = false; // Shift held at the press: the box stays square

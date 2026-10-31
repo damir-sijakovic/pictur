@@ -200,7 +200,7 @@ std::shared_ptr<const doc::TextureMask> StylePalette::Texture(bool background) c
     const TextureStyle& t = GetTexture(background);
     if (!t.on || !t.image || t.image->Empty())
         return nullptr;
-    return std::make_shared<doc::TextureMask>(*t.image, t.strength);
+    return std::make_shared<doc::TextureMask>(*t.image, t.strength, t.scale, t.angle);
 }
 
 void StylePalette::SwapTextures()
@@ -235,6 +235,9 @@ void StylePalette::PrepareTextureDialog(bool background)
     ClosePicker();
     if (Rml::Element* strength = doc_->GetElementById("td-strength"))
         ToolOptions::SetNumEditValue(strength, editTex_.strength);
+    if (Rml::Element* scale = doc_->GetElementById("td-scale"))
+        ToolOptions::SetNumEditValue(scale, editTex_.scale);
+    SetTextureAngle(editTex_.angle);
     if (Rml::Element* name = doc_->GetElementById("td-name")) {
         const Entry* e = FindTexture(editTex_.id);
         name->SetInnerRML(Escape(e ? e->name : std::string("Current texture")));
@@ -287,6 +290,8 @@ void StylePalette::LoadState()
             t.image = Load(*e);
         t.on = Db().Get(key + "on", "0") == "1" && t.image && !t.image->Empty();
         t.strength = std::clamp(ParseInt(Db().Get(key + "strength", "100"), 100), 0, 200);
+        t.scale = std::clamp(ParseInt(Db().Get(key + "scale", "100"), 100), 10, 250);
+        t.angle = std::clamp(ParseInt(Db().Get(key + "angle", "0"), 0), 0, 359);
     }
     UpdateTextureSwatches();
     for (bool background : {false, true}) {
@@ -327,6 +332,8 @@ void StylePalette::SaveState() const
         Db().Set(key + "on", t.on ? "1" : "0");
         Db().Set(key + "id", t.id);
         Db().Set(key + "strength", std::to_string(t.strength));
+        Db().Set(key + "scale", std::to_string(t.scale));
+        Db().Set(key + "angle", std::to_string(t.angle));
     }
     for (bool background : {false, true}) {
         const Style& s = background ? bg_ : fg_;
@@ -508,7 +515,7 @@ bool StylePalette::OnMouseDown(Rml::Event& event, float x, float y)
                 return true;
             }
     }
-    if (target->GetId() == "pd-dial") {
+    if (target->GetId() == "pd-dial" || target->GetId() == "td-dial") {
         draggingDial_ = true;
         AngleFromMouse(x, y);
         return true;
@@ -621,6 +628,14 @@ bool StylePalette::OnChange(Rml::Event& event)
         edit_.gradientSettings.invert = target->HasAttribute("checked");
         return true;
     }
+    if (target->GetId() == "td-angle") {
+        if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(target)) {
+            const std::string v = input->GetValue();
+            if (!v.empty())
+                editTex_.angle = std::clamp(ParseInt(v, editTex_.angle), 0, 359);
+        }
+        return true;
+    }
     if (target->GetId() == "pd-angle") {
         if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(target)) {
             const std::string v = input->GetValue();
@@ -637,6 +652,8 @@ void StylePalette::Update()
     if (textureDialog_) {
         if (Rml::Element* strength = doc_->GetElementById("td-strength"))
             editTex_.strength = std::clamp(ToolOptions::NumEditValue(strength), 0, 200);
+        if (Rml::Element* scale = doc_->GetElementById("td-scale"))
+            editTex_.scale = std::clamp(ToolOptions::NumEditValue(scale), 10, 250);
         return;
     }
     if (gradientDialog_) {
@@ -828,9 +845,18 @@ void StylePalette::SetAngle(int angle)
             input->SetValue(std::to_string(edit_.angle));
 }
 
+void StylePalette::SetTextureAngle(int angle)
+{
+    editTex_.angle = ((angle % 360) + 360) % 360;
+    if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("td-angle")))
+        if (input->GetValue() != std::to_string(editTex_.angle))
+            input->SetValue(std::to_string(editTex_.angle));
+}
+
 void StylePalette::AngleFromMouse(float x, float y)
 {
-    Rml::Element* dial = doc_->GetElementById("pd-dial");
+    // The Texture dialog's dial while it is open, else the Pattern dialog's.
+    Rml::Element* dial = doc_->GetElementById(textureDialog_ ? "td-dial" : "pd-dial");
     if (!dial)
         return;
     const Rml::Vector2f p = Pos(dial), s = Size(dial);
@@ -838,7 +864,11 @@ void StylePalette::AngleFromMouse(float x, float y)
     if (dx * dx + dy * dy < 1)
         return;
     // 0 points up, angles run clockwise.
-    SetAngle(int(std::lround(std::atan2(dx, -dy) * 180 / std::numbers::pi)));
+    const int angle = int(std::lround(std::atan2(dx, -dy) * 180 / std::numbers::pi));
+    if (textureDialog_)
+        SetTextureAngle(angle);
+    else
+        SetAngle(angle);
 }
 
 void StylePalette::OpenPicker()
@@ -991,7 +1021,7 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
         const bool background = Attr(el, "which") == "bg";
         const TextureStyle& t = GetTexture(background);
         if (t.on)
-            drawThumb(vg, background ? "texswatch-bg" : "texswatch-fg", t.image, r, 100, 0);
+            drawThumb(vg, background ? "texswatch-bg" : "texswatch-fg", t.image, r, t.scale, t.angle);
     });
     renderer.SetPainter("texture-thumb", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
         const size_t i = size_t(ParseInt(Attr(el, "entry"), -1));
@@ -1017,7 +1047,7 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
             texturePreview_ = img;
             texturePreviewKey_ = key;
         }
-        drawThumb(vg, "tpreview", texturePreview_, r, 100, 0);
+        drawThumb(vg, "tpreview", texturePreview_, r, editTex_.scale, editTex_.angle);
     });
 
     renderer.SetPainter("pattern-thumb", [this, drawThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) {
@@ -1094,7 +1124,7 @@ void StylePalette::RegisterPainters(NvgRenderer& renderer)
         nvgArc(vg, cx, cy, rad, float(std::numbers::pi * 1.75), float(std::numbers::pi * 0.75), NVG_CW);
         nvgStrokeColor(vg, nvgRGB(0xFF, 0xFF, 0xFF));
         nvgStroke(vg);
-        const double a = edit_.angle * std::numbers::pi / 180;
+        const double a = (el->GetId() == "td-dial" ? editTex_.angle : edit_.angle) * std::numbers::pi / 180;
         nvgBeginPath(vg);
         nvgMoveTo(vg, cx, cy);
         nvgLineTo(vg, cx + float(std::sin(a)) * rad * 0.72f, cy - float(std::cos(a)) * rad * 0.72f);

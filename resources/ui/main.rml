@@ -691,7 +691,7 @@
 
 <div class="dialog active" id="dlg-texture" style="width: 226px;">
     <div class="caption"><div class="ctitle">Texture</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
-    <div class="dbody" id="td-body" style="position: relative; height: 152px; padding: 0;">
+    <div class="dbody" id="td-body" style="position: relative; height: 186px; padding: 0;">
         <div id="td-name" style="left: 8px; top: 9px; width: 120px; white-space: nowrap; overflow: hidden;">Current texture</div>
         <div id="td-box" style="left: 12px; top: 29px; width: 93px; height: 86px;">
             <div id="td-preview" paint="texture-preview" tip="Click to choose a texture"/>
@@ -702,6 +702,11 @@
         <div class="button" disabled="" style="left: 138px; top: 69px; width: 75px; height: 23px;" tip="Texture folders (not available yet)">Edit Paths...</div>
         <div style="left: 10px; top: 128px;" status="How much the texture's dark parts hold paint back: 100 normal, 0 none, 200 twice as deep.">Strength (%):</div>
         <div style="left: 92px; top: 122px;"><div class="numedit" id="td-strength" value="100" min="0" max="200" style="width: 55px;"/></div>
+        <div style="left: 10px; top: 160px;" status="How big the texture is.">Scale (%):</div>
+        <div style="left: 92px; top: 154px;"><div class="numedit" id="td-scale" value="100" min="10" max="250" style="width: 55px;"/></div>
+        <div style="left: 160px; top: 102px;">Angle:</div>
+        <input type="text" class="text cd-abs" id="td-angle" maxlength="3" value="0" style="left: 160px; top: 118px; width: 30px; height: 20px;" status="How far the texture is turned (degrees clockwise)."/>
+        <div id="td-dial" paint="angle-dial" style="left: 162px; top: 142px; width: 42px; height: 42px;" status="Drag to turn the texture."/>
         <div id="td-picker"></div>
     </div>
 </div>

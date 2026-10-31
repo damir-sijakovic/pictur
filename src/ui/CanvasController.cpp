@@ -2656,7 +2656,9 @@ double CanvasController::FrameDue(double now, double lastFrame) const
 
 void CanvasController::Update(double now)
 {
+    const double frame = std::clamp(now - now_, 0.0, 0.05);
     now_ = now;
+    AutoScroll(frame);
     // The airbrush sprays every frame while the button is held, moving or not: the frame's time spread along
     // the way the mouse went, so a fast pass leaves less paint than a slow one.
     if (action_ == Action::Airbrush && stroke_ && target_) {
@@ -2677,6 +2679,34 @@ void CanvasController::Update(double now)
         art_->Tick(std::clamp(now - lastDab_, 0.0, 0.1));
         lastDab_ = now;
     }
+}
+
+void CanvasController::AutoScroll(double seconds)
+{
+    // Dragging out a selection, crop, shape or scratch box near or past the window's edge scrolls the image along
+    // (faster the further out), so the far edge can be placed precisely while zoomed in.
+    const bool dragging = action_ == Action::Select || action_ == Action::Freehand || action_ == Action::CropDraw || action_ == Action::Shape ||
+                          action_ == Action::Scratch;
+    if (!dragging || !target_ || seconds <= 0)
+        return;
+    Rml::Element* vp = windows_.Viewport(target_);
+    if (!vp)
+        return;
+    const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding);
+    const float w = vp->GetClientWidth(), h = vp->GetClientHeight();
+    constexpr float kMargin = 12;
+    auto speed = [&](float at, float lo, float hi) {
+        const float beyond = at < lo + kMargin ? at - (lo + kMargin) : at > hi - kMargin ? at - (hi - kMargin) : 0.f;
+        return std::clamp(beyond * 15, -3000.f, 3000.f); // pixels a second
+    };
+    const float vx = speed(mouse_.x, p.x, p.x + w), vy = speed(mouse_.y, p.y, p.y + h);
+    if (vx == 0 && vy == 0)
+        return;
+    const float left = vp->GetScrollLeft(), top = vp->GetScrollTop();
+    vp->SetScrollLeft(left + vx * float(seconds));
+    vp->SetScrollTop(top + vy * float(seconds));
+    if (vp->GetScrollLeft() != left || vp->GetScrollTop() != top)
+        OnMouseMove(mouse_); // the point under the pointer moved: the drag follows it
 }
 
 // ---- commands --------------------------------------------------------------

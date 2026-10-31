@@ -80,6 +80,8 @@ public:
         std::string id; // "file:<file name>"
         std::shared_ptr<const doc::PatternImage> image;
         int strength = 100; // percent, 0..200 (100 = as in PSP)
+        int scale = 100;    // percent, 10..250
+        int angle = 0;      // degrees clockwise
     };
     const TextureStyle& GetTexture(bool background) const { return background ? bgTex_ : fgTex_; }
     // The texture a painting tool paints through, or null.
@@ -136,6 +138,7 @@ private:
     void OpenPicker();
     void SelectPattern(size_t index);
     void SetAngle(int angle);
+    void SetTextureAngle(int angle); // the Texture dialog's
     void ShowDialogState();
     void AngleFromMouse(float x, float y);
     doc::Gradient FindGradient(const std::string& name) const;
