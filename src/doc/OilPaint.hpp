@@ -34,6 +34,10 @@ struct OilBrushSettings {
     Rgba color{0, 0, 0, 255};
 };
 
+// RGB (0..1) to red-yellow-blue paint amounts (0..1) on Gossett and Chen's RYB cube (its nearest where it cannot make
+// the colour); shared by the Advanced (GPU) engine.
+std::array<float, 3> RgbToRyb(float r, float g, float b);
+
 class OilStroke {
 public:
     OilStroke(Document& doc, const OilBrushSettings& settings);

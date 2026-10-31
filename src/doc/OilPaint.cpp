@@ -130,6 +130,8 @@ const RybTable& Ryb()
 
 } // namespace
 
+std::array<float, 3> RgbToRyb(float r, float g, float b) { return Ryb().Lookup(r, g, b); }
+
 struct OilStroke::Tile {
     std::array<float, kTile * kTile * 4> paint{}; // colour (RYB or RGB) and thickness
     std::array<float, kTile * kTile * 2> vel{};   // pixels a step

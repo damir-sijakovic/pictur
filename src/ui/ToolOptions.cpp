@@ -440,10 +440,13 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     }
     case ToolKind::OilBrush:
         // After Fluid Paint: how the colours mix, the brush, and the paint.
-        page = Row(Combo("opt-oilmix", "Mixing:", {"Natural (as paint)", "Digital (RGB)"}, 0, 166)) +
+        // Simple: Pictur's own, on the CPU; Advanced: Fluid Paint itself, on the GPU (Size there is its brush size, 5..75,
+        // and Pressure is not used).
+        page = Row(Combo("opt-oilengine", "Engine:", {"Simple", "Advanced (Fluid Paint, GPU)"}, 0, 166)) +
+            Row(Combo("opt-oilmix", "Mixing:", {"Natural (as paint)", "Digital (RGB)"}, 0, 166)) +
             Row(Num("opt-size", "Size:", 30, 4, 200) + Num("opt-bristles", "Bristles:", 50, 10, 100)) +
             Row(Num("opt-pressure", "Pressure:", 50, 0, 100) + Num("opt-wetness", "Wetness:", 60, 0, 100)) +
-            Row(Num("opt-relief", "Relief:", 50, 0, 100) + R"(<div class="optcell"/>)") + R"(<div style="height: 8px;"/>)";
+            Row(Num("opt-relief", "Relief:", 50, 0, 100) + Num("opt-oilopacity", "Opacity:", 80, 0, 100)) + R"(<div style="height: 8px;"/>)";
         break;
     case ToolKind::ArtBrush: {
         // The brush type, its size (how far its marks reach and how wide) and opacity.

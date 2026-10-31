@@ -153,6 +153,7 @@ add_executable(pictur
     src/gfx/Scheme.cpp
     src/gfx/SvgTree.cpp
     src/gfx/GpuEffects.cpp
+    src/gfx/GpuOilPaint.cpp
     src/gfx/FontLibrary.cpp
     src/gfx/ShapeLibrary.cpp
     vendor/RmlUi-master/Backends/RmlUi_Platform_GLFW.cpp

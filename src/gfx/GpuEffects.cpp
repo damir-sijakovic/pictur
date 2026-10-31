@@ -1,4 +1,5 @@
 #include "gfx/GpuEffects.hpp"
+#include "gfx/GpuOilPaint.hpp"
 
 #include "doc/Filter.hpp"
 
@@ -517,6 +518,7 @@ void Release()
     doc::SetGpuDeblur(nullptr);
     doc::SetGpuTextureSmooth(nullptr);
     doc::SetGpuConvolve(nullptr);
+    OilRelease();
     FreeTextures();
     for (auto& [name, program] : g.programs)
         if (program)

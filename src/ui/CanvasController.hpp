@@ -274,7 +274,8 @@ private:
     std::unique_ptr<doc::RetouchStroke> retouch_;
     std::unique_ptr<doc::TubeStroke> tube_;
     std::unique_ptr<doc::ArtStroke> art_; // Art Brush
-    std::unique_ptr<doc::OilStroke> oil_; // Oil Brush
+    std::unique_ptr<doc::OilStroke> oil_; // Oil Brush (Simple)
+    bool oilGpu_ = false;                 // Oil Brush (Advanced, gpu::Oil...) painting
     std::string strokeName_;
     // Where the last brush stroke ended: Shift+click paints a straight line from there.
     WindowManager::Image* strokeEndImage_ = nullptr;

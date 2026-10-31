@@ -1,5 +1,6 @@
 #include "ui/CanvasController.hpp"
 #include "doc/Inpaint.hpp"
+#include "gfx/GpuOilPaint.hpp"
 
 #include "gfx/ShapeLibrary.hpp"
 #include "gfx/SvgDraw.hpp"
@@ -1066,6 +1067,27 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
         s.wetness = ReadNum("opt-wetness", 60);
         s.relief = ReadNum("opt-relief", 50);
         s.color = doc::Rgba::FromRgb(rightButton_ ? host_.background() : host_.foreground());
+        if (ReadSelect("opt-oilengine", 0) == 1) {
+            // Advanced: Fluid Paint on the GPU (Simple instead when this GPU cannot).
+            gpu::OilSettings g;
+            g.size = s.size;
+            g.bristles = s.bristles;
+            g.opacity = ReadNum("opt-oilopacity", 80);
+            g.wetness = s.wetness;
+            g.relief = s.relief;
+            g.natural = s.natural;
+            g.color = s.color;
+            d.BeginEdit();
+            if (gpu::OilBegin(d, g, startImage_.x, startImage_.y)) {
+                oilGpu_ = true;
+                strokeName_ = "Oil Brush";
+                lastDab_ = now_;
+                action_ = Action::Stroke;
+                return true;
+            }
+            d.EndEdit("Oil Brush", {});
+            host_.status("The Advanced oil engine needs float render targets on the GPU: painting with Simple.");
+        }
         d.BeginEdit();
         oil_ = std::make_unique<doc::OilStroke>(d, s);
         strokeName_ = "Oil Brush";
@@ -1277,6 +1299,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
             art_->LineTo(ip.x, ip.y);
         if (oil_)
             oil_->LineTo(ip.x, ip.y);
+        if (oilGpu_)
+            gpu::OilMove(ip.x, ip.y);
         break;
     default:
         break;
@@ -1287,6 +1311,14 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 
 void CanvasController::OnMouseUp()
 {
+    if (oilGpu_ && target_) {
+        strokeEndImage_ = target_;
+        strokeEnd_ = lastImage_;
+        gpu::OilEnd(); // the paint flows on, then the step is recorded
+        target_->doc->EndEdit(strokeName_, gpu::OilChanged());
+        oilGpu_ = false;
+        host_.documentChanged();
+    }
     if ((stroke_ || retouch_ || tube_ || art_ || oil_) && target_) {
         strokeEndImage_ = target_;
         strokeEnd_ = lastImage_;
@@ -2632,6 +2664,10 @@ void CanvasController::Update(double now)
         SprayTo({ip.x, ip.y});
     }
     // Oil Brush: the bristles and the paint move on, 60 steps a second.
+    if (oilGpu_ && target_ && action_ == Action::Stroke) {
+        gpu::OilAdvance(std::clamp(now - lastDab_, 0.0, 0.1));
+        lastDab_ = now;
+    }
     if (oil_ && target_ && action_ == Action::Stroke) {
         oil_->Advance(std::clamp(now - lastDab_, 0.0, 0.1));
         lastDab_ = now;
