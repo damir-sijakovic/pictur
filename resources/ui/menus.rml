@@ -233,6 +233,7 @@
     <mi cmd="fx.3d.outer"><u>O</u>uter Bevel...</mi>
     <mi cmd="fx.3d.bevadv" status="A bevel shaped by an editable profile, inside or outside the shape, with surfaces and coloured light.">Bevel Ad<u>v</u>anced...</mi>
     <mi cmd="fx.3d.glass" status="Cover the shape with shiny, translucent glass that bends what is under it, with highlights, reflections and a shadow.">Gl<u>a</u>ss...</mi>
+    <mi cmd="fx.3d.pshadow" status="A shadow cast onto the floor or a wall behind the shape, a drop shadow, or a reflection: drag its box in the preview.">Pers<u>p</u>ective Shadow...</mi>
     <mi cmd="fx.3d.extrude" status="Push the shape (the selection, or the layer's pixels) out into a solid 3-D block behind itself.">E<u>x</u>trude...</mi>
 </div>
 <div class="menu" id="m-fx-artistic">

@@ -4053,6 +4053,57 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-pshadow" style="width: 712px;">
+    <div class="caption"><div class="ctitle">Perspective Shadow</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 520px; padding: 0;">
+        <div class="adj-preview" id="ps-editor" paint="pshadow-editor" style="left: 10px; top: 10px; width: 340px; height: 256px;" status="The shadow's box: drag a corner or a side to shape it, inside it to move it."/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 362px; top: 10px; width: 340px; height: 256px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 326px; top: 272px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 346px; top: 272px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 298px;"><u>P</u>reset:</div>
+        <select id="ps-preset" style="left: 64px; top: 294px; width: 180px;" status="Pictur's ready-made shadows; they set the box and every value.">
+            <option value="custom">Custom</option>
+            <option value="0" selected="">Floor, Behind Right</option>
+            <option value="1">Floor, Behind Left</option>
+            <option value="2">Floor, In Front</option>
+            <option value="3">Long Evening Shadow</option>
+            <option value="4">Drop Shadow</option>
+            <option value="5">Soft Drop Shadow</option>
+            <option value="6">Wall Shadow</option>
+            <option value="7">Reflection</option>
+            <option value="8">Glossy Floor</option>
+        </select>
+        <div style="left: 262px; top: 298px;">Mode:</div>
+        <div class="checkrow" style="left: 306px; top: 296px;" status="A shadow under a hovering shape: the box stays a rectangle."><input type="radio" class="radio" paint="radio" name="ps-mode" value="0" id="ps-mode-0"/><span><u>D</u>rop shadow</span></div>
+        <div class="checkrow" style="left: 412px; top: 296px;" status="A shadow cast onto the floor or a wall: drag the corners freely."><input type="radio" class="radio" paint="radio" name="ps-mode" value="1" id="ps-mode-1" checked=""/><span>P<u>e</u>rspective</span></div>
+        <div class="button" cmd="adj.psbox" style="left: 586px; top: 294px; width: 116px; height: 21px;" status="Put the shadow's box back where the mode starts it.">Reset bo<u>x</u></div>
+        <fieldset style="left: 8px; top: 330px; width: 226px; height: 152px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Shadow</div></fieldset>
+        <div style="left: 18px; top: 348px;">O<u>p</u>acity:</div>
+        <div style="left: 130px; top: 342px;"><div class="numedit" id="ps-opacity" value="60" min="0" max="100" style="width: 66px;" status="How dark the shadow is."/></div>
+        <div style="left: 18px; top: 380px;"><u>B</u>lur:</div>
+        <div style="left: 130px; top: 374px;"><div class="numedit" id="ps-blur" value="3" min="0" max="100" style="width: 66px;" status="Softens the whole shadow (pixels)."/></div>
+        <div style="left: 18px; top: 412px;">Perspective b<u>l</u>ur:</div>
+        <div style="left: 130px; top: 406px;"><div class="numedit" id="ps-pblur" value="12" min="0" max="100" style="width: 66px;" status="More blur towards the shadow's far end (Perspective)."/></div>
+        <div style="left: 18px; top: 444px;"><u>F</u>ade out:</div>
+        <div style="left: 130px; top: 438px;"><div class="numedit" id="ps-fade" value="60" min="0" max="100" style="width: 66px;" status="How much fainter the far end is (Perspective)."/></div>
+        <fieldset style="left: 242px; top: 330px; width: 226px; height: 152px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Move the whole shadow</div></fieldset>
+        <div id="ps-dir-dial" paint="bevel-dial" for="ps-dir" angle="135" style="left: 252px; top: 346px; width: 62px; height: 62px;" status="Click or drag to aim where the whole shadow is moved."/>
+        <div style="left: 326px; top: 352px;">Dire<u>c</u>tion:</div>
+        <input type="text" class="text" id="ps-dir" value="135" default="135" style="left: 326px; top: 370px; width: 46px; height: 20px;" status="Where the whole shadow is moved (degrees clockwise from the top)."/>
+        <div style="left: 250px; top: 430px;">Dis<u>t</u>ance:</div>
+        <div style="left: 326px; top: 424px;"><div class="numedit" id="ps-dist" value="0" min="0" max="500" style="width: 66px;" status="How far the whole shadow is moved (pixels)."/></div>
+        <fieldset style="left: 476px; top: 330px; width: 228px; height: 152px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Color</div></fieldset>
+        <div style="left: 482px; top: 352px;">Shadow c<u>o</u>lor:</div>
+        <div class="gg-swatch" id="ps-color" style="left: 586px; top: 346px; width: 70px; height: 24px; background-color: #000000;" tip="Click to choose the shadow's colour"/>
+        <div class="checkrow" style="left: 482px; top: 386px;" status="The shadow takes the shape's own colours: a reflection."><input type="checkbox" class="checkbox" id="ps-reflect"/><span><u>R</u>eflect the shape's colors</span></div>
+        <div class="checkrow" style="left: 482px; top: 412px;" status="The shape stays on top of its shadow."><input type="checkbox" class="checkbox" id="ps-keep" checked=""/><span><u>K</u>eep the shape on top</span></div>
+        <div class="button default" cmd="dialog.ok" style="left: 215px; top: 490px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 299px; top: 490px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 383px; top: 490px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 469px; top: 489px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

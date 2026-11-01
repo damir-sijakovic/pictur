@@ -17,6 +17,7 @@
 #include "doc/Gradient.hpp"
 #include "doc/GradientGlow.hpp"
 #include "doc/Glass.hpp"
+#include "doc/PerspectiveShadow.hpp"
 
 #include <array>
 #include <map>
@@ -156,6 +157,21 @@ private:
     // value last applied, and the gradient presets for "From a gradient" (loaded on first use).
     // Glass: its settings from the controls, the preset list's value last applied, and the reflections folder's
     // images added to the map list (once).
+    // Perspective Shadow: the box the shape's box is mapped onto (image pixels), the shape's box, the mode it is set
+    // up for, the handle being dragged (0-3 corners, 4-7 sides top/right/bottom/left, 8 inside) and from where.
+    doc::PerspectiveShadowSettings ShadowBoxSettings() const;
+    void ApplyShadowPreset(int index);
+    void DragShadowBox(float x, float y);
+    doc::Quad psQuad_{};
+    doc::Quad psStartQuad_{};
+    doc::IRect psBox_;
+    int psMode_ = 1, psHandle_ = -1;
+    float psStartX_ = 0, psStartY_ = 0;
+    std::string psPreset_ = "0";
+    // Image <-> editor (the left preview) for the box.
+    doc::PointF ShadowToScreen(doc::PointF p) const;
+    doc::Quad ShownShadowQuad() const; // the box where the shadow is: moved by Direction and Distance too
+    doc::PointF ShadowFromScreen(float x, float y) const;
     doc::GlassSettings GlassSettings() const;
     void ApplyGlassPreset(int index);
     std::string glassPreset_ = "0";

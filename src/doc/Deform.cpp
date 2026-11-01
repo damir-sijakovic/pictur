@@ -6,12 +6,6 @@
 
 namespace pictur::doc {
 
-namespace {
-
-// 3x3 projective transform, row major.
-using Mat3 = std::array<double, 9>;
-
-// The transform taking the unit square (0,0) (1,0) (1,1) (0,1) to the quad's corners.
 Mat3 SquareToQuad(const Quad& q)
 {
     const double x0 = q[0].x, y0 = q[0].y, x1 = q[1].x, y1 = q[1].y, x2 = q[2].x, y2 = q[2].y, x3 = q[3].x, y3 = q[3].y;
@@ -34,8 +28,6 @@ Mat3 Inverse(const Mat3& m)
     return {A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det,
         -(a * h - b * g) / det, (a * e - b * d) / det};
 }
-
-} // namespace
 
 Quad QuadFromRect(const IRect& r)
 {

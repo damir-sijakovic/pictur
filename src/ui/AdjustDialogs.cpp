@@ -188,7 +188,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.tex.tiles", "dlg-fx-tiles"}, {"fx.tex.weave", "dlg-fx-weave"},
         {"fx.refl.feedback", "dlg-fx-feedback"}, {"fx.refl.kaleido", "dlg-fx-kaleido"}, {"fx.refl.pattern", "dlg-fx-reflpattern"}, {"fx.refl.mirror", "dlg-fx-rotmirror"},
         {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.gglow", "dlg-fx-gglow"}, {"fx.illum.lights", "dlg-fx-lights"},
-        {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.glass", "dlg-fx-glass"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
+        {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.glass", "dlg-fx-glass"}, {"fx.3d.pshadow", "dlg-fx-pshadow"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -238,16 +238,18 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
             shapes->SetClass("shown", false);
     }
     if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" ||
-        dialog == "dlg-fx-bevadv" || dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass" || dialog == "dlg-fx-sunburst" ||
+        dialog == "dlg-fx-bevadv" || dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass" || dialog == "dlg-fx-pshadow" || dialog == "dlg-fx-sunburst" ||
         dialog == "dlg-fx-lights" || dialog == "dlg-fx-feedback" || dialog == "dlg-fx-kaleido" || dialog == "dlg-fx-reflpattern" || dialog == "dlg-fx-rotmirror" ||
         dialog == "dlg-fx-autobalance" || dialog == "dlg-fx-autocontrast" || dialog == "dlg-fx-autosat" || dialog == "dlg-fx-fade") {
         whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
         if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" || dialog == "dlg-fx-bevadv" ||
-            dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass")
+            dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass" || dialog == "dlg-fx-pshadow")
             area_ = d.Bounds();
-        const float scale = std::min(1.f, std::min(126.f / float(area_.W()), 128.f / float(area_.H())));
+        // Perspective Shadow's previews are big: its box is dragged on the left one.
+        const float fitW = dialog == "dlg-fx-pshadow" ? 336.f : 126.f, fitH = dialog == "dlg-fx-pshadow" ? 252.f : 128.f;
+        const float scale = std::min(1.f, std::min(fitW / float(area_.W()), fitH / float(area_.H())));
         previewW_ = std::max(1, int(std::lround(float(area_.W()) * scale)));
         previewH_ = std::max(1, int(std::lround(float(area_.H()) * scale)));
         preview_.assign(size_t(previewW_) * previewH_, doc::Rgba{});
@@ -265,7 +267,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
                 preview_[size_t(py) * previewW_ + pxl] = {uint8_t(sum[0] / n), uint8_t(sum[1] / n), uint8_t(sum[2] / n), uint8_t(sum[3] / n)};
             }
         if ((dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" || dialog == "dlg-fx-bevadv" ||
-                dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass") &&
+                dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass" || dialog == "dlg-fx-pshadow") &&
             d.HasSelection()) {
             previewSelection_.assign(size_t(previewW_) * previewH_, 0);
             for (int py = 0; py < previewH_; ++py)
@@ -288,6 +290,16 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
         if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-gradient")))
             for (size_t i = 0; i < glowGradients_.size(); ++i)
                 list->Add(glowGradients_[i].name, std::to_string(i));
+    }
+    if (dialog == "dlg-fx-pshadow") {
+        // The box starts where the preset puts it for this shape (kept while the shape stays the same).
+        const doc::IRect box = doc::ShapeBox(doc::EffectShape(d, d.Current().px), d.Width(), d.Height());
+        if (!(box == psBox_)) {
+            psBox_ = box;
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ps-preset")))
+                list->SetValue(psPreset_ == "custom" ? "0" : psPreset_);
+            psPreset_ = "custom"; // so Update applies it
+        }
     }
     if (dialog == "dlg-fx-glass" && !glassMapsLoaded_) {
         // The reflections folder's images after Pictur's own maps.
@@ -783,6 +795,116 @@ doc::BevelAdvancedSettings AdjustDialogs::BevelAdvancedSettings() const
     return s;
 }
 
+doc::PerspectiveShadowSettings AdjustDialogs::ShadowBoxSettings() const
+{
+    auto num = [&](const char* id, int lo, int hi, int fallback) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? std::clamp(ToolOptions::NumEditValue(el), lo, hi) : fallback;
+    };
+    auto checked = [&](const char* id) { Rml::Element* el = doc_->GetElementById(id); return el && el->HasAttribute("checked"); };
+    doc::PerspectiveShadowSettings s;
+    s.mode = checked("ps-mode-0") ? 0 : 1;
+    s.quad = psQuad_;
+    if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ps-dir")); b && !b->GetValue().empty())
+        s.direction = ((std::atoi(b->GetValue().c_str()) % 360) + 360) % 360;
+    s.distance = num("ps-dist", 0, 500, 0);
+    s.opacity = num("ps-opacity", 0, 100, 60);
+    s.blur = num("ps-blur", 0, 100, 3);
+    s.perspectiveBlur = num("ps-pblur", 0, 100, 12);
+    s.fadeOut = num("ps-fade", 0, 100, 60);
+    s.color = doc::Rgba::FromRgb(BoxColor("ps-color"));
+    s.reflect = checked("ps-reflect");
+    s.keepShape = checked("ps-keep");
+    return s;
+}
+
+void AdjustDialogs::ApplyShadowPreset(int index)
+{
+    const doc::PerspectiveShadowSettings p = doc::ShadowPreset(index, psBox_);
+    auto set = [&](const char* id, int v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, v);
+    };
+    auto check = [&](const char* id, bool on) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            on ? el->SetAttribute("checked", "") : el->RemoveAttribute("checked");
+    };
+    check("ps-mode-0", p.mode == 0);
+    check("ps-mode-1", p.mode == 1);
+    psMode_ = p.mode;
+    psQuad_ = p.quad;
+    if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("ps-dir")))
+        b->SetValue(std::to_string(p.direction));
+    set("ps-dist", p.distance);
+    set("ps-opacity", p.opacity);
+    set("ps-blur", p.blur);
+    set("ps-pblur", p.perspectiveBlur);
+    set("ps-fade", p.fadeOut);
+    SetBoxColor("ps-color", p.color.Rgb());
+    check("ps-reflect", p.reflect);
+    check("ps-keep", p.keepShape);
+}
+
+doc::PointF AdjustDialogs::ShadowToScreen(doc::PointF p) const
+{
+    Rml::Element* el = doc_->GetElementById("ps-editor");
+    if (!el || imageW_ <= 0 || imageH_ <= 0)
+        return {};
+    const Rml::Vector2f at = Pos(el), sz = Size(el);
+    const float x = std::round(at.x + (sz.x - float(previewW_)) / 2), y = std::round(at.y + (sz.y - float(previewH_)) / 2);
+    return {x + p.x * float(previewW_) / float(imageW_), y + p.y * float(previewH_) / float(imageH_)};
+}
+
+doc::Quad AdjustDialogs::ShownShadowQuad() const
+{
+    const doc::PerspectiveShadowSettings s = ShadowBoxSettings();
+    const float rad = float(s.direction) * std::numbers::pi_v<float> / 180;
+    doc::Quad q = psQuad_;
+    for (doc::PointF& p : q)
+        p.x += std::sin(rad) * float(s.distance), p.y -= std::cos(rad) * float(s.distance);
+    return q;
+}
+
+doc::PointF AdjustDialogs::ShadowFromScreen(float sx, float sy) const
+{
+    Rml::Element* el = doc_->GetElementById("ps-editor");
+    if (!el || previewW_ <= 0 || previewH_ <= 0)
+        return {};
+    const Rml::Vector2f at = Pos(el), sz = Size(el);
+    const float x = std::round(at.x + (sz.x - float(previewW_)) / 2), y = std::round(at.y + (sz.y - float(previewH_)) / 2);
+    return {(sx - x) * float(imageW_) / float(previewW_), (sy - y) * float(imageH_) / float(previewH_)};
+}
+
+// The shadow's box dragged: a drop shadow's stays a rectangle (corners and sides resize it); a perspective one's
+// corners go anywhere and its sides move whole. Inside, the box moves.
+void AdjustDialogs::DragShadowBox(float x, float y)
+{
+    if (psHandle_ < 0)
+        return;
+    const doc::PointF now = ShadowFromScreen(x, y), from = ShadowFromScreen(psStartX_, psStartY_);
+    const float dx = now.x - from.x, dy = now.y - from.y;
+    doc::Quad q = psStartQuad_;
+    const bool drop = psMode_ == 0;
+    auto moveX = [&](std::initializer_list<int> ids) { for (int i : ids) q[size_t(i)].x += dx; };
+    auto moveY = [&](std::initializer_list<int> ids) { for (int i : ids) q[size_t(i)].y += dy; };
+    switch (psHandle_) {
+    case 0: drop ? (moveX({0, 3}), moveY({0, 1})) : (moveX({0}), moveY({0})); break;
+    case 1: drop ? (moveX({1, 2}), moveY({0, 1})) : (moveX({1}), moveY({1})); break;
+    case 2: drop ? (moveX({1, 2}), moveY({2, 3})) : (moveX({2}), moveY({2})); break;
+    case 3: drop ? (moveX({0, 3}), moveY({2, 3})) : (moveX({3}), moveY({3})); break;
+    case 4: drop ? moveY({0, 1}) : (moveX({0, 1}), moveY({0, 1})); break;
+    case 5: drop ? moveX({1, 2}) : (moveX({1, 2}), moveY({1, 2})); break;
+    case 6: drop ? moveY({2, 3}) : (moveX({2, 3}), moveY({2, 3})); break;
+    case 7: drop ? moveX({0, 3}) : (moveX({0, 3}), moveY({0, 3})); break;
+    default: moveX({0, 1, 2, 3}), moveY({0, 1, 2, 3}); break;
+    }
+    psQuad_ = q;
+    if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ps-preset"))) {
+        list->SetValue("custom");
+        psPreset_ = "custom";
+    }
+}
+
 doc::GlassSettings AdjustDialogs::GlassSettings() const
 {
     auto num = [&](const char* id, int lo, int hi, int fallback) {
@@ -982,7 +1104,7 @@ const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
         {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}, {"sb-color", 0xFFFFFF}, {"li-color", 0xC8C8C8},
         {"bl-color", 0x000000}, {"fl-color", 0xD2D2D2}, {"ps-color", 0xFFFFFF}, {"sd-color", 0xFFFFFF}, {"pl-color", 0xFFFFFF}, {"rl-leather", 0x000000},
         {"rl-light", 0xFFFFFF}, {"sw-color", 0x555555}, {"sc-color", 0xFFFFFF}, {"tx-color", 0xFFFFFF}, {"ti-color", 0xFFFFFF}, {"we-color", 0x000000},
-        {"we-gapcolor", 0x000000}, {"ex-color", 0xB03030}, {"ex-shine-color", 0xFFFFFF}, {"ba-hicolor", 0xFFFFFF}, {"ba-shcolor", 0x000000}, {"gl-stopcolor", 0xFFF0A0}, {"gs-color", 0x5EE6F0}, {"gs-hicolor", 0xFFFFFF}};
+        {"we-gapcolor", 0x000000}, {"ex-color", 0xB03030}, {"ex-shine-color", 0xFFFFFF}, {"ba-hicolor", 0xFFFFFF}, {"ba-shcolor", 0x000000}, {"gl-stopcolor", 0xFFF0A0}, {"gs-color", 0x5EE6F0}, {"gs-hicolor", 0xFFFFFF}, {"ps-color", 0x000000}};
     return defaults;
 }
 
@@ -1515,6 +1637,28 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
                 doc::OuterBevel(px, w, h, shape, s);
             else
                 doc::InnerBevel(px, w, h, shape, s);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-pshadow") {
+        // The previews (the image scaled down): the selection (or the pixels' own shape); the box and sizes scaled.
+        doc::PerspectiveShadowSettings s = ShadowBoxSettings();
+        const std::vector<uint8_t> selection = previewSelection_;
+        const int imageW = imageW_, imageH = imageH_;
+        fn = [s, selection, imageW, imageH](std::vector<doc::Rgba>& px, int w, int h) mutable {
+            const float kx = float(w) / float(std::max(1, imageW)), ky = float(h) / float(std::max(1, imageH));
+            for (doc::PointF& p : s.quad)
+                p.x *= kx, p.y *= ky;
+            s.distance = int(std::lround(float(s.distance) * kx));
+            s.blur = int(std::lround(float(s.blur) * kx));
+            s.perspectiveBlur = int(std::lround(float(s.perspectiveBlur) * kx));
+            std::vector<uint8_t> shape = selection;
+            if (shape.size() != size_t(w) * h) {
+                shape.resize(px.size());
+                for (size_t i = 0; i < px.size(); ++i)
+                    shape[i] = px[i].a;
+            }
+            doc::PerspectiveShadow(px, w, h, shape, s);
         };
         return true;
     }
@@ -2278,6 +2422,9 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
                                                 : std::string();
     for (const auto& [id, rgb] : artColors_)
         out += std::format("{:06x};", rgb);
+    if (dialog == "dlg-fx-pshadow")
+        for (const doc::PointF& p : psQuad_)
+            out += std::format("{:.1f},{:.1f};", p.x, p.y);
     if (dialog == "dlg-fx-gglow") {
         out += std::format("{};", glowSeed_);
         for (const doc::GlowStop& g : glowStops_)
@@ -2351,6 +2498,8 @@ void AdjustDialogs::ShowProof(const std::string& dialog)
         doc::GradientGlowLayer(*target_, original_, GlowSettings()); // reaches outside the selection
     else if (dialog == "dlg-fx-glass")
         doc::GlassLayer(*target_, original_, GlassSettings()); // its shadow reaches outside the selection
+    else if (dialog == "dlg-fx-pshadow")
+        doc::PerspectiveShadowLayer(*target_, original_, ShadowBoxSettings());
     else if (dialog == "dlg-fx-bevel")
         bevelOuter_ ? doc::OuterBevelLayer(*target_, original_, BevelSettings()) : doc::InnerBevelLayer(*target_, original_, BevelSettings());
     else
@@ -2381,6 +2530,8 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             ShowProof(dialog);
         else
             RestoreImage();
+    } else if (cmd == "adj.psbox") {
+        psQuad_ = doc::DefaultShadowQuad(psBox_, psMode_);
     } else if (cmd == "adj.glseed") {
         glowSeed_ = std::random_device{}() % 1000000u + 1;
     } else if (cmd == "adj.gldelete") {
@@ -2479,6 +2630,12 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             for (int i = 0; i < count; ++i)
                 check((name + "-" + std::to_string(i)).c_str(), i == on);
         };
+        if (dialog == "dlg-fx-pshadow") {
+            ApplyShadowPreset(0);
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ps-preset")))
+                list->SetValue("0");
+            psPreset_ = "0";
+        }
         if (dialog == "dlg-fx-glass") {
             ApplyGlassPreset(0); // Aqua is the default
             if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gs-preset")))
@@ -2637,6 +2794,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
                              : dialog == "dlg-fx-bevadv" ? doc::BevelAdvancedLayer(*target_, before, BevelAdvancedSettings())
                              : dialog == "dlg-fx-gglow" ? doc::GradientGlowLayer(*target_, before, GlowSettings())
                              : dialog == "dlg-fx-glass" ? doc::GlassLayer(*target_, before, GlassSettings())
+                             : dialog == "dlg-fx-pshadow" ? doc::PerspectiveShadowLayer(*target_, before, ShadowBoxSettings())
                              : dialog == "dlg-fx-bevel" ? (bevelOuter_ ? doc::OuterBevelLayer(*target_, before, BevelSettings())
                                                                        : doc::InnerBevelLayer(*target_, before, BevelSettings()))
                                                          : doc::FilterLayer(*target_, before, fn, doc::Rgba::FromRgb(background_));
@@ -2645,7 +2803,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-bevadv", "Bevel Advanced"}, {"dlg-fx-gglow", "Gradient Glow"}, {"dlg-fx-glass", "Glass"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-bevadv", "Bevel Advanced"}, {"dlg-fx-gglow", "Gradient Glow"}, {"dlg-fx-glass", "Glass"}, {"dlg-fx-pshadow", "Perspective Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -2738,6 +2896,47 @@ void AdjustDialogs::RegisterPainters(NvgRenderer& renderer)
         nvgCircle(vg, cx + std::sin(a) * (rad - 4), cy - std::cos(a) * (rad - 4), 3);
         nvgFillColor(vg, rgb(scheme::Color("text")));
         nvgFill(vg);
+    });
+
+    // Perspective Shadow: the left preview with the shadow's box over it: its outline (the base, where the shape's
+    // bottom goes, thicker) and handles at the corners and the sides' middles.
+    renderer.SetPainter("pshadow-editor", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        DrawPreview(vg, el, r);
+        nvgSave(vg);
+        nvgIntersectScissor(vg, r.x, r.y, r.w, r.h);
+        doc::PointF p[4];
+        const doc::Quad shown = ShownShadowQuad();
+        for (int i = 0; i < 4; ++i)
+            p[i] = ShadowToScreen(shown[size_t(i)]);
+        auto outline = [&](NVGcolor color, float width) {
+            nvgBeginPath(vg);
+            for (int i = 0; i < 4; ++i)
+                i == 0 ? nvgMoveTo(vg, p[i].x, p[i].y) : nvgLineTo(vg, p[i].x, p[i].y);
+            nvgClosePath(vg);
+            nvgStrokeColor(vg, color);
+            nvgStrokeWidth(vg, width);
+            nvgStroke(vg);
+        };
+        outline(nvgRGBA(255, 255, 255, 200), 3);
+        outline(nvgRGB(0, 0, 0), 1);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, p[3].x, p[3].y);
+        nvgLineTo(vg, p[2].x, p[2].y);
+        nvgStrokeColor(vg, nvgRGB(0xD0, 0x20, 0x20));
+        nvgStrokeWidth(vg, 2);
+        nvgStroke(vg);
+        nvgBeginPath(vg);
+        auto handle = [&](doc::PointF c) { nvgRect(vg, std::floor(c.x) - 2.5f, std::floor(c.y) - 2.5f, 6, 6); };
+        for (int i = 0; i < 4; ++i) {
+            handle(p[i]);
+            handle({(p[i].x + p[(i + 1) % 4].x) / 2, (p[i].y + p[(i + 1) % 4].y) / 2});
+        }
+        nvgFillColor(vg, nvgRGB(255, 255, 255));
+        nvgFill(vg);
+        nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        nvgRestore(vg);
     });
 
     // Gradient Glow bar: the gradient over a checkerboard, its stops as small pointers under it (the selected one red,
@@ -3023,6 +3222,40 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
     Rml::Element* target = event.GetTargetElement();
     // A dial (paint="bevel-dial", its angle box named by for=""): clicking or dragging aims it.
     // The Bevel Advanced profile editor: a point picked (or one added on the curve) and dragged.
+    // The Perspective Shadow box: a corner, a side's middle, or inside it (moves it all).
+    if (target->GetId() == "ps-editor") {
+        psHandle_ = -1;
+        const doc::Quad q = ShownShadowQuad();
+        auto near = [&](doc::PointF p) { const doc::PointF s = ShadowToScreen(p); return std::fabs(s.x - x) <= 6 && std::fabs(s.y - y) <= 6; };
+        for (int i = 0; i < 4 && psHandle_ < 0; ++i)
+            if (near(q[size_t(i)]))
+                psHandle_ = i;
+        for (int i = 0; i < 4 && psHandle_ < 0; ++i) {
+            const doc::PointF a = q[size_t(i)], b = q[size_t((i + 1) % 4)];
+            if (near({(a.x + b.x) / 2, (a.y + b.y) / 2}))
+                psHandle_ = 4 + i;
+        }
+        if (psHandle_ < 0) {
+            // Inside: the point on the same side of every edge.
+            const doc::PointF p = ShadowFromScreen(x, y);
+            int sign = 0;
+            bool inside = true;
+            for (int i = 0; i < 4; ++i) {
+                const doc::PointF a = q[size_t(i)], b = q[size_t((i + 1) % 4)];
+                const float c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+                const int sg = c > 0 ? 1 : c < 0 ? -1 : 0;
+                if (sg != 0 && sign != 0 && sg != sign)
+                    inside = false;
+                if (sg != 0)
+                    sign = sg;
+            }
+            if (inside)
+                psHandle_ = 8;
+        }
+        psStartQuad_ = psQuad_;
+        psStartX_ = x, psStartY_ = y;
+        return true;
+    }
     // The Gradient Glow bar: a stop picked (or one added where the bar was clicked) and dragged.
     if (target->GetId() == "gl-editor") {
         const Rml::Vector2f p = Pos(target), sz = Size(target);
@@ -3169,6 +3402,8 @@ void AdjustDialogs::OnMouseMove(float x, float y)
         DragProfile(x, y);
     if (glowDrag_)
         DragGlowStop(x, y);
+    if (psHandle_ >= 0)
+        DragShadowBox(x, y);
     mouseX_ = x;
     mouseY_ = y;
     if (drag_)
@@ -3195,6 +3430,7 @@ void AdjustDialogs::OnMouseUp()
         ShowGlowStop();
     }
     glowDrag_ = glowOut_ = false;
+    psHandle_ = -1;
     panning_ = false;
     dialDrag_ = nullptr;
     drag_ = nullptr;
@@ -3357,6 +3593,26 @@ void AdjustDialogs::Update(const std::string& dialog)
                     list->SetValue("custom");
                     bevadvProfileShown_ = "custom";
                 }
+            }
+        }
+    }
+    // Perspective Shadow: a preset chosen sets the box and every value; a new mode starts its own box.
+    if (dialog == "dlg-fx-pshadow") {
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ps-preset")); list && list->GetValue() != psPreset_) {
+            psPreset_ = list->GetValue();
+            if (psPreset_ != "custom")
+                ApplyShadowPreset(std::atoi(psPreset_.c_str()));
+        }
+        Rml::Element* drop = doc_->GetElementById("ps-mode-0");
+        if (const int mode = drop && drop->HasAttribute("checked") ? 0 : 1; mode != psMode_) {
+            psMode_ = mode;
+            psQuad_ = doc::DefaultShadowQuad(psBox_, mode);
+            // A drop shadow is seen by being moved off the shape; a cast one starts at its feet.
+            if (Rml::Element* dist = doc_->GetElementById("ps-dist"))
+                ToolOptions::SetNumEditValue(dist, mode == 0 ? std::max(4, std::max(psBox_.W(), psBox_.H()) / 20) : 0);
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ps-preset"))) {
+                list->SetValue("custom");
+                psPreset_ = "custom";
             }
         }
     }

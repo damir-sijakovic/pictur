@@ -16,6 +16,13 @@ using Quad = std::array<PointF, 4>;
 
 Quad QuadFromRect(const IRect& r);
 
+// 3x3 projective transform, row major.
+using Mat3 = std::array<double, 9>;
+// The transform taking the unit square (0,0) (1,0) (1,1) (0,1) to the quad's corners (Heckbert, "Fundamentals of
+// Texture Mapping and Image Warping", 1989), and the inverse of a transform.
+Mat3 SquareToQuad(const Quad& q);
+Mat3 Inverse(const Mat3& m);
+
 // Bounds of the pixels that are not fully transparent (the whole layer when everything is transparent).
 IRect ContentBounds(const std::vector<Rgba>& px, int width, int height);
 
