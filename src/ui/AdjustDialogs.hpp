@@ -18,6 +18,7 @@
 #include "doc/GradientGlow.hpp"
 #include "doc/Glass.hpp"
 #include "doc/PerspectiveShadow.hpp"
+#include "doc/Smoke.hpp"
 
 #include <array>
 #include <map>
@@ -159,6 +160,13 @@ private:
     // images added to the map list (once).
     // Perspective Shadow: the box the shape's box is mapped onto (image pixels), the shape's box, the mode it is set
     // up for, the handle being dragged (0-3 corners, 4-7 sides top/right/bottom/left, 8 inside) and from where.
+    // Smoke: its settings from the controls, the preset list's value last applied, the shape's width (presets are
+    // sized to it) and the random seed.
+    doc::SmokeSettings SmokeSettings() const;
+    void ApplySmokePreset(int index);
+    std::string smokePreset_ = "0";
+    int smokeScale_ = 70;
+    unsigned smokeSeed_ = 1;
     doc::PerspectiveShadowSettings ShadowBoxSettings() const;
     void ApplyShadowPreset(int index);
     void DragShadowBox(float x, float y);

@@ -77,6 +77,7 @@ add_library(pictur_doc STATIC
     src/doc/GradientGlow.cpp
     src/doc/Glass.cpp
     src/doc/PerspectiveShadow.cpp
+    src/doc/Smoke.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp

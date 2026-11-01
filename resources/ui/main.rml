@@ -4104,6 +4104,70 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-smoke" style="width: 660px;">
+    <div class="caption"><div class="ctitle">Smoke</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 444px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 30px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 30px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 170px; top: 92px;"><u>P</u>reset:</div>
+        <select id="sk-preset" style="left: 226px; top: 88px; width: 210px;" status="Pictur's ready-made smokes, sized to the shape; they set every value.">
+            <option value="custom">Custom</option>
+            <option value="0" selected="">Cigarette</option>
+            <option value="1">Candle</option>
+            <option value="2">Smokestack</option>
+            <option value="3">House Fire</option>
+            <option value="4">Steam</option>
+            <option value="5">Purple Haze</option>
+            <option value="6">Rocket Trail</option>
+            <option value="7">Breeze</option>
+            <option value="8">Dark Billow</option>
+            <option value="9">Ghostly Tendrils</option>
+        </select>
+        <fieldset style="left: 8px; top: 152px; width: 210px; height: 240px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Smoke</div></fieldset>
+        <div style="left: 18px; top: 172px;">Type:</div>
+        <div class="checkrow" style="left: 70px; top: 170px;" status="Tendrils of smoke, like a cigarette's."><input type="radio" class="radio" paint="radio" name="sk-type" value="0" id="sk-type-0" checked=""/><span><u>W</u>ispy</span></div>
+        <div class="checkrow" style="left: 140px; top: 170px;" status="Puffy clouds, like a smokestack's or a fire's."><input type="radio" class="radio" paint="radio" name="sk-type" value="1" id="sk-type-1"/><span><u>B</u>illowing</span></div>
+        <div style="left: 18px; top: 202px;"><u>L</u>ength:</div>
+        <div style="left: 124px; top: 196px;"><div class="numedit" id="sk-length" value="110" min="4" max="2000" style="width: 66px;" status="How far the smoke rises (pixels)."/></div>
+        <div style="left: 18px; top: 234px;"><u>P</u>uff size:</div>
+        <div style="left: 124px; top: 228px;"><div class="numedit" id="sk-puff" value="9" min="2" max="500" style="width: 66px;" status="The wisps' width, or the billows' size (pixels)."/></div>
+        <div style="left: 18px; top: 266px;">E<u>x</u>pansion:</div>
+        <div style="left: 124px; top: 260px;"><div class="numedit" id="sk-expand" value="25" min="0" max="100" style="width: 66px;" status="How much the column widens into a V."/></div>
+        <div style="left: 18px; top: 298px;">Wa<u>v</u>er:</div>
+        <div style="left: 124px; top: 292px;"><div class="numedit" id="sk-waver" value="70" min="0" max="100" style="width: 66px;" status="How much the column meanders."/></div>
+        <div style="left: 18px; top: 330px;"><u>R</u>oughness:</div>
+        <div style="left: 124px; top: 324px;"><div class="numedit" id="sk-rough" value="45" min="0" max="100" style="width: 66px;" status="How turbulent the smoke is."/></div>
+        <div style="left: 18px; top: 362px;">Opacit<u>y</u>:</div>
+        <div style="left: 124px; top: 356px;"><div class="numedit" id="sk-opacity" value="75" min="0" max="100" style="width: 66px;" status="How thick the whole smoke is."/></div>
+        <fieldset style="left: 226px; top: 152px; width: 220px; height: 240px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Direction and options</div></fieldset>
+        <div id="sk-dir-dial" paint="bevel-dial" for="sk-dir" angle="0" style="left: 238px; top: 170px; width: 62px; height: 62px;" status="Click or drag to aim the smoke."/>
+        <div style="left: 312px; top: 180px;">Dire<u>c</u>tion:</div>
+        <input type="text" class="text" id="sk-dir" value="0" default="0" style="left: 312px; top: 198px; width: 46px; height: 20px;" status="Where the smoke goes (degrees clockwise from the top)."/>
+        <div class="checkrow" style="left: 236px; top: 250px;" status="A second, fainter smoke in front of the shape."><input type="checkbox" class="checkbox" id="sk-layered"/><span>L<u>a</u>yered smoke</span></div>
+        <div class="checkrow" style="left: 236px; top: 276px;" status="The smoke covers the whole shape, not just leaving it."><input type="checkbox" class="checkbox" id="sk-bottom"/><span><u>S</u>tart from the bottom</span></div>
+        <div class="checkrow" style="left: 236px; top: 302px;" status="The shape in front: the smoke rises from behind it."><input type="checkbox" class="checkbox" id="sk-keep" checked=""/><span><u>K</u>eep the shape in front</span></div>
+        <div class="button" cmd="adj.skseed" style="left: 236px; top: 334px; width: 96px; height: 21px;" status="A different random smoke.">New see<u>d</u></div>
+        <fieldset style="left: 454px; top: 152px; width: 198px; height: 240px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Color and lighting</div></fieldset>
+        <div style="left: 464px; top: 174px;">Smoke c<u>o</u>lor:</div>
+        <div class="gg-swatch" id="sk-color" style="left: 568px; top: 168px; width: 70px; height: 24px; background-color: #d8d8dc;" tip="Click to choose the smoke's colour"/>
+        <div style="left: 464px; top: 206px;">Soo<u>t</u>:</div>
+        <div style="left: 568px; top: 200px;"><div class="numedit" id="sk-soot" value="15" min="0" max="100" style="width: 66px;" status="Darker thin edges and more contrast."/></div>
+        <div id="sk-ldir-dial" paint="bevel-dial" for="sk-ldir" angle="315" style="left: 466px; top: 236px; width: 50px; height: 50px;" status="Click or drag to aim the light."/>
+        <div style="left: 528px; top: 240px;">Lig<u>h</u>t direction:</div>
+        <input type="text" class="text" id="sk-ldir" value="315" default="315" style="left: 528px; top: 258px; width: 46px; height: 20px;" status="Where the light comes from (degrees clockwise from the top)."/>
+        <div style="left: 464px; top: 302px;">Light stre<u>n</u>gth:</div>
+        <div style="left: 568px; top: 296px;"><div class="numedit" id="sk-lstr" value="50" min="0" max="100" style="width: 66px;" status="How strong the light on the smoke is."/></div>
+        <div style="left: 464px; top: 334px;">Light color:</div>
+        <div class="gg-swatch" id="sk-lcolor" style="left: 568px; top: 328px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the light's colour"/>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 406px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 406px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 406px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 405px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

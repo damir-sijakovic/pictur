@@ -278,6 +278,7 @@
 <div class="menu" id="m-fx-illum">
     <mi cmd="fx.illum.gglow" status="A glow coloured by a gradient around the shape: outside, inside or both, with soft corners and lumps.">Gradient <u>G</u>low...</mi>
     <mi cmd="fx.illum.lights" status="Darken the picture and light it with up to five spotlights."><u>L</u>ights...</mi>
+    <mi cmd="fx.illum.smoke" status="Smoke rising from the shape: wispy tendrils or billowing clouds, coloured and lit.">Sm<u>o</u>ke...</mi>
     <mi cmd="fx.illum.sunburst" status="Add a bright light with rays and lens-flare circles."><u>S</u>unburst...</mi>
 </div>
 <div class="menu" id="m-fx-reflect">
