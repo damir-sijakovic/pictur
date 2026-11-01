@@ -230,6 +230,7 @@
     <mi cmd="fx.3d.shadow"><u>D</u>rop Shadow...</mi>
     <mi cmd="fx.3d.inner"><u>I</u>nner Bevel...</mi>
     <mi cmd="fx.3d.outer"><u>O</u>uter Bevel...</mi>
+    <mi cmd="fx.3d.extrude" status="Push the shape (the selection, or the layer's pixels) out into a solid 3-D block behind itself.">E<u>x</u>trude...</mi>
 </div>
 <div class="menu" id="m-fx-artistic">
     <mi cmd="fx.art.aged" status="Make the picture look like an old newspaper photo: faded brown-grey on yellowed paper."><u>A</u>ged Newspaper...</mi>

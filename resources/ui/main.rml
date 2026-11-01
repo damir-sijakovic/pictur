@@ -3766,6 +3766,58 @@
     </div>
 </div>
 
+<!-- Effects > 3D Effects > Extrude: the shape pushed out into a solid behind itself (Pictur's own) -->
+<div class="dialog active adj-dialog" id="dlg-fx-extrude" style="width: 560px;">
+    <div class="caption"><div class="ctitle">Extrude</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 440px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 420px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 254px; top: 64px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 274px; top: 64px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 160px; top: 108px;"><u>P</u>resets:</div>
+        <select id="ex-preset" style="left: 216px; top: 104px; width: 180px;" status="Ready-made looks: pick one, then adjust it.">
+            <option value="custom" selected="">Custom</option>
+            <option value="classic">Classic</option>
+            <option value="long">Long Shadow</option>
+            <option value="deep">Deep Perspective</option>
+            <option value="vanish">Vanishing Point</option>
+            <option value="thin">Thin Edge</option>
+            <option value="candy">Glossy Candy</option>
+            <option value="retro">Retro</option>
+        </select>
+        <fieldset style="left: 8px; top: 152px; width: 262px; height: 238px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Extrusion</div></fieldset>
+        <div id="ex-pad" paint="extrude-pad" for="ex-dir" depth-for="ex-depth" max-depth="300" angle="45" depth="40" style="left: 20px; top: 172px; width: 124px; height: 124px;" status="Drag to aim the extrusion: the direction, and its depth by how far from the middle."/>
+        <div style="left: 156px; top: 176px;"><u>D</u>irection:</div>
+        <input type="text" class="text" id="ex-dir" value="45" default="45" style="left: 156px; top: 194px; width: 46px; height: 20px;" status="Where the extrusion goes (degrees clockwise from the top)."/>
+        <div style="left: 156px; top: 228px;">D<u>e</u>pth:</div>
+        <div style="left: 156px; top: 246px;"><div class="numedit" id="ex-depth" value="40" min="0" max="1000" style="width: 66px;" status="How far the extrusion reaches (pixels)."/></div>
+        <div style="left: 20px; top: 318px;"><u>T</u>aper:</div>
+        <div style="left: 112px; top: 312px;"><div class="numedit" id="ex-taper" value="10" min="0" max="100" style="width: 66px;" status="How much smaller the back is (100: to a point)."/></div>
+        <div style="left: 20px; top: 352px;">S<u>m</u>oothness:</div>
+        <div style="left: 112px; top: 346px;"><div class="numedit" id="ex-smooth" value="50" min="0" max="100" style="width: 66px;" status="Smooths ridges in the shape's outline."/></div>
+        <fieldset style="left: 278px; top: 152px; width: 274px; height: 106px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Sides</div></fieldset>
+        <div class="checkrow" style="left: 288px; top: 170px;" status="The colours at the shape's edge, carried back."><input type="radio" class="radio" paint="radio" name="ex-sides" value="0" id="ex-sides-0" checked=""/><span>Edge colors</span></div>
+        <div class="checkrow" style="left: 288px; top: 194px;" status="One colour."><input type="radio" class="radio" paint="radio" name="ex-sides" value="1" id="ex-sides-1"/><span>Solid color</span></div>
+        <div class="checkrow" style="left: 288px; top: 218px;" status="The edge colours fading into the colour toward the back."><input type="radio" class="radio" paint="radio" name="ex-sides" value="2" id="ex-sides-2"/><span>Fade into color</span></div>
+        <div style="left: 450px; top: 172px;"><u>C</u>olor:</div>
+        <div class="gg-swatch" id="ex-color" style="left: 450px; top: 190px; width: 86px; height: 26px; background-color: #b03030;" tip="Click to choose the sides' colour"/>
+        <fieldset style="left: 278px; top: 266px; width: 274px; height: 124px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lighting</div></fieldset>
+        <div id="ex-light-dial" paint="bevel-dial" for="ex-light" angle="315" style="left: 290px; top: 284px; width: 52px; height: 52px;" status="Click or drag to aim the light."/>
+        <input type="text" class="text" id="ex-light" value="315" default="315" style="left: 296px; top: 340px; width: 40px; height: 20px;" status="Where the light comes from (degrees clockwise from the top)."/>
+        <div class="gg-swatch" id="ex-shine-color" style="left: 290px; top: 364px; width: 52px; height: 18px; background-color: #ffffff;" tip="Click to choose the highlights' colour"/>
+        <div style="left: 356px; top: 286px;">Sh<u>i</u>ne:</div>
+        <div style="left: 452px; top: 280px;"><div class="numedit" id="ex-shine" value="50" min="0" max="100" style="width: 66px;" status="How bright the highlights are."/></div>
+        <div style="left: 356px; top: 320px;">S<u>h</u>ading:</div>
+        <div style="left: 452px; top: 314px;"><div class="numedit" id="ex-shading" value="50" min="0" max="100" style="width: 66px;" status="How dark the sides turned from the light are."/></div>
+        <div style="left: 356px; top: 354px;">Depth f<u>a</u>de:</div>
+        <div style="left: 452px; top: 348px;"><div class="numedit" id="ex-fade" value="30" min="0" max="100" style="width: 66px;" status="How much darker the back is than the front."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 139px; top: 404px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 223px; top: 404px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 307px; top: 404px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 393px; top: 403px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

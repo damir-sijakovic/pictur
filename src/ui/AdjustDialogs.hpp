@@ -12,6 +12,7 @@
 #include "doc/Filter.hpp"
 #include "doc/Illumination.hpp"
 #include "doc/TextureEffects.hpp"
+#include "doc/Extrude.hpp"
 
 #include <array>
 #include <map>
@@ -135,6 +136,9 @@ private:
     mutable std::map<std::string, std::shared_ptr<const doc::PatternImage>> images_;
     std::shared_ptr<const doc::PatternImage> Image(const std::string& path) const;
     doc::ReliefLight Relief(const std::string& pre) const; // a dialog's Image and Light groups
+    doc::ExtrudeSettings ExtrudeSettings() const;
+    void ApplyExtrudePreset(const std::string& name);
+    std::string extrudePreset_ = "custom"; // the preset list's value last applied
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.

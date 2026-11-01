@@ -188,7 +188,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.tex.tiles", "dlg-fx-tiles"}, {"fx.tex.weave", "dlg-fx-weave"},
         {"fx.refl.feedback", "dlg-fx-feedback"}, {"fx.refl.kaleido", "dlg-fx-kaleido"}, {"fx.refl.pattern", "dlg-fx-reflpattern"}, {"fx.refl.mirror", "dlg-fx-rotmirror"},
         {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.lights", "dlg-fx-lights"},
-        {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
+        {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -237,13 +237,14 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
         if (Rml::Element* shapes = doc_->GetElementById("ib-shapes"))
             shapes->SetClass("shown", false);
     }
-    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-sunburst" ||
+    if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" ||
+        dialog == "dlg-fx-sunburst" ||
         dialog == "dlg-fx-lights" || dialog == "dlg-fx-feedback" || dialog == "dlg-fx-kaleido" || dialog == "dlg-fx-reflpattern" || dialog == "dlg-fx-rotmirror" ||
         dialog == "dlg-fx-autobalance" || dialog == "dlg-fx-autocontrast" || dialog == "dlg-fx-autosat" || dialog == "dlg-fx-fade") {
         whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
-        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel")
+        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude")
             area_ = d.Bounds();
         const float scale = std::min(1.f, std::min(126.f / float(area_.W()), 128.f / float(area_.H())));
         previewW_ = std::max(1, int(std::lround(float(area_.W()) * scale)));
@@ -262,7 +263,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
                 const unsigned n = unsigned((sx1 - sx0) * (sy1 - sy0));
                 preview_[size_t(py) * previewW_ + pxl] = {uint8_t(sum[0] / n), uint8_t(sum[1] / n), uint8_t(sum[2] / n), uint8_t(sum[3] / n)};
             }
-        if ((dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel") && d.HasSelection()) {
+        if ((dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude") && d.HasSelection()) {
             previewSelection_.assign(size_t(previewW_) * previewH_, 0);
             for (int py = 0; py < previewH_; ++py)
                 for (int pxl = 0; pxl < previewW_; ++pxl)
@@ -640,13 +641,90 @@ doc::ReliefLight AdjustDialogs::Relief(const std::string& pre) const
     return r;
 }
 
+doc::ExtrudeSettings AdjustDialogs::ExtrudeSettings() const
+{
+    auto num = [&](const char* id, int lo, int hi, int fallback) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? std::clamp(ToolOptions::NumEditValue(el), lo, hi) : fallback;
+    };
+    auto box = [&](const char* id, int fallback) {
+        auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id));
+        const std::string v = b ? b->GetValue() : std::string();
+        return v.empty() ? fallback : ((std::atoi(v.c_str()) % 360) + 360) % 360;
+    };
+    doc::ExtrudeSettings s;
+    s.direction = box("ex-dir", 45);
+    s.depth = num("ex-depth", 0, 1000, 40);
+    s.taper = num("ex-taper", 0, 100, 10);
+    s.smoothness = num("ex-smooth", 0, 100, 50);
+    for (int i = 0; i < 3; ++i)
+        if (Rml::Element* r = doc_->GetElementById(std::format("ex-sides-{}", i)); r && r->HasAttribute("checked"))
+            s.sides = i;
+    s.color = doc::Rgba::FromRgb(BoxColor("ex-color"));
+    s.light = box("ex-light", 315);
+    s.shine = num("ex-shine", 0, 100, 50);
+    s.shineColor = doc::Rgba::FromRgb(BoxColor("ex-shine-color"));
+    s.shading = num("ex-shading", 0, 100, 50);
+    s.depthFade = num("ex-fade", 0, 100, 30);
+    return s;
+}
+
+void AdjustDialogs::ApplyExtrudePreset(const std::string& name)
+{
+    struct Preset {
+        const char* name;
+        int direction, depth, taper, smoothness, sides;
+        unsigned color;
+        int light, shine, shading, fade;
+    };
+    // Pictur's own looks.
+    static const Preset presets[] = {
+        {"classic", 45, 40, 10, 50, 0, 0xB03030, 315, 50, 50, 30},
+        {"long", 135, 300, 0, 30, 1, 0x282832, 315, 0, 0, 0},     // the flat-design long shadow
+        {"deep", 30, 120, 40, 50, 0, 0xB03030, 315, 50, 50, 50},
+        {"vanish", 0, 200, 100, 50, 2, 0xFFD23C, 315, 40, 50, 30}, // the sides run to a point
+        {"thin", 135, 8, 0, 50, 1, 0x202020, 315, 30, 40, 0},
+        {"candy", 45, 60, 20, 60, 1, 0xC81E28, 315, 90, 50, 30},
+        {"retro", 135, 50, 0, 40, 2, 0xFF3CB4, 315, 60, 30, 20},
+    };
+    for (const Preset& p : presets) {
+        if (name != p.name)
+            continue;
+        auto set = [&](const char* id, int v) {
+            if (Rml::Element* el = doc_->GetElementById(id))
+                ToolOptions::SetNumEditValue(el, v);
+        };
+        auto text = [&](const char* id, int v) {
+            if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(id)))
+                b->SetValue(std::to_string(v));
+        };
+        text("ex-dir", p.direction);
+        set("ex-depth", p.depth);
+        set("ex-taper", p.taper);
+        set("ex-smooth", p.smoothness);
+        for (int i = 0; i < 3; ++i)
+            if (Rml::Element* r = doc_->GetElementById(std::format("ex-sides-{}", i))) {
+                if (i == p.sides)
+                    r->SetAttribute("checked", "");
+                else
+                    r->RemoveAttribute("checked");
+            }
+        SetBoxColor("ex-color", p.color);
+        SetBoxColor("ex-shine-color", 0xFFFFFF);
+        text("ex-light", p.light);
+        set("ex-shine", p.shine);
+        set("ex-shading", p.shading);
+        set("ex-fade", p.fade);
+    }
+}
+
 const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
 {
     static const std::map<std::string, unsigned> defaults{{"cr-color", 0xFFFFFF}, {"ce-color", 0x000000}, {"pe-color", 0x0000FF}, {"cf-color", 0xFFFFFF},
         {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}, {"sb-color", 0xFFFFFF}, {"li-color", 0xC8C8C8},
         {"bl-color", 0x000000}, {"fl-color", 0xD2D2D2}, {"ps-color", 0xFFFFFF}, {"sd-color", 0xFFFFFF}, {"pl-color", 0xFFFFFF}, {"rl-leather", 0x000000},
         {"rl-light", 0xFFFFFF}, {"sw-color", 0x555555}, {"sc-color", 0xFFFFFF}, {"tx-color", 0xFFFFFF}, {"ti-color", 0xFFFFFF}, {"we-color", 0x000000},
-        {"we-gapcolor", 0x000000}};
+        {"we-gapcolor", 0x000000}, {"ex-color", 0xB03030}, {"ex-shine-color", 0xFFFFFF}};
     return defaults;
 }
 
@@ -1179,6 +1257,23 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
                 doc::OuterBevel(px, w, h, shape, s);
             else
                 doc::InnerBevel(px, w, h, shape, s);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-extrude") {
+        // The previews (the image scaled down): the selection (or the pixels' own shape), the depth scaled with it.
+        doc::ExtrudeSettings s = ExtrudeSettings();
+        const std::vector<uint8_t> selection = previewSelection_;
+        const int imageW = imageW_;
+        fn = [s, selection, imageW](std::vector<doc::Rgba>& px, int w, int h) mutable {
+            s.depth = int(std::lround(float(s.depth) * float(w) / float(std::max(1, imageW))));
+            std::vector<uint8_t> shape = selection;
+            if (shape.size() != size_t(w) * h) {
+                shape.resize(px.size());
+                for (size_t i = 0; i < px.size(); ++i)
+                    shape[i] = px[i].a;
+            }
+            doc::Extrude(px, w, h, shape, s);
         };
         return true;
     }
@@ -1815,6 +1910,12 @@ void AdjustDialogs::SetDialAngle(float x, float y)
     const int angle = (int(std::lround(std::atan2(dx, -dy) * 180 / std::numbers::pi)) + 360) % 360;
     if (auto* b = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById(Attr(dial, "for"))))
         b->SetValue(std::to_string(angle));
+    // The Extrude pad also sets the depth: how far from the middle, its edge being max-depth.
+    if (Rml::Element* depth = doc_->GetElementById(Attr(dial, "depth-for"))) {
+        const float radius = std::max(1.f, std::min(s.x, s.y) / 2 - 6);
+        const float maxDepth = FloatAttr(dial, "max-depth", 300);
+        ToolOptions::SetNumEditValue(depth, int(std::lround(std::min(1.f, std::hypot(dx, dy) / radius) * maxDepth)));
+    }
 }
 
 void AdjustDialogs::SetBoxColor(const std::string& id, unsigned rgb)
@@ -1919,6 +2020,8 @@ void AdjustDialogs::ShowProof(const std::string& dialog)
         doc::ChiselLayer(*target_, original_, ChiselSettings()); // around the selection
     else if (dialog == "dlg-fx-cutout")
         doc::CutoutLayer(*target_, original_, CutoutSettings());
+    else if (dialog == "dlg-fx-extrude")
+        doc::ExtrudeLayer(*target_, original_, ExtrudeSettings()); // reaches outside the selection
     else if (dialog == "dlg-fx-bevel")
         bevelOuter_ ? doc::OuterBevelLayer(*target_, original_, BevelSettings()) : doc::InnerBevelLayer(*target_, original_, BevelSettings());
     else
@@ -2020,6 +2123,12 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             for (int i = 0; i < count; ++i)
                 check((name + "-" + std::to_string(i)).c_str(), i == on);
         };
+        if (dialog == "dlg-fx-extrude") {
+            radioReset("ex-sides", 3, 0);
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ex-preset")))
+                list->SetValue("custom");
+            extrudePreset_ = "custom";
+        }
         if (dialog == "dlg-fx-autobalance")
             check("ab-cast", false);
         if (dialog == "dlg-fx-autocontrast") {
@@ -2138,6 +2247,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
     const doc::IRect changed = dialog == "dlg-fx-shadow" ? doc::DropShadowLayer(*target_, before, ShadowSettings())
                              : dialog == "dlg-fx-chisel" ? doc::ChiselLayer(*target_, before, ChiselSettings())
                              : dialog == "dlg-fx-cutout" ? doc::CutoutLayer(*target_, before, CutoutSettings())
+                             : dialog == "dlg-fx-extrude" ? doc::ExtrudeLayer(*target_, before, ExtrudeSettings())
                              : dialog == "dlg-fx-bevel" ? (bevelOuter_ ? doc::OuterBevelLayer(*target_, before, BevelSettings())
                                                                        : doc::InnerBevelLayer(*target_, before, BevelSettings()))
                                                          : doc::FilterLayer(*target_, before, fn, doc::Rgba::FromRgb(background_));
@@ -2146,7 +2256,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -2238,6 +2348,46 @@ void AdjustDialogs::RegisterPainters(NvgRenderer& renderer)
         nvgBeginPath(vg);
         nvgCircle(vg, cx + std::sin(a) * (rad - 4), cy - std::cos(a) * (rad - 4), 3);
         nvgFillColor(vg, rgb(scheme::Color("text")));
+        nvgFill(vg);
+    });
+
+    // Extrude pad: a sunken square with a ring at max-depth; an arrow from the middle to where the extrusion reaches,
+    // a little square for the shape at its start.
+    renderer.SetPainter("extrude-pad", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        auto rgb = [](unsigned c) { return nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)); };
+        const float x0 = std::round(r.x) + 0.5f, y0 = std::round(r.y) + 0.5f, w = std::round(r.w) - 1, h = std::round(r.h) - 1;
+        nvgBeginPath(vg);
+        nvgRect(vg, x0, y0, w, h);
+        nvgFillColor(vg, nvgRGB(255, 255, 255));
+        nvgFill(vg);
+        nvgStrokeColor(vg, rgb(NvgRenderer::kShadow));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        const float cx = x0 + w / 2, cy = y0 + h / 2, radius = std::min(w, h) / 2 - 6;
+        nvgBeginPath(vg);
+        nvgCircle(vg, cx, cy, radius);
+        nvgMoveTo(vg, cx - radius, cy);
+        nvgLineTo(vg, cx + radius, cy);
+        nvgMoveTo(vg, cx, cy - radius);
+        nvgLineTo(vg, cx, cy + radius);
+        nvgStrokeColor(vg, nvgRGB(0xC8, 0xC8, 0xC8));
+        nvgStroke(vg);
+        const float a = float(el->GetAttribute<int>("angle", 45)) * std::numbers::pi_v<float> / 180;
+        const float k = std::min(1.f, float(el->GetAttribute<int>("depth", 40)) / std::max(1.f, FloatAttr(el, "max-depth", 300)));
+        const float ex = cx + std::sin(a) * radius * k, ey = cy - std::cos(a) * radius * k;
+        nvgBeginPath(vg);
+        nvgRect(vg, cx - 6, cy - 6, 12, 12);
+        nvgFillColor(vg, rgb(scheme::Color("text")));
+        nvgFill(vg);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, cx, cy);
+        nvgLineTo(vg, ex, ey);
+        nvgStrokeColor(vg, nvgRGB(0xB0, 0x30, 0x30));
+        nvgStrokeWidth(vg, 2);
+        nvgStroke(vg);
+        nvgBeginPath(vg);
+        nvgCircle(vg, ex, ey, 4);
+        nvgFillColor(vg, nvgRGB(0xB0, 0x30, 0x30));
         nvgFill(vg);
     });
 
@@ -2400,7 +2550,7 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
     mouseY_ = y;
     Rml::Element* target = event.GetTargetElement();
     // A dial (paint="bevel-dial", its angle box named by for=""): clicking or dragging aims it.
-    if (Attr(target, "paint") == "bevel-dial") {
+    if (Attr(target, "paint") == "bevel-dial" || Attr(target, "paint") == "extrude-pad") {
         dialDrag_ = target;
         SetDialAngle(x, y);
         return true;
@@ -2645,6 +2795,20 @@ void AdjustDialogs::Update(const std::string& dialog)
                 illumPresetValues_.clear();
             }
         }
+    // Extrude: a preset chosen sets the values; the pad shows the direction and depth.
+    if (dialog == "dlg-fx-extrude") {
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ex-preset")); list && list->GetValue() != extrudePreset_) {
+            extrudePreset_ = list->GetValue();
+            ApplyExtrudePreset(extrudePreset_);
+        }
+        if (Rml::Element* pad = doc_->GetElementById("ex-pad")) {
+            const doc::ExtrudeSettings e = ExtrudeSettings();
+            if (pad->GetAttribute<int>("angle", -1) != e.direction || pad->GetAttribute<int>("depth", -1) != e.depth) {
+                pad->SetAttribute("angle", e.direction);
+                pad->SetAttribute("depth", e.depth);
+            }
+        }
+    }
     // Dials show their angle box's angle.
     {
         Rml::ElementList all;
