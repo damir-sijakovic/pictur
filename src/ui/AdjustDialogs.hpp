@@ -16,6 +16,7 @@
 #include "doc/BevelAdvanced.hpp"
 #include "doc/Gradient.hpp"
 #include "doc/GradientGlow.hpp"
+#include "doc/Glass.hpp"
 
 #include <array>
 #include <map>
@@ -153,6 +154,12 @@ private:
     std::string bevadvProfileShown_ = "0";
     // Gradient Glow: the gradient's stops (edited in the dialog), the selected one, the lumps' seed, the preset list's
     // value last applied, and the gradient presets for "From a gradient" (loaded on first use).
+    // Glass: its settings from the controls, the preset list's value last applied, and the reflections folder's
+    // images added to the map list (once).
+    doc::GlassSettings GlassSettings() const;
+    void ApplyGlassPreset(int index);
+    std::string glassPreset_ = "0";
+    bool glassMapsLoaded_ = false;
     doc::GradientGlowSettings GlowSettings() const;
     std::vector<doc::GlowStop> glowStops_ = doc::GradientGlowSettings{}.stops;
     int glowSelected_ = -1;

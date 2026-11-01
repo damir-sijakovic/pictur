@@ -3956,6 +3956,103 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-glass" style="width: 660px;">
+    <div class="caption"><div class="ctitle">Glass</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 564px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 30px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 30px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 170px; top: 92px;"><u>P</u>reset:</div>
+        <select id="gs-preset" style="left: 226px; top: 88px; width: 210px;" status="Pictur's ready-made glasses; they set every value.">
+            <option value="custom">Custom</option>
+            <option value="0" selected="">Aqua</option>
+            <option value="1">Clear</option>
+            <option value="2">Ruby</option>
+            <option value="3">Emerald</option>
+            <option value="4">Amber</option>
+            <option value="5">Smoky</option>
+            <option value="6">Ice</option>
+            <option value="7">Water Drop</option>
+            <option value="8">Black Onyx</option>
+            <option value="9">Frosted</option>
+        </select>
+        <fieldset style="left: 8px; top: 152px; width: 210px; height: 236px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Bevel</div></fieldset>
+        <div style="left: 18px; top: 174px;"><u>W</u>idth:</div>
+        <div style="left: 124px; top: 168px;"><div class="numedit" id="gs-width" value="20" min="1" max="200" style="width: 66px;" status="How wide the glass's rounded edge is (pixels)."/></div>
+        <div style="left: 18px; top: 206px;">S<u>m</u>oothness:</div>
+        <div style="left: 124px; top: 200px;"><div class="numedit" id="gs-smooth" value="30" min="0" max="100" style="width: 66px;" status="How smooth the surface is."/></div>
+        <div style="left: 18px; top: 238px;"><u>R</u>ound corners:</div>
+        <div style="left: 124px; top: 232px;"><div class="numedit" id="gs-round" value="0" min="0" max="100" style="width: 66px;" status="Rounds the sharp corners of the shape."/></div>
+        <div style="left: 18px; top: 270px;">Placement:</div>
+        <div class="checkrow" style="left: 90px; top: 268px;" status="The glass's edge built inward from the shape's edge."><input type="radio" class="radio" paint="radio" name="gs-place" value="0" id="gs-place-0" checked=""/><span><u>I</u>nside</span></div>
+        <div class="checkrow" style="left: 90px; top: 290px;" status="The glass's edge built outward from the shape's edge."><input type="radio" class="radio" paint="radio" name="gs-place" value="1" id="gs-place-1"/><span><u>O</u>utside</span></div>
+        <div style="left: 18px; top: 326px;">Profile:</div>
+        <select id="gs-profile" style="left: 90px; top: 322px; width: 118px;" status="The cross-section of the glass's edge (as in Bevel Advanced).">
+            <option value="0" selected="">Rounded</option>
+            <option value="1">Flat</option>
+            <option value="2">Concave</option>
+            <option value="3">Chamfer Carve</option>
+            <option value="4">Round Carve</option>
+            <option value="5">Ridge</option>
+            <option value="6">Groove</option>
+            <option value="7">Sharp Ridge</option>
+            <option value="8">Sharp Groove</option>
+            <option value="9">Double Round</option>
+            <option value="10">Slope</option>
+        </select>
+        <fieldset style="left: 226px; top: 152px; width: 220px; height: 236px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Glass</div></fieldset>
+        <div style="left: 236px; top: 174px;">Glass co<u>l</u>or:</div>
+        <div class="gg-swatch" id="gs-color" style="left: 342px; top: 168px; width: 70px; height: 24px; background-color: #5ee6f0;" tip="Click to choose the glass's colour"/>
+        <div style="left: 236px; top: 206px;">O<u>p</u>acity:</div>
+        <div style="left: 342px; top: 200px;"><div class="numedit" id="gs-opacity" value="20" min="0" max="100" style="width: 66px;" status="How much of the glass colour covers what is under it."/></div>
+        <div style="left: 236px; top: 238px;"><u>T</u>inting:</div>
+        <div style="left: 342px; top: 232px;"><div class="numedit" id="gs-tint" value="50" min="0" max="100" style="width: 66px;" status="How much what is under the glass takes on its colour."/></div>
+        <div style="left: 236px; top: 270px;">R<u>e</u>fraction:</div>
+        <div style="left: 342px; top: 264px;"><div class="numedit" id="gs-refract" value="60" min="0" max="100" style="width: 66px;" status="How much the glass bends what is under it, like a lens."/></div>
+        <div style="left: 236px; top: 302px;">Inner s<u>h</u>adow:</div>
+        <div style="left: 342px; top: 296px;"><div class="numedit" id="gs-inner" value="60" min="0" max="100" style="width: 66px;" status="Shading inside the edge away from the light."/></div>
+        <div style="left: 236px; top: 334px;"><u>C</u>austic glow:</div>
+        <div style="left: 342px; top: 328px;"><div class="numedit" id="gs-caustic" value="40" min="0" max="100" style="width: 66px;" status="Light through the glass gathering on the side away from the light."/></div>
+        <fieldset style="left: 454px; top: 152px; width: 198px; height: 236px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lighting</div></fieldset>
+        <div id="gs-dir-dial" paint="bevel-dial" for="gs-dir" angle="315" style="left: 466px; top: 170px; width: 62px; height: 62px;" status="Click or drag to aim the light."/>
+        <div style="left: 540px; top: 180px;">Dire<u>c</u>tion:</div>
+        <input type="text" class="text" id="gs-dir" value="315" default="315" style="left: 540px; top: 198px; width: 46px; height: 20px;" status="Where the light comes from (degrees clockwise from the top)."/>
+        <div style="left: 464px; top: 250px;">I<u>n</u>clination:</div>
+        <div style="left: 568px; top: 244px;"><div class="numedit" id="gs-incl" value="50" min="1" max="90" style="width: 66px;" status="How high the light stands (90: straight above)."/></div>
+        <div style="left: 464px; top: 282px;">Hi<u>g</u>hlight:</div>
+        <div style="left: 568px; top: 276px;"><div class="numedit" id="gs-hi" value="75" min="0" max="100" style="width: 66px;" status="How bright the shiny highlights are."/></div>
+        <div style="left: 464px; top: 314px;">Highlight si<u>z</u>e:</div>
+        <div style="left: 568px; top: 308px;"><div class="numedit" id="gs-hisize" value="60" min="0" max="100" style="width: 66px;" status="How big the highlights are."/></div>
+        <div style="left: 464px; top: 346px;">Highlight color:</div>
+        <div class="gg-swatch" id="gs-hicolor" style="left: 568px; top: 340px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the highlights' colour"/>
+        <fieldset style="left: 8px; top: 396px; width: 210px; height: 120px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Drop shadow</div></fieldset>
+        <div style="left: 18px; top: 420px;">Opacit<u>y</u>:</div>
+        <div style="left: 124px; top: 414px;"><div class="numedit" id="gs-shop" value="60" min="0" max="100" style="width: 66px;" status="How dark the drop shadow is (0: none)."/></div>
+        <div style="left: 18px; top: 452px;">O<u>f</u>fset:</div>
+        <div style="left: 124px; top: 446px;"><div class="numedit" id="gs-shoff" value="8" min="0" max="200" style="width: 66px;" status="How far the shadow falls from the glass, away from the light (pixels)."/></div>
+        <div style="left: 18px; top: 484px;">Sh<u>a</u>dow glow:</div>
+        <div style="left: 124px; top: 478px;"><div class="numedit" id="gs-shglow" value="20" min="0" max="100" style="width: 66px;" status="How much the shadow is coloured by light through the glass."/></div>
+        <fieldset style="left: 226px; top: 396px; width: 426px; height: 120px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Reflection</div></fieldset>
+        <div style="left: 236px; top: 420px;">Reflection <u>m</u>ap:</div>
+        <select id="gs-map" style="left: 342px; top: 416px; width: 150px;" status="A picture mirrored in the glass: Pictur's own, or images in the reflections folder.">
+            <option value="-1" selected="">None</option>
+            <option value="0">Sky</option>
+            <option value="1">Studio</option>
+            <option value="2">Sunset</option>
+            <option value="3">Window</option>
+        </select>
+        <div style="left: 236px; top: 452px;"><u>B</u>lur:</div>
+        <div style="left: 342px; top: 446px;"><div class="numedit" id="gs-mapblur" value="10" min="0" max="100" style="width: 66px;" status="How blurred the reflection is."/></div>
+        <div style="left: 236px; top: 484px;">Stre<u>n</u>gth:</div>
+        <div style="left: 342px; top: 478px;"><div class="numedit" id="gs-mapstr" value="30" min="0" max="100" style="width: 66px;" status="How strongly the reflection shows."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 528px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 528px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 528px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 527px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 
