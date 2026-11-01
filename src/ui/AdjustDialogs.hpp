@@ -14,6 +14,8 @@
 #include "doc/TextureEffects.hpp"
 #include "doc/Extrude.hpp"
 #include "doc/BevelAdvanced.hpp"
+#include "doc/Gradient.hpp"
+#include "doc/GradientGlow.hpp"
 
 #include <array>
 #include <map>
@@ -92,6 +94,8 @@ public:
         patternDir_ = std::move(patterns);
         textureDir_ = std::move(textures);
     }
+    // Gradient Glow's "From a gradient" list: Pictur's gradient presets.
+    void SetGradientDir(std::string dir) { gradientDir_ = std::move(dir); }
     void SetPresetDirs(std::string builtin, std::string user)
     {
         presetDir_ = std::move(builtin);
@@ -147,6 +151,20 @@ private:
     bool bevadvDrag_ = false, bevadvOut_ = false;
     unsigned bevadvSeed_ = 1;
     std::string bevadvProfileShown_ = "0";
+    // Gradient Glow: the gradient's stops (edited in the dialog), the selected one, the lumps' seed, the preset list's
+    // value last applied, and the gradient presets for "From a gradient" (loaded on first use).
+    doc::GradientGlowSettings GlowSettings() const;
+    std::vector<doc::GlowStop> glowStops_ = doc::GradientGlowSettings{}.stops;
+    int glowSelected_ = -1;
+    bool glowDrag_ = false, glowOut_ = false;
+    unsigned glowSeed_ = 1;
+    std::string glowPreset_ = "0";
+    std::string gradientDir_;
+    std::vector<doc::Gradient> glowGradients_;
+    bool glowGradientsLoaded_ = false;
+    void ShowGlowStop();                  // the selected stop's colour and opacity into their boxes
+    void DragGlowStop(float x, float y);
+    void ApplyGlowPreset(int index);
     void ShowBevadvSelection(); // the Sharp box as the selected point
     void DragProfile(float x, float y);
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;

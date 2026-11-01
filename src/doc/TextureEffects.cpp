@@ -15,17 +15,6 @@ namespace {
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kSqrt3 = std::numbers::sqrt3_v<float>;
 
-// Smooth value noise: random values on a unit grid, joined by smoothstep.
-float ValueNoise(float x, float y, uint32_t seed)
-{
-    const float fx = std::floor(x), fy = std::floor(y);
-    const int ix = int(fx), iy = int(fy);
-    const float u = x - fx, v = y - fy;
-    const float su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
-    const float a = Random(ix, iy, seed), b = Random(ix + 1, iy, seed), c = Random(ix, iy + 1, seed), d = Random(ix + 1, iy + 1, seed);
-    return (a + (b - a) * su) + ((c + (d - c) * su) - (a + (b - a) * su)) * sv;
-}
-
 int Mod(int a, int m) { return ((a % m) + m) % m; }
 
 // White noise blurred into grain, stretched back to about 0..1.

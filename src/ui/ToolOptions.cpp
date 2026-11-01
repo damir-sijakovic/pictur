@@ -367,10 +367,12 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
         break;
     case ToolKind::Deform:
         // As in PSP: the deformation is kept with Apply (or by switching tools) and dropped with Cancel (or Esc).
-        page = R"(<div style="height: 44px;"/>)"
+        // Resize type: how the pixels are resampled (bilinear while a handle is dragged, this one once let go).
+        page = Row(Combo("opt-deformtype", "Resize type:", {"Smart size", "Bilinear resample", "Bicubic resample", "Lanczos resample", "Pixel resize"}, 1, 166)) +
+               R"(<div style="height: 14px;"/>)"
                R"(<div class="optrow" style="justify-content: center;"><div class="button" cmd="deform.apply" style="width: 75px;">Apply</div></div>)"
                R"(<div class="optrow" style="justify-content: center; margin-top: 12px;"><div class="button" cmd="deform.cancel" style="width: 75px;">Cancel</div></div>)"
-               R"(<div style="height: 50px;"/>)";
+               R"(<div style="height: 36px;"/>)";
         break;
     case ToolKind::Crop:
         page = Row(Num("opt-left", "Left:", 0, 0, 9999) + Num("opt-top", "Top:", 0, 0, 9999)) +

@@ -178,7 +178,9 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     nvgIntersectScissor(vg, r.x, r.y, w, h);
     const int floating = d.FloatingIndex();
     const bool floatAnts = floating >= 0 && d.Layers()[size_t(floating)].HasFloatContent();
-    if (d.HasSelection() && !d.marqueeHidden && !floatAnts) {
+    // While it is deformed, the floating selection's own ants would show where it was: the Deform box shows it.
+    const bool deforming = deform_.image == image && deform_.floating;
+    if (d.HasSelection() && !d.marqueeHidden && !floatAnts && !deforming) {
         Rect visible{r.x, r.y, w, h};
         if (Rml::Element* vp = windows_.Viewport(image)) {
             const Rml::Vector2f p = vp->GetAbsoluteOffset(Rml::BoxArea::Padding), s = vp->GetBox().GetSize(Rml::BoxArea::Padding);
@@ -190,7 +192,7 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     }
     DrawGridGuides(vg, image, r);
     // A floating selection: the ants around all of it, also where it reaches past the image's edges.
-    if (floatAnts && !d.marqueeHidden) {
+    if (floatAnts && !d.marqueeHidden && !deforming) {
         const doc::Layer& f = d.Layers()[size_t(floating)];
         Rect visible{r.x + float(f.floatX) * image->zoom, r.y + float(f.floatY) * image->zoom, float(f.floatW) * image->zoom, float(f.floatH) * image->zoom};
         nvgSave(vg);
@@ -1386,6 +1388,8 @@ void CanvasController::OnMouseUp()
         moveLayer_ = -1;
         host_.documentChanged();
     }
+    if (action_ == Action::Deform && DeformQuality() != doc::WarpQuality::Bilinear)
+        RenderDeform(); // the chosen Resize type once the handle is let go
     if ((action_ == Action::CropDraw || action_ == Action::CropMove) && crop_.Empty())
         cropImage_ = nullptr;
     action_ = Action::None;
@@ -2722,23 +2726,57 @@ bool CanvasController::BeginDeform(WindowManager::Image* image)
         host_.status("The Deform tool works on layers: promote the background to a layer first (Layers > Promote to Layer).");
         return false;
     }
-    d.BeginEdit();
     deform_ = {};
     deform_.image = image;
     deform_.layer = d.CurrentIndex();
     deform_.original = layer.px;
-    deform_.from = doc::ContentBounds(layer.px, d.Width(), d.Height());
-    deform_.cleared = layer.px;
-    for (int y = deform_.from.y0; y < deform_.from.y1; ++y)
-        for (int x = deform_.from.x0; x < deform_.from.x1; ++x)
-            deform_.cleared[size_t(y) * d.Width() + x] = {0, 0, 0, 0};
+    if (layer.HasFloatContent()) {
+        // A floating selection: all of it, also what lies past the image's edges (as in PSP, the box goes round
+        // the whole of it). Its part on the image may have been painted since it was placed: that is taken as it is.
+        deform_.floating = true;
+        deform_.srcX = layer.floatX, deform_.srcY = layer.floatY, deform_.srcW = layer.floatW, deform_.srcH = layer.floatH;
+        deform_.source = layer.floatPx;
+        deform_.sourceMask = layer.floatMask;
+        const std::vector<uint8_t>& mask = d.SelectionMask();
+        const doc::IRect on = doc::IRect{layer.floatX, layer.floatY, layer.floatX + layer.floatW, layer.floatY + layer.floatH}.Intersect(d.Bounds());
+        for (int y = on.y0; y < on.y1; ++y)
+            for (int x = on.x0; x < on.x1; ++x) {
+                const size_t i = size_t(y - layer.floatY) * layer.floatW + (x - layer.floatX), j = size_t(y) * d.Width() + x;
+                deform_.source[i] = layer.px[j];
+                deform_.sourceMask[i] = mask.empty() ? 0 : mask[j];
+            }
+        // Pixels the selection leaves out are not part of it.
+        for (size_t i = 0; i < deform_.source.size(); ++i)
+            if (!deform_.sourceMask[i])
+                deform_.source[i].a = 0;
+        deform_.from = doc::ContentBounds(deform_.source, deform_.srcW, deform_.srcH);
+        if (deform_.from.Empty())
+            deform_.from = {0, 0, deform_.srcW, deform_.srcH};
+        deform_.from = {deform_.from.x0 + deform_.srcX, deform_.from.y0 + deform_.srcY, deform_.from.x1 + deform_.srcX, deform_.from.y1 + deform_.srcY};
+        // Undone as a whole on Apply (PushCanvasUndo): its content outside the image changes too.
+        deform_.cleared.assign(layer.px.size(), doc::Rgba{255, 255, 255, 0});
+    } else {
+        d.BeginEdit();
+        deform_.source = layer.px;
+        deform_.srcW = d.Width(), deform_.srcH = d.Height();
+        deform_.from = doc::ContentBounds(layer.px, d.Width(), d.Height());
+        deform_.cleared = layer.px;
+        for (int y = deform_.from.y0; y < deform_.from.y1; ++y)
+            for (int x = deform_.from.x0; x < deform_.from.x1; ++x)
+                deform_.cleared[size_t(y) * d.Width() + x] = {0, 0, 0, 0};
+    }
     deform_.quad = doc::QuadFromRect(deform_.from);
     deform_.pivot = {(deform_.from.x0 + deform_.from.x1) / 2.f, (deform_.from.y0 + deform_.from.y1) / 2.f};
     deform_.drawn = deform_.from;
     return true;
 }
 
-void CanvasController::RenderDeform()
+doc::WarpQuality CanvasController::DeformQuality() const
+{
+    return doc::WarpQuality(std::clamp(ReadSelect("opt-deformtype", 1), 0, 4));
+}
+
+void CanvasController::RenderDeform(bool dragging)
 {
     if (!deform_.image)
         return;
@@ -2758,7 +2796,12 @@ void CanvasController::RenderDeform()
     // Put back the layer without the content, then draw the content onto the quad.
     for (int y = area.y0; y < area.y1; ++y)
         std::copy_n(&deform_.cleared[size_t(y) * d.Width() + area.x0], area.W(), &layer.px[size_t(y) * d.Width() + area.x0]);
-    doc::WarpInto(deform_.original, d.Width(), d.Height(), deform_.from, deform_.quad, layer.px, area);
+    // Bilinear while dragging keeps it quick (Pixel stays Pixel, so its hard edges show).
+    doc::WarpQuality quality = DeformQuality();
+    if (dragging && quality != doc::WarpQuality::Pixel)
+        quality = doc::WarpQuality::Bilinear;
+    doc::WarpBuffer(deform_.source, deform_.srcW, deform_.srcH, deform_.srcX, deform_.srcY, deform_.from, deform_.quad, layer.px,
+        d.Width(), d.Height(), 0, 0, area, quality);
     deform_.drawn = now;
     deform_.touched = deform_.touched.Union(area);
     d.Invalidate(area);
@@ -2877,7 +2920,7 @@ void CanvasController::DragDeform(Rml::Vector2f ip)
         // Keep the pivot in the middle of the box after scaling or distorting.
         deform_.pivot = {(q[0].x + q[1].x + q[2].x + q[3].x) / 4, (q[0].y + q[1].y + q[2].y + q[3].y) / 4};
     }
-    RenderDeform();
+    RenderDeform(true);
 }
 
 void CanvasController::DrawDeform(NVGcontext* vg, const Rect& r, float zoom)
@@ -2924,8 +2967,38 @@ void CanvasController::ApplyDeform()
     bool moved = false;
     for (size_t i = 0; i < 4; ++i)
         moved = moved || deform_.quad[i].x != start[i].x || deform_.quad[i].y != start[i].y;
-    if (moved && !deform_.touched.Empty()) {
+    if (moved && deform_.floating && deform_.layer < d.LayerCount()) {
+        // The whole floating selection deformed, also outside the image, becomes its new content.
+        d.Layers()[size_t(deform_.layer)].px = deform_.original;
+        d.PushCanvasUndo("Deform");
+        float x0 = deform_.quad[0].x, x1 = x0, y0 = deform_.quad[0].y, y1 = y0;
+        for (const doc::PointF& q : deform_.quad) {
+            x0 = std::min(x0, q.x), x1 = std::max(x1, q.x);
+            y0 = std::min(y0, q.y), y1 = std::max(y1, q.y);
+        }
+        const doc::IRect box{int(std::floor(x0)) - 1, int(std::floor(y0)) - 1, int(std::ceil(x1)) + 2, int(std::ceil(y1)) + 2};
+        const doc::WarpQuality quality = DeformQuality();
+        std::vector<doc::Rgba> px(size_t(box.W()) * box.H(), doc::Rgba{255, 255, 255, 0});
+        doc::WarpBuffer(deform_.source, deform_.srcW, deform_.srcH, deform_.srcX, deform_.srcY, deform_.from, deform_.quad, px,
+            box.W(), box.H(), box.x0, box.y0, box, quality);
+        // The selection goes along: its mask deformed the same way, as alpha.
+        std::vector<doc::Rgba> maskSrc(deform_.sourceMask.size());
+        for (size_t i = 0; i < maskSrc.size(); ++i)
+            maskSrc[i] = {255, 255, 255, deform_.sourceMask[i]};
+        std::vector<doc::Rgba> maskPx(px.size(), doc::Rgba{255, 255, 255, 0});
+        doc::WarpBuffer(maskSrc, deform_.srcW, deform_.srcH, deform_.srcX, deform_.srcY, deform_.from, deform_.quad, maskPx,
+            box.W(), box.H(), box.x0, box.y0, box, quality == doc::WarpQuality::Pixel ? quality : doc::WarpQuality::Bilinear);
+        std::vector<uint8_t> mask(px.size());
+        for (size_t i = 0; i < mask.size(); ++i)
+            mask[i] = std::max(maskPx[i].a, px[i].a);
+        d.SetFloatingContent(deform_.layer, std::move(px), std::move(mask), box.W(), box.H(), box.x0, box.y0);
+    } else if (moved && !deform_.floating && !deform_.touched.Empty()) {
+        if (DeformQuality() != doc::WarpQuality::Bilinear)
+            RenderDeform(); // the chosen Resize type, before it is kept
         d.EndEdit("Deform", deform_.touched);
+    } else if (deform_.floating && deform_.layer < d.LayerCount()) {
+        d.Layers()[size_t(deform_.layer)].px = deform_.original;
+        d.Invalidate(d.Bounds());
     } else if (deform_.layer < d.LayerCount()) {
         // Nothing was deformed: leave no undo step.
         d.Layers()[size_t(deform_.layer)].px = deform_.original;

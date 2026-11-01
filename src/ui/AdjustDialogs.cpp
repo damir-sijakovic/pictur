@@ -187,7 +187,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.tex.sculpture", "dlg-fx-sculpture"}, {"fx.tex.plastic", "dlg-fx-plastic"}, {"fx.tex.straw", "dlg-fx-straw"}, {"fx.tex.texture", "dlg-fx-texture"},
         {"fx.tex.tiles", "dlg-fx-tiles"}, {"fx.tex.weave", "dlg-fx-weave"},
         {"fx.refl.feedback", "dlg-fx-feedback"}, {"fx.refl.kaleido", "dlg-fx-kaleido"}, {"fx.refl.pattern", "dlg-fx-reflpattern"}, {"fx.refl.mirror", "dlg-fx-rotmirror"},
-        {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.lights", "dlg-fx-lights"},
+        {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.gglow", "dlg-fx-gglow"}, {"fx.illum.lights", "dlg-fx-lights"},
         {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
@@ -238,13 +238,14 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
             shapes->SetClass("shown", false);
     }
     if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" ||
-        dialog == "dlg-fx-bevadv" || dialog == "dlg-fx-sunburst" ||
+        dialog == "dlg-fx-bevadv" || dialog == "dlg-fx-gglow" || dialog == "dlg-fx-sunburst" ||
         dialog == "dlg-fx-lights" || dialog == "dlg-fx-feedback" || dialog == "dlg-fx-kaleido" || dialog == "dlg-fx-reflpattern" || dialog == "dlg-fx-rotmirror" ||
         dialog == "dlg-fx-autobalance" || dialog == "dlg-fx-autocontrast" || dialog == "dlg-fx-autosat" || dialog == "dlg-fx-fade") {
         whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
-        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" || dialog == "dlg-fx-bevadv")
+        if (dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" || dialog == "dlg-fx-bevadv" ||
+            dialog == "dlg-fx-gglow")
             area_ = d.Bounds();
         const float scale = std::min(1.f, std::min(126.f / float(area_.W()), 128.f / float(area_.H())));
         previewW_ = std::max(1, int(std::lround(float(area_.W()) * scale)));
@@ -263,7 +264,8 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
                 const unsigned n = unsigned((sx1 - sx0) * (sy1 - sy0));
                 preview_[size_t(py) * previewW_ + pxl] = {uint8_t(sum[0] / n), uint8_t(sum[1] / n), uint8_t(sum[2] / n), uint8_t(sum[3] / n)};
             }
-        if ((dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" || dialog == "dlg-fx-bevadv") &&
+        if ((dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" || dialog == "dlg-fx-bevadv" ||
+                dialog == "dlg-fx-gglow") &&
             d.HasSelection()) {
             previewSelection_.assign(size_t(previewW_) * previewH_, 0);
             for (int py = 0; py < previewH_; ++py)
@@ -278,6 +280,20 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
             t->SetAttribute("max", std::to_string(std::max(1, area_.H() / 2)));
         if (Rml::Element* t = doc_->GetElementById("bz-w-t"))
             t->SetAttribute("max", std::to_string(std::max(1, area_.W() / 2)));
+    }
+    if (dialog == "dlg-fx-gglow" && !glowGradientsLoaded_) {
+        glowGradientsLoaded_ = true;
+        if (!gradientDir_.empty())
+            glowGradients_ = doc::LoadGradients(gradientDir_);
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-gradient")))
+            for (size_t i = 0; i < glowGradients_.size(); ++i)
+                list->Add(glowGradients_[i].name, std::to_string(i));
+    }
+    if (dialog == "dlg-fx-gglow") {
+        // A stop is always selected, so its boxes have something to edit.
+        if (glowSelected_ < 0 || glowSelected_ >= int(glowStops_.size()))
+            glowSelected_ = 0;
+        ShowGlowStop();
     }
     previewDirty_ = true;
     target_ = &d;
@@ -750,6 +766,80 @@ doc::BevelAdvancedSettings AdjustDialogs::BevelAdvancedSettings() const
     return s;
 }
 
+doc::GradientGlowSettings AdjustDialogs::GlowSettings() const
+{
+    auto num = [&](const char* id, int lo, int hi, int fallback) {
+        Rml::Element* el = doc_->GetElementById(id);
+        return el ? std::clamp(ToolOptions::NumEditValue(el), lo, hi) : fallback;
+    };
+    auto checked = [&](const char* id) { Rml::Element* el = doc_->GetElementById(id); return el && el->HasAttribute("checked"); };
+    doc::GradientGlowSettings s;
+    s.type = checked("gl-type-1") ? 1 : checked("gl-type-2") ? 2 : 0;
+    s.keepInside = checked("gl-keep");
+    s.radius = num("gl-radius", 1, 300, 20);
+    s.softenCorners = num("gl-soften", 0, 100, 30);
+    s.opacity = num("gl-opacity", 0, 100, 100);
+    if (auto* blend = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-blend")))
+        s.blend = std::clamp(std::atoi(blend->GetValue().c_str()), 0, 2);
+    s.distortion = num("gl-distort", 0, 100, 0);
+    s.lumpSize = num("gl-lump", 0, 100, 40);
+    s.seed = glowSeed_;
+    s.stops = glowStops_;
+    return s;
+}
+
+void AdjustDialogs::ShowGlowStop()
+{
+    if (glowSelected_ < 0 || glowSelected_ >= int(glowStops_.size()))
+        return;
+    const doc::Rgba c = glowStops_[size_t(glowSelected_)].color;
+    SetBoxColor("gl-stopcolor", c.Rgb());
+    if (Rml::Element* el = doc_->GetElementById("gl-stopop"))
+        ToolOptions::SetNumEditValue(el, int(std::lround(c.a * 100.0 / 255)));
+}
+
+// The gradient bar: the stop under the mouse moved (kept between its neighbours); dragged well away, it is deleted
+// on release (while more than two are left).
+void AdjustDialogs::DragGlowStop(float x, float y)
+{
+    Rml::Element* editor = doc_->GetElementById("gl-editor");
+    if (!editor || glowSelected_ < 0 || glowSelected_ >= int(glowStops_.size()))
+        return;
+    const Rml::Vector2f p = Pos(editor), sz = Size(editor);
+    constexpr float kPad = 6;
+    const float u = (x - p.x - kPad) / std::max(1.f, sz.x - 2 * kPad);
+    glowOut_ = glowStops_.size() > 2 && (y < p.y - 30 || y > p.y + sz.y + 30);
+    const size_t i = size_t(glowSelected_);
+    const float lo = i > 0 ? glowStops_[i - 1].position + 0.002f : 0.f, hi = i + 1 < glowStops_.size() ? glowStops_[i + 1].position - 0.002f : 1.f;
+    glowStops_[i].position = std::clamp(u, lo, std::max(lo, hi));
+}
+
+void AdjustDialogs::ApplyGlowPreset(int index)
+{
+    const doc::GradientGlowSettings g = doc::GlowPreset(index);
+    auto set = [&](const char* id, int v) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            ToolOptions::SetNumEditValue(el, v);
+    };
+    auto check = [&](const char* id, bool on) {
+        if (Rml::Element* el = doc_->GetElementById(id))
+            on ? el->SetAttribute("checked", "") : el->RemoveAttribute("checked");
+    };
+    for (int i = 0; i < 3; ++i)
+        check(std::format("gl-type-{}", i).c_str(), i == g.type);
+    check("gl-keep", g.keepInside);
+    set("gl-radius", g.radius);
+    set("gl-soften", g.softenCorners);
+    set("gl-opacity", g.opacity);
+    if (auto* blend = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-blend")))
+        blend->SetValue(std::to_string(g.blend));
+    set("gl-distort", g.distortion);
+    set("gl-lump", g.lumpSize);
+    glowStops_ = g.stops;
+    glowSelected_ = 0;
+    ShowGlowStop();
+}
+
 void AdjustDialogs::ShowBevadvSelection()
 {
     if (Rml::Element* sharp = doc_->GetElementById("ba-sharp")) {
@@ -791,7 +881,7 @@ const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
         {"ct-color", 0x000000}, {"en-color", 0xFFFFFF}, {"tp-color", 0xFFFFFF}, {"bs-color", 0x505050}, {"sb-color", 0xFFFFFF}, {"li-color", 0xC8C8C8},
         {"bl-color", 0x000000}, {"fl-color", 0xD2D2D2}, {"ps-color", 0xFFFFFF}, {"sd-color", 0xFFFFFF}, {"pl-color", 0xFFFFFF}, {"rl-leather", 0x000000},
         {"rl-light", 0xFFFFFF}, {"sw-color", 0x555555}, {"sc-color", 0xFFFFFF}, {"tx-color", 0xFFFFFF}, {"ti-color", 0xFFFFFF}, {"we-color", 0x000000},
-        {"we-gapcolor", 0x000000}, {"ex-color", 0xB03030}, {"ex-shine-color", 0xFFFFFF}, {"ba-hicolor", 0xFFFFFF}, {"ba-shcolor", 0x000000}};
+        {"we-gapcolor", 0x000000}, {"ex-color", 0xB03030}, {"ex-shine-color", 0xFFFFFF}, {"ba-hicolor", 0xFFFFFF}, {"ba-shcolor", 0x000000}, {"gl-stopcolor", 0xFFF0A0}};
     return defaults;
 }
 
@@ -1324,6 +1414,23 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
                 doc::OuterBevel(px, w, h, shape, s);
             else
                 doc::InnerBevel(px, w, h, shape, s);
+        };
+        return true;
+    }
+    if (dialog == "dlg-fx-gglow") {
+        // The previews (the image scaled down): the selection (or the pixels' own shape), the radius scaled with it.
+        doc::GradientGlowSettings s = GlowSettings();
+        const std::vector<uint8_t> selection = previewSelection_;
+        const int imageW = imageW_;
+        fn = [s, selection, imageW](std::vector<doc::Rgba>& px, int w, int h) mutable {
+            s.radius = std::max(1, int(std::lround(float(s.radius) * float(w) / float(std::max(1, imageW)))));
+            std::vector<uint8_t> shape = selection;
+            if (shape.size() != size_t(w) * h) {
+                shape.resize(px.size());
+                for (size_t i = 0; i < px.size(); ++i)
+                    shape[i] = px[i].a;
+            }
+            doc::GradientGlow(px, w, h, shape, s);
         };
         return true;
     }
@@ -2051,6 +2158,11 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
                                                 : std::string();
     for (const auto& [id, rgb] : artColors_)
         out += std::format("{:06x};", rgb);
+    if (dialog == "dlg-fx-gglow") {
+        out += std::format("{};", glowSeed_);
+        for (const doc::GlowStop& g : glowStops_)
+            out += std::format("{:.3f},{:08x};", g.position, (g.color.Rgb() << 8) | g.color.a);
+    }
     if (dialog == "dlg-fx-bevadv") {
         out += std::format("{};", bevadvSeed_);
         for (const doc::ProfilePoint& p : bevadvProfile_)
@@ -2115,6 +2227,8 @@ void AdjustDialogs::ShowProof(const std::string& dialog)
         doc::ExtrudeLayer(*target_, original_, ExtrudeSettings()); // reaches outside the selection
     else if (dialog == "dlg-fx-bevadv")
         doc::BevelAdvancedLayer(*target_, original_, BevelAdvancedSettings());
+    else if (dialog == "dlg-fx-gglow")
+        doc::GradientGlowLayer(*target_, original_, GlowSettings()); // reaches outside the selection
     else if (dialog == "dlg-fx-bevel")
         bevelOuter_ ? doc::OuterBevelLayer(*target_, original_, BevelSettings()) : doc::InnerBevelLayer(*target_, original_, BevelSettings());
     else
@@ -2145,6 +2259,20 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             ShowProof(dialog);
         else
             RestoreImage();
+    } else if (cmd == "adj.glseed") {
+        glowSeed_ = std::random_device{}() % 1000000u + 1;
+    } else if (cmd == "adj.gldelete") {
+        if (glowSelected_ >= 0 && glowSelected_ < int(glowStops_.size()) && glowStops_.size() > 2) {
+            glowStops_.erase(glowStops_.begin() + glowSelected_);
+            glowSelected_ = std::min(glowSelected_, int(glowStops_.size()) - 1);
+            ShowGlowStop();
+        }
+    } else if (cmd == "adj.glreverse") {
+        std::reverse(glowStops_.begin(), glowStops_.end());
+        for (doc::GlowStop& g : glowStops_)
+            g.position = 1 - g.position;
+        if (glowSelected_ >= 0)
+            glowSelected_ = int(glowStops_.size()) - 1 - glowSelected_;
     } else if (cmd == "adj.bvseed") {
         bevadvSeed_ = std::random_device{}() % 1000000u + 1;
     } else if (cmd == "adj.bvdelete") {
@@ -2229,6 +2357,18 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             for (int i = 0; i < count; ++i)
                 check((name + "-" + std::to_string(i)).c_str(), i == on);
         };
+        if (dialog == "dlg-fx-gglow") {
+            radioReset("gl-type", 3, 0);
+            check("gl-keep", true);
+            first("gl-blend");
+            glowStops_ = doc::GradientGlowSettings{}.stops;
+            glowSeed_ = 1;
+            glowSelected_ = 0;
+            ShowGlowStop();
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-preset")))
+                list->SetValue("0");
+            glowPreset_ = "0";
+        }
         if (dialog == "dlg-fx-bevadv") {
             radioReset("ba-place", 2, 0);
             check("ba-interior", false);
@@ -2367,6 +2507,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
                              : dialog == "dlg-fx-cutout" ? doc::CutoutLayer(*target_, before, CutoutSettings())
                              : dialog == "dlg-fx-extrude" ? doc::ExtrudeLayer(*target_, before, ExtrudeSettings())
                              : dialog == "dlg-fx-bevadv" ? doc::BevelAdvancedLayer(*target_, before, BevelAdvancedSettings())
+                             : dialog == "dlg-fx-gglow" ? doc::GradientGlowLayer(*target_, before, GlowSettings())
                              : dialog == "dlg-fx-bevel" ? (bevelOuter_ ? doc::OuterBevelLayer(*target_, before, BevelSettings())
                                                                        : doc::InnerBevelLayer(*target_, before, BevelSettings()))
                                                          : doc::FilterLayer(*target_, before, fn, doc::Rgba::FromRgb(background_));
@@ -2375,7 +2516,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-bevadv", "Bevel Advanced"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-bevadv", "Bevel Advanced"}, {"dlg-fx-gglow", "Gradient Glow"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);
@@ -2468,6 +2609,50 @@ void AdjustDialogs::RegisterPainters(NvgRenderer& renderer)
         nvgCircle(vg, cx + std::sin(a) * (rad - 4), cy - std::cos(a) * (rad - 4), 3);
         nvgFillColor(vg, rgb(scheme::Color("text")));
         nvgFill(vg);
+    });
+
+    // Gradient Glow bar: the gradient over a checkerboard, its stops as small pointers under it (the selected one red,
+    // dragged away: hollow, as it will be deleted).
+    renderer.SetPainter("glow-gradient", [this](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        auto rgb = [](unsigned c) { return nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)); };
+        constexpr float kPad = 6, kBar = 24;
+        const float x0 = std::round(r.x) + kPad, y0 = std::round(r.y) + 1, iw = std::round(r.w) - 2 * kPad;
+        for (int cy = 0; cy < 3; ++cy)
+            for (int cx = 0; cx * 8 < int(iw); ++cx) {
+                nvgBeginPath(vg);
+                nvgRect(vg, x0 + float(cx * 8), y0 + float(cy * 8), std::min(8.f, iw - float(cx * 8)), 8);
+                nvgFillColor(vg, (cx + cy) % 2 ? nvgRGB(0xC0, 0xC0, 0xC0) : nvgRGB(0xFF, 0xFF, 0xFF));
+                nvgFill(vg);
+            }
+        for (int i = 0; i < int(iw); ++i) {
+            const doc::Rgba c = doc::EvaluateGlow(glowStops_, float(i) / std::max(1.f, iw - 1));
+            nvgBeginPath(vg);
+            nvgRect(vg, x0 + float(i), y0, 1, kBar);
+            nvgFillColor(vg, nvgRGBA(c.r, c.g, c.b, c.a));
+            nvgFill(vg);
+        }
+        nvgBeginPath(vg);
+        nvgRect(vg, x0 - 0.5f, y0 - 0.5f, iw + 1, kBar + 1);
+        nvgStrokeColor(vg, rgb(NvgRenderer::kShadow));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        for (size_t i = 0; i < glowStops_.size(); ++i) {
+            const doc::GlowStop& g = glowStops_[i];
+            const bool sel = int(i) == glowSelected_;
+            const float px = std::round(x0 + g.position * (iw - 1)) + 0.5f, py = y0 + kBar + 2;
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, px, py);
+            nvgLineTo(vg, px + 6, py + 9);
+            nvgLineTo(vg, px + 6, py + 20);
+            nvgLineTo(vg, px - 6, py + 20);
+            nvgLineTo(vg, px - 6, py + 9);
+            nvgClosePath(vg);
+            nvgFillColor(vg, sel && glowOut_ ? nvgRGB(0xFF, 0xFF, 0xFF) : nvgRGB(g.color.r, g.color.g, g.color.b));
+            nvgFill(vg);
+            nvgStrokeColor(vg, sel ? nvgRGB(0xD0, 0x20, 0x20) : nvgRGB(0, 0, 0));
+            nvgStrokeWidth(vg, sel ? 2.f : 1.f);
+            nvgStroke(vg);
+        }
     });
 
     // Bevel Advanced profile editor: the cross-section's curve and its points (the selected one filled).
@@ -2709,6 +2894,29 @@ bool AdjustDialogs::OnMouseDown(Rml::Event& event, float x, float y)
     Rml::Element* target = event.GetTargetElement();
     // A dial (paint="bevel-dial", its angle box named by for=""): clicking or dragging aims it.
     // The Bevel Advanced profile editor: a point picked (or one added on the curve) and dragged.
+    // The Gradient Glow bar: a stop picked (or one added where the bar was clicked) and dragged.
+    if (target->GetId() == "gl-editor") {
+        const Rml::Vector2f p = Pos(target), sz = Size(target);
+        constexpr float kPad = 6;
+        const float iw = std::max(1.f, sz.x - 2 * kPad);
+        const float u = std::clamp((x - p.x - kPad) / iw, 0.f, 1.f);
+        glowSelected_ = -1;
+        float best = 7;
+        for (size_t i = 0; i < glowStops_.size(); ++i)
+            if (const float dx = std::fabs(p.x + kPad + glowStops_[i].position * iw - x); dx <= best && y >= p.y + 26)
+                best = dx, glowSelected_ = int(i);
+        if (glowSelected_ < 0) {
+            size_t at = 0;
+            while (at < glowStops_.size() && glowStops_[at].position < u)
+                ++at;
+            glowStops_.insert(glowStops_.begin() + long(at), doc::GlowStop{u, doc::EvaluateGlow(glowStops_, u)});
+            glowSelected_ = int(at);
+        }
+        glowDrag_ = true;
+        glowOut_ = false;
+        ShowGlowStop();
+        return true;
+    }
     if (target->GetId() == "ba-editor") {
         const Rml::Vector2f p = Pos(target), sz = Size(target);
         constexpr float kPad = 6;
@@ -2830,6 +3038,8 @@ void AdjustDialogs::OnMouseMove(float x, float y)
         SetDialAngle(x, y);
     if (bevadvDrag_)
         DragProfile(x, y);
+    if (glowDrag_)
+        DragGlowStop(x, y);
     mouseX_ = x;
     mouseY_ = y;
     if (drag_)
@@ -2849,6 +3059,13 @@ void AdjustDialogs::OnMouseUp()
         ShowBevadvSelection();
     }
     bevadvDrag_ = bevadvOut_ = false;
+    // A gradient stop let go well away from the bar is deleted.
+    if (glowDrag_ && glowOut_ && glowSelected_ >= 0 && glowSelected_ < int(glowStops_.size()) && glowStops_.size() > 2) {
+        glowStops_.erase(glowStops_.begin() + glowSelected_);
+        glowSelected_ = std::min(glowSelected_, int(glowStops_.size()) - 1);
+        ShowGlowStop();
+    }
+    glowDrag_ = glowOut_ = false;
     panning_ = false;
     dialDrag_ = nullptr;
     drag_ = nullptr;
@@ -3011,6 +3228,47 @@ void AdjustDialogs::Update(const std::string& dialog)
                     list->SetValue("custom");
                     bevadvProfileShown_ = "custom";
                 }
+            }
+        }
+    }
+    // Gradient Glow: a preset or a gradient chosen from the lists; the stop boxes edit the selected stop.
+    if (dialog == "dlg-fx-gglow") {
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-preset")); list && list->GetValue() != glowPreset_) {
+            glowPreset_ = list->GetValue();
+            if (glowPreset_ != "custom")
+                ApplyGlowPreset(std::atoi(glowPreset_.c_str()));
+        }
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-gradient")); list && !list->GetValue().empty()) {
+            const size_t at = size_t(std::atoi(list->GetValue().c_str()));
+            list->SetValue(""); // back to "From a gradient...", so the same one can be taken again
+            if (at < glowGradients_.size()) {
+                // Its colours with the current foreground and background; long ones (sampled curves) as nine stops.
+                const doc::Gradient g = glowGradients_[at].WithColors(doc::Rgba::FromRgb(foreground_), doc::Rgba::FromRgb(background_));
+                glowStops_.clear();
+                if (!g.stops.empty() && g.stops.size() <= 12)
+                    for (const doc::GradientStop& st : g.stops)
+                        glowStops_.push_back({st.position, st.color});
+                else
+                    for (int i = 0; i <= 8; ++i)
+                        glowStops_.push_back({float(i) / 8, g.At(float(i) / 8)});
+                // A gradient with no transparency would end in a hard edge: it fades out at the radius instead.
+                if (std::all_of(glowStops_.begin(), glowStops_.end(), [](const doc::GlowStop& st) { return st.color.a == 255; }))
+                    glowStops_.back().color.a = 0;
+                glowSelected_ = 0;
+                ShowGlowStop();
+            }
+        }
+        if (glowSelected_ >= 0 && glowSelected_ < int(glowStops_.size())) {
+            doc::Rgba& c = glowStops_[size_t(glowSelected_)].color;
+            const unsigned rgb = BoxColor("gl-stopcolor");
+            if (rgb != c.Rgb()) {
+                const doc::Rgba n = doc::Rgba::FromRgb(rgb);
+                c = {n.r, n.g, n.b, c.a};
+            }
+            if (Rml::Element* el = doc_->GetElementById("gl-stopop")) {
+                const int op = std::clamp(ToolOptions::NumEditValue(el), 0, 100);
+                if (op != int(std::lround(c.a * 100.0 / 255)))
+                    c.a = uint8_t(std::lround(op * 255.0 / 100));
             }
         }
     }

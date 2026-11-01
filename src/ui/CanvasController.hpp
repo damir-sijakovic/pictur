@@ -121,6 +121,7 @@ public:
     void ApplyCrop(); // Crop tool: crop to the crop rectangle
     // Deform tool: keep the deformation (one undo step) or put the layer back.
     void ApplyDeform();
+    void RedrawDeform() { RenderDeform(); }
     void CancelDeform();
     // Object Selector: show the selected object's path and nodes (Node Edit), or its box and handles.
     // Paste As New Selection: the floating selection just pasted follows the mouse (centred on it) until a left click
@@ -256,7 +257,9 @@ private:
     bool OverSelection(WindowManager::Image* image, Rml::Vector2f window) const;
     void UpdateHoverCursor(Rml::Vector2f mouse);
     bool BeginDeform(WindowManager::Image* image);
-    void RenderDeform();
+    // Draws the deformed content; while dragging it is bilinear (quick), otherwise the chosen Resize type.
+    void RenderDeform(bool dragging = false);
+    doc::WarpQuality DeformQuality() const;
     // Deform handle under the mouse: 0-3 corners, 4-7 edges (top, right, bottom, left), 8 inside (move),
     // 9 rotation handle, 10 pivot; -1 none.
     int DeformHandleAt(Rml::Vector2f imagePoint, float zoom) const;
@@ -323,7 +326,13 @@ private:
         int layer = -1;
         std::vector<doc::Rgba> original; // the layer when deforming started
         std::vector<doc::Rgba> cleared;  // the layer without the deformed content
-        doc::IRect from;                 // the content's rectangle
+        doc::IRect from;                 // the content's rectangle (a floating selection's may reach past the image)
+        // A floating selection's whole content, also what lies outside the image: deformed as a whole, and made its
+        // new content on Apply. Its top-left pixel at (srcX, srcY), srcW x srcH.
+        bool floating = false;
+        std::vector<doc::Rgba> source;
+        std::vector<uint8_t> sourceMask;
+        int srcX = 0, srcY = 0, srcW = 0, srcH = 0;
         doc::Quad quad{}, startQuad{};
         doc::PointF pivot{}, startPivot{};
         float angle = 0, startAngle = 0; // rotation so far (radians, clockwise), for the rotation handle

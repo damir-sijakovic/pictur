@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -180,5 +181,92 @@ inline float Hatch(int x, int y, int length, int thickness, uint32_t seed)
     const float along = float(x - y) + Random(line, -1, seed) * float(length);
     return Random(line, int(std::floor(along / float(length))), seed);
 }
+
+// One dimension of the squared distance transform (the lower envelope of parabolas), also giving the position each
+// value came from.
+inline void Edt1D(const float* f, int n, float* d, int* from, std::vector<int>& v, std::vector<float>& z)
+{
+    constexpr float kInf = std::numeric_limits<float>::max() / 4;
+    int k = 0;
+    v[0] = 0;
+    z[0] = -kInf;
+    z[1] = kInf;
+    for (int q = 1; q < n; ++q) {
+        if (f[q] >= kInf)
+            continue;
+        if (f[v[size_t(k)]] >= kInf) {
+            v[size_t(k)] = q;
+            continue;
+        }
+        float s;
+        while (true) {
+            const int p = v[size_t(k)];
+            s = ((f[q] + float(q) * float(q)) - (f[p] + float(p) * float(p))) / float(2 * q - 2 * p);
+            if (s <= z[size_t(k)] && k > 0)
+                --k;
+            else
+                break;
+        }
+        ++k;
+        v[size_t(k)] = q;
+        z[size_t(k)] = s;
+        z[size_t(k) + 1] = kInf;
+    }
+    k = 0;
+    for (int q = 0; q < n; ++q) {
+        while (z[size_t(k) + 1] < float(q))
+            ++k;
+        const int p = v[size_t(k)];
+        d[q] = f[p] >= kInf ? kInf : float(q - p) * float(q - p) + f[p];
+        from[q] = p;
+    }
+}
+
+// Distance transform (Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled Functions", 2004): distance
+// from each pixel to the nearest pixel where 'feature' is set, and that pixel's index.
+inline void DistanceTransform(const std::vector<uint8_t>& feature, int w, int h, std::vector<float>& dist, std::vector<int>& nearest)
+{
+    constexpr float kInf = std::numeric_limits<float>::max() / 4;
+    const int n = std::max(w, h);
+    std::vector<int> v(static_cast<size_t>(n) + 1), from(static_cast<size_t>(n));
+    std::vector<float> z(static_cast<size_t>(n) + 2), f(static_cast<size_t>(n)), d(static_cast<size_t>(n));
+    std::vector<float> rowDist(size_t(w) * h);
+    std::vector<int> rowFrom(size_t(w) * h);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x)
+            f[size_t(x)] = feature[size_t(y) * w + x] ? 0 : kInf;
+        Edt1D(f.data(), w, d.data(), from.data(), v, z);
+        for (int x = 0; x < w; ++x) {
+            rowDist[size_t(y) * w + x] = d[size_t(x)];
+            rowFrom[size_t(y) * w + x] = from[size_t(x)];
+        }
+    }
+    dist.assign(size_t(w) * h, kInf);
+    nearest.assign(size_t(w) * h, -1);
+    for (int x = 0; x < w; ++x) {
+        for (int y = 0; y < h; ++y)
+            f[size_t(y)] = rowDist[size_t(y) * w + x];
+        Edt1D(f.data(), h, d.data(), from.data(), v, z);
+        for (int y = 0; y < h; ++y) {
+            const size_t i = size_t(y) * w + x;
+            if (d[size_t(y)] >= kInf)
+                continue;
+            dist[i] = std::sqrt(d[size_t(y)]);
+            const int fy = from[size_t(y)];
+            nearest[i] = fy * w + rowFrom[size_t(fy) * w + x];
+        }
+    }
+}
+
+// Smooth value noise (bilinear with an S-curve between random values at whole numbers).
+inline float ValueNoise(float x, float y, uint32_t seed)
+{
+    const float fx = std::floor(x), fy = std::floor(y);
+    const int ix = int(fx), iy = int(fy);
+    const float u = x - fx, v = y - fy, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    const float a = Random(ix, iy, seed), b = Random(ix + 1, iy, seed), c = Random(ix, iy + 1, seed), d = Random(ix + 1, iy + 1, seed);
+    return (a + (b - a) * su) + ((c + (d - c) * su) - (a + (b - a) * su)) * sv;
+}
+
 
 } // namespace pictur::doc::kit

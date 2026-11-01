@@ -3891,6 +3891,71 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-gglow" style="width: 660px;">
+    <div class="caption"><div class="ctitle">Gradient Glow</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 470px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 30px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 30px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 170px; top: 92px;"><u>P</u>reset:</div>
+        <select id="gl-preset" style="left: 226px; top: 88px; width: 210px;" status="Pictur's ready-made glows; they set every value and the gradient.">
+            <option value="custom">Custom</option>
+            <option value="0" selected="">Warm Glow</option>
+            <option value="1">Soft White</option>
+            <option value="2">Neon Tube</option>
+            <option value="3">Pink Neon</option>
+            <option value="4">Dark Aura</option>
+            <option value="5">Rainbow Halo</option>
+            <option value="6">Fire Aura</option>
+            <option value="7">Ice</option>
+            <option value="8">Toxic</option>
+            <option value="9">Inner Light</option>
+            <option value="10">Inner Shadow</option>
+            <option value="11">Ghost</option>
+        </select>
+        <fieldset style="left: 8px; top: 152px; width: 210px; height: 264px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Glow</div></fieldset>
+        <div style="left: 18px; top: 172px;">Type:</div>
+        <div class="checkrow" style="left: 70px; top: 170px;" status="The glow outward from the edge; the shape itself takes the gradient's first colour unless kept."><input type="radio" class="radio" paint="radio" name="gl-type" value="0" id="gl-type-0" checked=""/><span><u>O</u>utside</span></div>
+        <div class="checkrow" style="left: 70px; top: 192px;" status="The glow inward from the edge, on the shape only."><input type="radio" class="radio" paint="radio" name="gl-type" value="1" id="gl-type-1"/><span><u>I</u>nside</span></div>
+        <div class="checkrow" style="left: 70px; top: 214px;" status="The glow both ways across the edge (neon tubes)."><input type="radio" class="radio" paint="radio" name="gl-type" value="2" id="gl-type-2"/><span><u>B</u>oth</span></div>
+        <div class="checkrow" style="left: 18px; top: 242px;" status="The shape's own pixels stay on top of the glow."><input type="checkbox" class="checkbox" id="gl-keep" checked=""/><span><u>K</u>eep the shape on top</span></div>
+        <div style="left: 18px; top: 276px;"><u>R</u>adius:</div>
+        <div style="left: 124px; top: 270px;"><div class="numedit" id="gl-radius" value="20" min="1" max="300" style="width: 66px;" status="How far the glow reaches from the edge (pixels)."/></div>
+        <div style="left: 18px; top: 308px;">Soften <u>c</u>orners:</div>
+        <div style="left: 124px; top: 302px;"><div class="numedit" id="gl-soften" value="30" min="0" max="100" style="width: 66px;" status="Rounds the glow around sharp corners."/></div>
+        <div style="left: 18px; top: 340px;">Op<u>a</u>city:</div>
+        <div style="left: 124px; top: 334px;"><div class="numedit" id="gl-opacity" value="100" min="0" max="100" style="width: 66px;" status="How strong the whole glow is."/></div>
+        <div style="left: 18px; top: 374px;">B<u>l</u>end:</div>
+        <select id="gl-blend" style="left: 124px; top: 370px; width: 84px;" status="How the glow goes onto the picture: Screen and Add light it up.">
+            <option value="0" selected="">Normal</option><option value="1">Screen</option><option value="2">Add</option>
+        </select>
+        <fieldset style="left: 226px; top: 152px; width: 220px; height: 264px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Gradient</div></fieldset>
+        <select id="gl-gradient" style="left: 236px; top: 170px; width: 200px;" status="Take the colours from one of Pictur's gradients.">
+            <option value="" selected="">From a gradient...</option>
+        </select>
+        <div id="gl-editor" paint="glow-gradient" style="left: 236px; top: 202px; width: 200px; height: 50px;" status="Click the bar or under it to add a stop; drag a stop to move it, drag it away to delete it."/>
+        <div style="left: 236px; top: 256px; color: #606060;">Edge</div>
+        <div style="left: 398px; top: 256px; color: #606060;">Radius</div>
+        <div style="left: 236px; top: 284px;">Stop c<u>o</u>lor:</div>
+        <div class="gg-swatch" id="gl-stopcolor" style="left: 336px; top: 278px; width: 70px; height: 24px; background-color: #fff0a0;" tip="Click to choose the selected stop's colour"/>
+        <div style="left: 236px; top: 316px;">Stop opacit<u>y</u>:</div>
+        <div style="left: 336px; top: 310px;"><div class="numedit" id="gl-stopop" value="100" min="0" max="100" style="width: 66px;" status="How opaque the glow is at the selected stop."/></div>
+        <div class="button" cmd="adj.gldelete" style="left: 236px; top: 346px; width: 96px; height: 21px;" status="Delete the selected stop.">Delete stop</div>
+        <div class="button" cmd="adj.glreverse" style="left: 340px; top: 346px; width: 96px; height: 21px;" status="Turn the gradient round.">Re<u>v</u>erse</div>
+        <fieldset style="left: 454px; top: 152px; width: 198px; height: 264px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Distortion</div></fieldset>
+        <div style="left: 464px; top: 176px;">A<u>m</u>ount:</div>
+        <div style="left: 568px; top: 170px;"><div class="numedit" id="gl-distort" value="0" min="0" max="100" style="width: 66px;" status="How lumpy the glow is."/></div>
+        <div style="left: 464px; top: 208px;">Lump si<u>z</u>e:</div>
+        <div style="left: 568px; top: 202px;"><div class="numedit" id="gl-lump" value="40" min="0" max="100" style="width: 66px;" status="How big the lumps are."/></div>
+        <div class="button" cmd="adj.glseed" style="left: 464px; top: 240px; width: 90px; height: 21px;" status="A different random pattern for the lumps.">New see<u>d</u></div>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 430px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 430px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 430px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 429px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

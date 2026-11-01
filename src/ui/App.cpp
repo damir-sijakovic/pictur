@@ -217,6 +217,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     adjust_->RegisterPainters(renderer);
     adjust_->SetPaletteDir(resourceDir + "/palettes");
     adjust_->SetImageDirs(resourceDir + "/patterns", resourceDir + "/textures");
+    adjust_->SetGradientDir(resourceDir + "/gradients");
     adjust_->SetPresetDirs(resourceDir + "/presets/bevel", (fs::path(Db().Path()).parent_path() / "presets" / "bevel").string());
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
@@ -1313,6 +1314,41 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         EditImage("Flip", [](doc::Document& d) { return doc::FlipArea(d, true); });
     } else if (cmd == "image.mirror") {
         EditImage("Mirror", [](doc::Document& d) { return doc::FlipArea(d, false); });
+    } else if (cmd == "image.center") {
+        // The layer's non-transparent pixels (or the floating selection) moved so they sit in the middle of the image.
+        WindowManager::Image* image = windows_->Active();
+        if (!image || canvas_->Busy())
+            return;
+        canvas_->ApplyDeform(); // a deformation in progress is kept first
+        doc::Document& d = *image->doc;
+        const int index = d.CurrentIndex();
+        doc::Layer& layer = d.Current();
+        if (layer.HasFloatContent()) {
+            doc::IRect c = doc::ContentBounds(layer.floatPx, layer.floatW, layer.floatH);
+            if (c.Empty())
+                c = {0, 0, layer.floatW, layer.floatH};
+            const int x = (d.Width() - c.W()) / 2 - c.x0, y = (d.Height() - c.H()) / 2 - c.y0;
+            if (x == layer.floatX && y == layer.floatY)
+                return;
+            d.PushCanvasUndo("Center");
+            d.PlaceFloating(index, x, y);
+        } else {
+            const doc::IRect c = doc::ContentBounds(layer.px, d.Width(), d.Height());
+            if (c.Empty()) {
+                SetStatus("The layer is empty: nothing to center.");
+                return;
+            }
+            const int dx = (d.Width() - c.W()) / 2 - c.x0, dy = (d.Height() - c.H()) / 2 - c.y0;
+            if (dx == 0 && dy == 0) {
+                SetStatus(c == d.Bounds() ? "The layer has no transparent areas: nothing to center." : "Already centered.");
+                return;
+            }
+            d.BeginEdit();
+            const std::vector<doc::Rgba> from = layer.px;
+            d.ShiftLayer(index, from, dx, dy);
+            d.EndEdit("Center", d.Bounds());
+        }
+        RefreshImageState();
     } else if (cmd == "file.capture") {
         // Taken after the next frame is drawn, without the tooltip.
         if (Rml::Element* tip = doc_->GetElementById("tooltip"))
@@ -1443,7 +1479,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || cmd.starts_with("fx.edge.") || (cmd.starts_with("fx.photo.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.3d.extrude" || cmd == "fx.3d.bevadv" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || cmd.starts_with("fx.edge.") || (cmd.starts_with("fx.photo.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.3d.extrude" || cmd == "fx.3d.bevadv" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" || cmd == "image.center" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
@@ -3795,6 +3831,10 @@ void App::OnChange(Rml::Event& event)
     }
     if (TopDialog() == "dlg-depthn" && target->GetId().starts_with("dn-")) {
         SyncDepthDialog();
+        return;
+    }
+    if (target->GetId() == "opt-deformtype") {
+        canvas_->RedrawDeform(); // the preview in the new Resize type
         return;
     }
     if (target->GetId() == "pr-scheme") {

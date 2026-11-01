@@ -19,9 +19,18 @@ Quad QuadFromRect(const IRect& r);
 // Bounds of the pixels that are not fully transparent (the whole layer when everything is transparent).
 IRect ContentBounds(const std::vector<Rgba>& px, int width, int height);
 
+// How pixels are taken from the source: Smart (bicubic when enlarging, bilinear when shrinking), bilinear (as PSP),
+// bicubic (Keys' a = -0.5), Lanczos (3 lobes, sharpest) or nearest (Pixel, hard edges).
+enum class WarpQuality { Smart, Bilinear, Bicubic, Lanczos, Pixel };
+
 // Draws source rectangle 'from' of 'src' (width x height) onto 'dst' (same size) warped onto 'to'.
 // dst should already hold the layer without the moved content. Returns the area written.
 IRect WarpInto(const std::vector<Rgba>& src, int width, int height, const IRect& from, const Quad& to, std::vector<Rgba>& dst,
-    const IRect& clip);
+    const IRect& clip, WarpQuality quality = WarpQuality::Bilinear);
+// The same between buffers that each cover their own part of image space: src (srcW x srcH) has its top-left pixel
+// at (srcX, srcY), dst (dstW x dstH) at (dstX, dstY); 'from', 'to' and 'clip' are in image coordinates. A floating
+// selection's content reaches outside the image this way.
+IRect WarpBuffer(const std::vector<Rgba>& src, int srcW, int srcH, int srcX, int srcY, const IRect& from, const Quad& to,
+    std::vector<Rgba>& dst, int dstW, int dstH, int dstX, int dstY, const IRect& clip, WarpQuality quality = WarpQuality::Bilinear);
 
 } // namespace pictur::doc

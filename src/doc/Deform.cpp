@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace pictur::doc {
 
@@ -58,7 +59,13 @@ IRect ContentBounds(const std::vector<Rgba>& px, int width, int height)
 }
 
 IRect WarpInto(const std::vector<Rgba>& src, int width, int height, const IRect& from, const Quad& to, std::vector<Rgba>& dst,
-    const IRect& clip)
+    const IRect& clip, WarpQuality quality)
+{
+    return WarpBuffer(src, width, height, 0, 0, from, to, dst, width, height, 0, 0, clip, quality);
+}
+
+IRect WarpBuffer(const std::vector<Rgba>& src, int srcW, int srcH, int srcX, int srcY, const IRect& from, const Quad& to,
+    std::vector<Rgba>& dst, int dstW, int dstH, int dstX, int dstY, const IRect& clip, WarpQuality quality)
 {
     if (from.Empty())
         return {};
@@ -71,36 +78,70 @@ IRect WarpInto(const std::vector<Rgba>& src, int width, int height, const IRect&
     }
     const IRect box = IRect{int(std::floor(minX)) - 1, int(std::floor(minY)) - 1, int(std::ceil(maxX)) + 1, int(std::ceil(maxY)) + 1}
                           .Intersect(clip)
-                          .Intersect({0, 0, width, height});
+                          .Intersect({dstX, dstY, dstX + dstW, dstY + dstH});
     if (box.Empty())
         return {};
     const Mat3 inv = Inverse(SquareToQuad(to));
     const double fw = from.W(), fh = from.H();
+    // The source rectangle, within what the source buffer holds.
+    const IRect inside = from.Intersect({srcX, srcY, srcX + srcW, srcY + srcH});
 
-    // Bilinear sample at source position (sx, sy) with pixels at whole numbers, as PSP maps them
-    // (measured: scaling 200 -> 300 px matched within one level); outside the source rectangle is
-    // transparent. Colours are mixed premultiplied so edges stay clean.
+    // Smart: bicubic when the content grows, bilinear when it shrinks (the quad's area against the rectangle's).
+    if (quality == WarpQuality::Smart) {
+        const double area = 0.5 * std::abs((to[0].x * to[1].y - to[1].x * to[0].y) + (to[1].x * to[2].y - to[2].x * to[1].y) +
+                                           (to[2].x * to[3].y - to[3].x * to[2].y) + (to[3].x * to[0].y - to[0].x * to[3].y));
+        quality = area >= fw * fh ? WarpQuality::Bicubic : WarpQuality::Bilinear;
+    }
+    auto cubic = [](double x) { // Keys, a = -0.5
+        x = std::abs(x);
+        return x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((-0.5 * x + 2.5) * x - 4) * x + 2 : 0.0;
+    };
+    auto lanczos = [](double x) {
+        x = std::abs(x);
+        if (x < 1e-9)
+            return 1.0;
+        if (x >= 3)
+            return 0.0;
+        const double px = std::numbers::pi * x;
+        return 3 * std::sin(px) * std::sin(px / 3) / (px * px);
+    };
+    const int taps = quality == WarpQuality::Lanczos ? 3 : quality == WarpQuality::Bicubic ? 2 : 1;
+
+    // A sample at source position (sx, sy), pixels at whole numbers (as PSP maps them: scaling 200 -> 300 px matched
+    // within one level); outside the source rectangle is transparent. Colours mixed premultiplied, so edges stay clean.
     auto sample = [&](double sx, double sy, Rgba& out) -> bool {
-        const double u = sx, v = sy;
-        const int i = int(std::floor(u)), j = int(std::floor(v));
-        const double fu = u - i, fv = v - j;
         double r = 0, g = 0, b = 0, a = 0;
-        for (int k = 0; k < 4; ++k) {
-            const int x = i + (k & 1), y = j + (k >> 1);
-            const double w = ((k & 1) ? fu : 1 - fu) * ((k >> 1) ? fv : 1 - fv);
-            if (w <= 0 || x < from.x0 || y < from.y0 || x >= from.x1 || y >= from.y1)
-                continue;
-            const Rgba& p = src[size_t(y) * width + x];
+        auto add = [&](int x, int y, double w) {
+            if (w == 0 || x < inside.x0 || y < inside.y0 || x >= inside.x1 || y >= inside.y1)
+                return;
+            const Rgba& p = src[size_t(y - srcY) * srcW + (x - srcX)];
             const double pa = p.a / 255.0 * w;
             r += p.r * pa;
             g += p.g * pa;
             b += p.b * pa;
             a += pa;
+        };
+        if (quality == WarpQuality::Pixel) {
+            add(int(std::floor(sx)), int(std::floor(sy)), 1); // whole blocks, the last row and column included
+        } else {
+            const int i = int(std::floor(sx)), j = int(std::floor(sy));
+            const double fu = sx - i, fv = sy - j;
+            for (int ky = 1 - taps; ky <= taps; ++ky)
+                for (int kx = 1 - taps; kx <= taps; ++kx) {
+                    double w;
+                    if (taps == 1)
+                        w = (kx ? fu : 1 - fu) * (ky ? fv : 1 - fv);
+                    else if (taps == 2)
+                        w = cubic(kx - fu) * cubic(ky - fv);
+                    else
+                        w = lanczos(kx - fu) * lanczos(ky - fv);
+                    add(i + kx, j + ky, w);
+                }
         }
         if (a <= 1e-6)
             return false;
         out = {uint8_t(std::clamp(std::lround(r / a), 0L, 255L)), uint8_t(std::clamp(std::lround(g / a), 0L, 255L)),
-            uint8_t(std::clamp(std::lround(b / a), 0L, 255L)), uint8_t(std::clamp(std::lround(a * 255), 0L, 255L))};
+            uint8_t(std::clamp(std::lround(b / a), 0L, 255L)), uint8_t(std::clamp(std::lround(std::min(a, 1.0) * 255), 0L, 255L))};
         return true;
     };
 
@@ -119,7 +160,7 @@ IRect WarpInto(const std::vector<Rgba>& src, int width, int height, const IRect&
             if (!sample(from.x0 + s * fw, from.y0 + t * fh, c))
                 continue;
             // Over whatever is left of the layer underneath.
-            Rgba& d = dst[size_t(y) * width + x];
+            Rgba& d = dst[size_t(y - dstY) * dstW + (x - dstX)];
             const double ca = c.a / 255.0, da = d.a / 255.0, oa = ca + da * (1 - ca);
             if (oa <= 0)
                 continue;

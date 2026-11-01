@@ -137,6 +137,7 @@
     <mi cmd="image.crop" icon="crop" key="Shift+R" needs-image="1"><u>C</u>rop to Selection</mi>
     <mi cmd="image.canvas" icon="arrows-maximize">Ca<u>n</u>vas Size...</mi>
     <mi cmd="image.resize" icon="resize" key="Shift+S"><u>R</u>esize...</mi>
+    <mi cmd="image.center" icon="layout-align-center" needs-image="1" status="Move the layer's contents to the middle of the image (or the floating selection).">Cen<u>t</u>er</mi>
     <sep/>
     <mi cmd="image.info" icon="info-circle" key="Shift+I">Image <u>I</u>nformation...</mi>
     <sep/>
@@ -273,6 +274,7 @@
     <mi cmd="fx.geo.wind"><u>W</u>ind...</mi>
 </div>
 <div class="menu" id="m-fx-illum">
+    <mi cmd="fx.illum.gglow" status="A glow coloured by a gradient around the shape: outside, inside or both, with soft corners and lumps.">Gradient <u>G</u>low...</mi>
     <mi cmd="fx.illum.lights" status="Darken the picture and light it with up to five spotlights."><u>L</u>ights...</mi>
     <mi cmd="fx.illum.sunburst" status="Add a bright light with rays and lens-flare circles."><u>S</u>unburst...</mi>
 </div>
