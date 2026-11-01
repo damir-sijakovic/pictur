@@ -13,6 +13,7 @@
 #include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/Artistic.hpp"
+#include "doc/EdgeEffects.hpp"
 #include "doc/TextureEffects.hpp"
 #include "doc/EditOps.hpp"
 #include "doc/ImageFile.hpp"
@@ -1442,7 +1443,7 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     } else if (cmd == "pal.revert") {
         palettes_->Revert();
     } else if (((cmd.starts_with("adj.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "col.colorize" || cmd == "col.posterize" ||
-                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || (cmd.starts_with("fx.photo.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
+                   cmd == "col.solarize" || cmd.starts_with("fx.art.") || cmd.starts_with("fx.illum.") || cmd.starts_with("fx.refl.") || cmd.starts_with("fx.tex.") || cmd.starts_with("fx.edge.") || (cmd.starts_with("fx.photo.") && !AdjustDialogs::DialogFor(cmd).empty()) || cmd == "fx.blur.gaussian" || cmd == "fx.blur.motion" || cmd == "fx.blur.average" || cmd == "fx.blur.blur" || cmd == "fx.blur.more" || cmd == "fx.blur.soften" || cmd == "fx.blur.softenmore" || cmd == "fx.sharpen.sharpen" || cmd == "fx.sharpen.more" || cmd == "fx.sharpen.unsharp" || cmd == "fx.sharpen.smart" || cmd == "fx.sharpen.deblur" || cmd == "fx.noise.add" || cmd == "fx.noise.edgesmooth" || cmd == "fx.geo.cylh" || cmd == "fx.geo.cylv" || cmd == "fx.geo.persph" || cmd == "fx.geo.perspv" || cmd == "fx.geo.pinch" || cmd == "fx.geo.punch" || cmd == "fx.geo.curlyqs" || cmd == "fx.geo.pixelate" || cmd == "fx.geo.pagecurl" || cmd == "fx.geo.ripple" || cmd == "fx.geo.skew" || cmd == "fx.geo.halo" || cmd == "fx.geo.twirl" || cmd == "fx.geo.warp" || cmd == "fx.geo.wave" || cmd == "fx.geo.wind" || cmd == "fx.noise.median" || cmd == "fx.noise.saltpepper" || cmd == "fx.noise.texturesmooth" || cmd == "fx.noise.colornoise" || cmd == "fx.noise.filmgrain" || cmd == "fx.noise.despeckle" || cmd == "fx.geo.circle" || cmd == "fx.geo.pentagon" || cmd == "fx.3d.shadow" || cmd == "fx.3d.buttonize" || cmd == "fx.3d.chisel" || cmd == "fx.3d.cutout" || cmd == "fx.3d.inner" || cmd == "fx.3d.outer" || cmd == "fx.tex.pattern" || cmd == "col.dither" || cmd == "col.negative" || cmd == "image.flip" || cmd == "image.mirror" ||
                    cmd == "edit.clear") &&
                RefuseHtmlLayer()) {
         return;
@@ -1465,6 +1466,20 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             const std::vector<doc::Rgba> before = d.Current().px;
             return doc::FilterLayer(d, before, [wax](std::vector<doc::Rgba>& px, int w, int h) { doc::HotWaxCoating(px, w, h, wax); }, backdrop);
         });
+    } else if (cmd.starts_with("fx.edge.")) {
+        // Effects > Edge, at once (as in PSP), inside the selection.
+        static const std::map<std::string, std::pair<const char*, doc::EdgeEffect>> edges{{"fx.edge.dilate", {"Dilate", doc::EdgeEffect::Dilate}},
+            {"fx.edge.erode", {"Erode", doc::EdgeEffect::Erode}}, {"fx.edge.enhance", {"Enhance", doc::EdgeEffect::Enhance}},
+            {"fx.edge.enhancemore", {"Enhance More", doc::EdgeEffect::EnhanceMore}}, {"fx.edge.findall", {"Find All", doc::EdgeEffect::FindAll}},
+            {"fx.edge.findh", {"Find Horizontal", doc::EdgeEffect::FindHorizontal}}, {"fx.edge.findv", {"Find Vertical", doc::EdgeEffect::FindVertical}},
+            {"fx.edge.trace", {"Trace Contour", doc::EdgeEffect::TraceContour}}};
+        if (const auto it = edges.find(cmd); it != edges.end()) {
+            const auto [name, effect] = it->second;
+            EditImage(name, [effect, backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
+                const std::vector<doc::Rgba> before = d.Current().px;
+                return doc::FilterLayer(d, before, [effect](std::vector<doc::Rgba>& px, int w, int h) { doc::ApplyEdgeEffect(px, w, h, effect); }, backdrop);
+            });
+        }
     } else if (cmd == "fx.noise.despeckle") {
         // Effects > Noise > Despeckle, at once (as in PSP), inside the selection.
         EditImage("Despeckle", [backdrop = doc::Rgba::FromRgb(ImageColor(bg_))](doc::Document& d) {
@@ -4074,6 +4089,14 @@ bool App::OnKey(int key, int action, int mods)
         }
         return true;
     }
+    // Letting go of I puts the colours back (see below).
+    if (key == GLFW_KEY_I && action == GLFW_RELEASE && negativeHeld_) {
+        negativeHeld_ = false;
+        fg_ = heldColors_[0];
+        bg_ = heldColors_[1];
+        UpdateColors();
+        return true;
+    }
     if (!press)
         return false;
     if (altDown_)
@@ -4129,6 +4152,17 @@ bool App::OnKey(int key, int action, int mods)
         (key == GLFW_KEY_A || key == GLFW_KEY_C || key == GLFW_KEY_V || key == GLFW_KEY_X || key == GLFW_KEY_Z || key == GLFW_KEY_Y))
         return false;
 
+    // Holding I turns the foreground and background colours into their negatives until it is let go.
+    if (key == GLFW_KEY_I && !(mods & (GLFW_MOD_CONTROL | GLFW_MOD_SHIFT | GLFW_MOD_ALT))) {
+        if (action == GLFW_PRESS && !negativeHeld_) {
+            negativeHeld_ = true;
+            heldColors_ = {fg_, bg_};
+            fg_ = ~fg_ & 0xFFFFFF;
+            bg_ = ~bg_ & 0xFFFFFF;
+            UpdateColors();
+        }
+        return true;
+    }
     // Accelerators, as in PSP.
     const bool ctrl = mods & GLFW_MOD_CONTROL, shift = mods & GLFW_MOD_SHIFT, alt = mods & GLFW_MOD_ALT;
     const bool image = windows_->Active() != nullptr;

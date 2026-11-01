@@ -24,9 +24,10 @@ enum class BlendMode : uint8_t {
     Dodge,
     Burn,
     Exclusion,
+    GrainExtract, // GIMP's: below - layer + 0.5 (the layer's texture taken out of what lies below)
 };
 
-constexpr int kBlendModeCount = 17;
+constexpr int kBlendModeCount = 18;
 
 const char* BlendModeName(BlendMode mode);
 

@@ -26,6 +26,7 @@
 
 #include <functional>
 #include <map>
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -156,6 +157,8 @@ private:
     void ShowRecentColors(bool background);
     void RememberColor(unsigned rgb);
     std::vector<unsigned> recentColors_;
+    bool negativeHeld_ = false; // I held: the colours are their negatives until it is let go
+    std::array<unsigned, 2> heldColors_{}; // the foreground and background before
     bool recentBackground_ = false;
     unsigned ImageColor(unsigned rgb);
     // Editor palette: shows the current HTML, vector or shader layer's source and takes edits into it (after a short pause).

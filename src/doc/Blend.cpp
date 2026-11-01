@@ -73,7 +73,7 @@ float SoftLight(float b, float s)
 const char* BlendModeName(BlendMode mode)
 {
     static const char* names[kBlendModeCount] = {"Normal", "Darken", "Lighten", "Hue", "Saturation", "Color", "Luminance", "Multiply", "Screen",
-        "Dissolve", "Overlay", "Hard Light", "Soft Light", "Difference", "Dodge", "Burn", "Exclusion"};
+        "Dissolve", "Overlay", "Hard Light", "Soft Light", "Difference", "Dodge", "Burn", "Exclusion", "Grain Extract"};
     return names[int(mode)];
 }
 
@@ -92,6 +92,7 @@ Rgb BlendColor(BlendMode mode, const Rgb& b, const Rgb& s)
     case BlendMode::SoftLight: return each(SoftLight);
     case BlendMode::Difference: return each([](float x, float y) { return std::fabs(x - y); });
     case BlendMode::Exclusion: return each([](float x, float y) { return x + y - 2 * x * y; });
+    case BlendMode::GrainExtract: return each([](float x, float y) { return std::clamp(x - y + 0.5f, 0.f, 1.f); });
     case BlendMode::Dodge: return each([](float x, float y) { return x <= 0 ? 0.f : (y >= 1 ? 1.f : std::min(1.f, x / (1 - y))); });
     case BlendMode::Burn: return each([](float x, float y) { return x >= 1 ? 1.f : (y <= 0 ? 0.f : 1 - std::min(1.f, (1 - x) / y)); });
     case BlendMode::Hue: return SetLum(SetSat(s, Sat(b)), Lum(b));

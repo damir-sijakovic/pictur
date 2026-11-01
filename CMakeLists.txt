@@ -71,6 +71,7 @@ add_library(pictur_doc STATIC
     src/doc/Inpaint.cpp
     src/doc/ArtBrush.cpp
     src/doc/OilPaint.cpp
+    src/doc/EdgeEffects.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp

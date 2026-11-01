@@ -187,14 +187,14 @@
     <mi cmd="fx.sharpen.deblur" status="Take a soft photo's blur away, bringing back detail (Richardson-Lucy deconvolution).">De<u>b</u>lur...</mi>
 </div>
 <div class="menu" id="m-fx-edge">
-    <mi cmd="fx.edge.dilate" disabled="1"><u>D</u>ilate</mi>
-    <mi cmd="fx.edge.enhance" disabled="1"><u>E</u>nhance</mi>
-    <mi cmd="fx.edge.enhancemore" disabled="1">E<u>n</u>hance More</mi>
-    <mi cmd="fx.edge.erode" disabled="1">E<u>r</u>ode</mi>
-    <mi cmd="fx.edge.findall" disabled="1"><u>F</u>ind All</mi>
-    <mi cmd="fx.edge.findh" disabled="1">Find <u>H</u>orizontal</mi>
-    <mi cmd="fx.edge.findv" disabled="1">Find <u>V</u>ertical</mi>
-    <mi cmd="fx.edge.trace" disabled="1"><u>T</u>race Contour</mi>
+    <mi cmd="fx.edge.dilate" status="Light areas grow: each pixel the brightest of those around it."><u>D</u>ilate</mi>
+    <mi cmd="fx.edge.enhance" status="Make the edges crisper."><u>E</u>nhance</mi>
+    <mi cmd="fx.edge.enhancemore" status="Make the edges much crisper.">E<u>n</u>hance More</mi>
+    <mi cmd="fx.edge.erode" status="Dark areas grow: each pixel the darkest of those around it.">E<u>r</u>ode</mi>
+    <mi cmd="fx.edge.findall" status="Show the edges, bright on black."><u>F</u>ind All</mi>
+    <mi cmd="fx.edge.findh" status="Show the horizontal edges, bright on black.">Find <u>H</u>orizontal</mi>
+    <mi cmd="fx.edge.findv" status="Show the vertical edges, bright on black.">Find <u>V</u>ertical</mi>
+    <mi cmd="fx.edge.trace" status="Trace thin outlines around areas of strong contrast, on white."><u>T</u>race Contour</mi>
 </div>
 <div class="menu" id="m-fx-noise">
     <mi cmd="fx.noise.add" status="Add random noise (grain) to the image."><u>A</u>dd...</mi>
@@ -464,6 +464,8 @@
     <mi cmd="layer.setblend" mode="14">Dodge</mi>
     <mi cmd="layer.setblend" mode="15">Burn</mi>
     <mi cmd="layer.setblend" mode="16">Exclusion</mi>
+    <sep/>
+    <mi cmd="layer.setblend" mode="17" status="Take the layer's detail out of what lies below (GIMP's Grain Extract): mid grey where they match.">Grain Extract</mi>
 </div>
 
 <div class="menu" id="m-layer-adjust">
