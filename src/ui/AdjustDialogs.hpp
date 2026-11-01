@@ -13,6 +13,7 @@
 #include "doc/Illumination.hpp"
 #include "doc/TextureEffects.hpp"
 #include "doc/Extrude.hpp"
+#include "doc/BevelAdvanced.hpp"
 
 #include <array>
 #include <map>
@@ -139,6 +140,15 @@ private:
     doc::ExtrudeSettings ExtrudeSettings() const;
     void ApplyExtrudePreset(const std::string& name);
     std::string extrudePreset_ = "custom"; // the preset list's value last applied
+    // Bevel Advanced: its profile (edited in the dialog), the point selected and being dragged, the surface's seed.
+    doc::BevelAdvancedSettings BevelAdvancedSettings() const;
+    std::vector<doc::ProfilePoint> bevadvProfile_ = doc::BevelProfile(0);
+    int bevadvSelected_ = -1;
+    bool bevadvDrag_ = false, bevadvOut_ = false;
+    unsigned bevadvSeed_ = 1;
+    std::string bevadvProfileShown_ = "0";
+    void ShowBevadvSelection(); // the Sharp box as the selected point
+    void DragProfile(float x, float y);
     unsigned foreground_ = 0x000000, background_ = 0xFFFFFF;
     unsigned backgroundColor_ = 0xFFFFFF;
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.

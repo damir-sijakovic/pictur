@@ -73,6 +73,7 @@ add_library(pictur_doc STATIC
     src/doc/OilPaint.cpp
     src/doc/EdgeEffects.cpp
     src/doc/Extrude.cpp
+    src/doc/BevelAdvanced.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp

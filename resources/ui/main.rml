@@ -3818,6 +3818,79 @@
     </div>
 </div>
 
+<!-- Effects > 3D Effects > Bevel Advanced: a bevel shaped by an editable profile, with surfaces and coloured light (Pictur's own) -->
+<div class="dialog active adj-dialog" id="dlg-fx-bevadv" style="width: 660px;">
+    <div class="caption"><div class="ctitle">Bevel Advanced</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 528px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 64px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 64px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 152px; width: 210px; height: 322px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Bevel</div></fieldset>
+        <div style="left: 18px; top: 174px;"><u>W</u>idth:</div>
+        <div style="left: 124px; top: 168px;"><div class="numedit" id="ba-width" value="20" min="1" max="200" style="width: 66px;" status="How wide the bevel is (pixels)."/></div>
+        <div style="left: 18px; top: 206px;">H<u>e</u>ight:</div>
+        <div style="left: 124px; top: 200px;"><div class="numedit" id="ba-height" value="50" min="0" max="100" style="width: 66px;" status="How tall the bevel stands."/></div>
+        <div style="left: 18px; top: 238px;">S<u>m</u>oothness:</div>
+        <div style="left: 124px; top: 232px;"><div class="numedit" id="ba-smooth" value="20" min="0" max="100" style="width: 66px;" status="How smooth the bevel is (ridges from a jagged outline smoothed away)."/></div>
+        <div style="left: 18px; top: 270px;"><u>R</u>ound corners:</div>
+        <div style="left: 124px; top: 264px;"><div class="numedit" id="ba-round" value="0" min="0" max="100" style="width: 66px;" status="Rounds the sharp corners of the shape."/></div>
+        <div style="left: 18px; top: 302px;">Placement:</div>
+        <div class="checkrow" style="left: 90px; top: 300px;" status="The bevel built inward from the edge."><input type="radio" class="radio" paint="radio" name="ba-place" value="0" id="ba-place-0" checked=""/><span><u>I</u>nside</span></div>
+        <div class="checkrow" style="left: 90px; top: 322px;" status="The bevel built outward from the edge."><input type="radio" class="radio" paint="radio" name="ba-place" value="1" id="ba-place-1"/><span><u>O</u>utside</span></div>
+        <div style="left: 18px; top: 358px;"><u>D</u>arken deep areas:</div>
+        <div style="left: 124px; top: 352px;"><div class="numedit" id="ba-deep" value="30" min="0" max="100" style="width: 66px;" status="How much the low parts of the bevel are darkened (high: it looks carved)."/></div>
+        <div class="checkrow" style="left: 18px; top: 390px;" status="Darken the flat part inside the bevel."><input type="checkbox" class="checkbox" id="ba-interior"/><span>Shade interio<u>r</u></span></div>
+        <fieldset style="left: 226px; top: 152px; width: 220px; height: 210px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Profile</div></fieldset>
+        <select id="ba-profile" style="left: 236px; top: 168px; width: 200px;" status="Ready-made cross-sections; editing the curve makes your own.">
+            <option value="custom">Custom</option>
+            <option value="0" selected="">Rounded</option>
+            <option value="1">Flat</option>
+            <option value="2">Concave</option>
+            <option value="3">Chamfer Carve</option>
+            <option value="4">Round Carve</option>
+            <option value="5">Ridge</option>
+            <option value="6">Groove</option>
+            <option value="7">Sharp Ridge</option>
+            <option value="8">Sharp Groove</option>
+            <option value="9">Double Round</option>
+            <option value="10">Slope</option>
+        </select>
+        <div id="ba-editor" paint="bevel-profile" style="left: 236px; top: 196px; width: 200px; height: 112px;" status="The bevel's cross-section: click the curve to add a point, drag a point to move it, drag it out of the box to delete it."/>
+        <div style="left: 236px; top: 310px; color: #606060;">&lt;- Interior</div>
+        <div style="left: 380px; top: 310px; color: #606060;">Edge -&gt;</div>
+        <div class="checkrow" style="left: 236px; top: 332px;" status="The selected point meets its neighbours in straight lines."><input type="checkbox" class="checkbox" id="ba-sharp"/><span>S<u>h</u>arp corner</span></div>
+        <div class="button" cmd="adj.bvdelete" style="left: 354px; top: 330px; width: 82px; height: 21px;" status="Delete the selected point.">Delete point</div>
+        <fieldset style="left: 226px; top: 370px; width: 220px; height: 104px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Surface</div></fieldset>
+        <select id="ba-surface" style="left: 236px; top: 386px; width: 100px;" status="A texture on the bevel's surface.">
+            <option value="0" selected="">None</option><option value="1">Pits</option><option value="2">Lumps</option><option value="3">Rough</option>
+        </select>
+        <div class="button" cmd="adj.bvseed" style="left: 346px; top: 385px; width: 90px; height: 21px;" status="A different random pattern for the surface.">New see<u>d</u></div>
+        <div style="left: 236px; top: 420px;">Bump depth:</div>
+        <div style="left: 336px; top: 414px;"><div class="numedit" id="ba-bumpdepth" value="50" min="0" max="100" style="width: 66px;" status="How deep the bumps are."/></div>
+        <div style="left: 236px; top: 448px;">Bump size:</div>
+        <div style="left: 336px; top: 442px;"><div class="numedit" id="ba-bumpsize" value="30" min="0" max="100" style="width: 66px;" status="How big the bumps are."/></div>
+        <fieldset style="left: 454px; top: 152px; width: 198px; height: 322px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Lighting</div></fieldset>
+        <div id="ba-dir-dial" paint="bevel-dial" for="ba-dir" angle="315" style="left: 466px; top: 170px; width: 62px; height: 62px;" status="Click or drag to aim the light."/>
+        <div style="left: 540px; top: 180px;">Dire<u>c</u>tion:</div>
+        <input type="text" class="text" id="ba-dir" value="315" default="315" style="left: 540px; top: 198px; width: 46px; height: 20px;" status="Where the light comes from (degrees clockwise from the top)."/>
+        <div style="left: 464px; top: 250px;">I<u>n</u>clination:</div>
+        <div style="left: 568px; top: 244px;"><div class="numedit" id="ba-incl" value="45" min="1" max="90" style="width: 66px;" status="How high the light stands (90: straight above)."/></div>
+        <div style="left: 464px; top: 282px;">Hi<u>g</u>hlight:</div>
+        <div style="left: 568px; top: 276px;"><div class="numedit" id="ba-hi" value="60" min="0" max="100" style="width: 66px;" status="How bright the shiny highlights are."/></div>
+        <div style="left: 464px; top: 314px;">Highlight si<u>z</u>e:</div>
+        <div style="left: 568px; top: 308px;"><div class="numedit" id="ba-hisize" value="40" min="0" max="100" style="width: 66px;" status="How big the highlights are."/></div>
+        <div style="left: 464px; top: 350px;">Highlight color:</div>
+        <div class="gg-swatch" id="ba-hicolor" style="left: 568px; top: 344px; width: 70px; height: 24px; background-color: #ffffff;" tip="Click to choose the highlights' colour"/>
+        <div style="left: 464px; top: 386px;">Shadow color:</div>
+        <div class="gg-swatch" id="ba-shcolor" style="left: 568px; top: 380px; width: 70px; height: 24px; background-color: #000000;" tip="Click to choose the shadows' colour"/>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 488px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 488px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 488px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 487px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 
