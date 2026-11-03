@@ -310,7 +310,10 @@ select selectbox {
     margin-top: 2px;
     margin-left: -2px;
 }
-select selectbox option { padding: 1px 3px; height: 15px; }
+/* One line each: a long name is cut off rather than wrapping into the next option. */
+select selectbox option { padding: 1px 3px; height: 15px; white-space: nowrap; overflow: hidden; }
+/* The Retouch modes' list is wider than its box, so the long names fit beside the scroll bar. */
+select#opt-retouch selectbox { width: 150px; }
 select selectbox option:hover, select selectbox option:checked:hover { background-color: $selected; color: $selectedtext; }
 
 /* Numeric edit with spin buttons, popup arrow and value bar (PSP "num edit") */

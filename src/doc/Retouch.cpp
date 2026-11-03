@@ -92,7 +92,7 @@ const char* RetouchModeName(RetouchMode mode)
 {
     static const char* names[kRetouchModeCount] = {"Lighten RGB", "Darken RGB", "Soften", "Sharpen", "Emboss", "Smudge", "Push", "Dodge",
         "Burn", "Saturation Up", "Saturation Down", "Lightness Up", "Lightness Down", "Hue Up", "Hue Down", "Saturation To Target",
-        "Lightness To Target", "Hue To Target", "Color To Target"};
+        "Lightness To Target", "Hue To Target", "Color To Target", "Opacity Up", "Opacity Down"};
     return names[std::clamp(int(mode), 0, kRetouchModeCount - 1)];
 }
 
@@ -177,6 +177,14 @@ void RetouchStroke::DabAt(float cx, float cy, size_t copy)
             const Rgba c = filter ? src(x, y) : Source(x, y);
             if (out.a == 0 && !carries && !sampleMerged_)
                 continue; // nothing to adjust on transparent pixels
+            if (mode_ == RetouchMode::OpacityUp || mode_ == RetouchMode::OpacityDown) {
+                // Up to 30 levels a dab, as the other Up and Down modes; a layer without transparency is left alone.
+                if (out.a == 0 || layer.background || layer.lockAlpha)
+                    continue;
+                const int d = int(std::lround(30 * k));
+                out.a = uint8_t(std::clamp(int(out.a) + (mode_ == RetouchMode::OpacityUp ? d : -d), mode_ == RetouchMode::OpacityDown ? 1 : 0, 255));
+                continue;
+            }
             Rgba r = c;
             switch (mode_) {
             case RetouchMode::LightenRgb:
@@ -248,6 +256,8 @@ void RetouchStroke::DabAt(float cx, float cy, size_t copy)
                 r = Mix(c, {Clamp8(t[0] * 255), Clamp8(t[1] * 255), Clamp8(t[2] * 255), c.a}, a);
                 break;
             }
+            case RetouchMode::OpacityUp:
+            case RetouchMode::OpacityDown: break; // above
             }
             out = carries ? r : Rgba{r.r, r.g, r.b, out.a == 0 ? c.a : out.a};
         }

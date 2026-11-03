@@ -29,8 +29,10 @@ enum class RetouchMode {
     LightnessToTarget,
     HueToTarget,
     ColorToTarget,
+    OpacityUp, // the layer's own transparency: more or less opaque (not on fully transparent pixels)
+    OpacityDown,
 };
-constexpr int kRetouchModeCount = 19;
+constexpr int kRetouchModeCount = 21;
 const char* RetouchModeName(RetouchMode mode);
 
 class RetouchStroke {
