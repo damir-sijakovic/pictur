@@ -4168,6 +4168,48 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-clouds" style="width: 660px;">
+    <div class="caption"><div class="ctitle">Cloud Generator</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 396px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 64px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 64px; width: 32px; height: 18px; icon-size: 16;"/>
+        <fieldset style="left: 8px; top: 152px; width: 210px; height: 188px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Clouds</div></fieldset>
+        <div style="left: 18px; top: 176px;">C<u>l</u>ouds:</div>
+        <div style="left: 124px; top: 170px;"><div class="numedit" id="cg-clouds" value="5" min="0" max="100" style="width: 66px;" status="How many clouds."/></div>
+        <div style="left: 18px; top: 208px;">Puffs, f<u>e</u>west:</div>
+        <div style="left: 124px; top: 202px;"><div class="numedit" id="cg-pmin" value="5" min="1" max="100" style="width: 66px;" status="The fewest puffs in a cloud."/></div>
+        <div style="left: 18px; top: 240px;">Puffs, <u>m</u>ost:</div>
+        <div style="left: 124px; top: 234px;"><div class="numedit" id="cg-pmax" value="15" min="1" max="100" style="width: 66px;" status="The most puffs in a cloud."/></div>
+        <div style="left: 18px; top: 272px;">Spr<u>e</u>ad:</div>
+        <div style="left: 124px; top: 266px;"><div class="numedit" id="cg-spread" value="20" min="0" max="200" style="width: 66px;" status="How far a cloud's puffs lie from its middle (percent)."/></div>
+        <div style="left: 18px; top: 304px;">Opaci<u>t</u>y:</div>
+        <div style="left: 124px; top: 298px;"><div class="numedit" id="cg-opacity" value="100" min="0" max="100" style="width: 66px;" status="How opaque the clouds are together (percent)."/></div>
+        <fieldset style="left: 226px; top: 152px; width: 220px; height: 188px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Puffs in 3-D</div></fieldset>
+        <div style="left: 236px; top: 176px;">Puff <u>s</u>ize:</div>
+        <div style="left: 342px; top: 170px;"><div class="numedit" id="cg-size" value="100" min="1" max="1000" style="width: 66px;" status="How big a puff is (percent; 100 is half the area's width)."/></div>
+        <div style="left: 236px; top: 208px;">Si<u>z</u>e, smallest:</div>
+        <div style="left: 342px; top: 202px;"><div class="numedit" id="cg-smin" value="25" min="1" max="500" style="width: 66px;" status="The smallest a puff is drawn (percent of its size)."/></div>
+        <div style="left: 236px; top: 240px;">Size, lar<u>g</u>est:</div>
+        <div style="left: 342px; top: 234px;"><div class="numedit" id="cg-smax" value="125" min="1" max="500" style="width: 66px;" status="The largest a puff is drawn (percent of its size)."/></div>
+        <div style="left: 236px; top: 272px;"><u>D</u>epth:</div>
+        <div style="left: 342px; top: 266px;"><div class="numedit" id="cg-depth" value="100" min="0" max="1000" style="width: 66px;" status="How far puffs lie in front of and behind their cloud."/></div>
+        <div style="left: 236px; top: 304px;">Pers<u>p</u>ective:</div>
+        <div style="left: 342px; top: 298px;"><div class="numedit" id="cg-persp" value="400" min="50" max="5000" style="width: 66px;" status="How far the eye is: smaller makes near puffs bigger."/></div>
+        <fieldset style="left: 454px; top: 152px; width: 198px; height: 188px; margin: 0; padding: 0; box-sizing: border-box;"><div class="legend">Puff</div></fieldset>
+        <div style="left: 464px; top: 176px;">Puff <u>i</u>mage:</div>
+        <select id="cg-image" style="left: 464px; top: 196px; width: 178px;" status="The cloud-puff picture: any image in the clouds folder (transparent around the puff)."/>
+        <div style="left: 464px; top: 240px;">Puff opa<u>c</u>ity:</div>
+        <div style="left: 568px; top: 234px;"><div class="numedit" id="cg-popacity" value="80" min="0" max="100" style="width: 66px;" status="How opaque each puff is (percent)."/></div>
+        <div class="button" cmd="adj.cgseed" style="left: 464px; top: 276px; width: 96px; height: 21px;" status="Scatter the clouds anew.">New see<u>d</u></div>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 358px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 358px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 358px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 357px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- View > Full Screen Preview: the current image alone on black (drawn by the full-preview painter) -->
 <div id="fullpreview" paint="full-preview"><div id="fp-info"></div></div>
 

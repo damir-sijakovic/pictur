@@ -19,6 +19,7 @@
 #include "doc/Glass.hpp"
 #include "doc/PerspectiveShadow.hpp"
 #include "doc/Smoke.hpp"
+#include "doc/Clouds.hpp"
 
 #include <array>
 #include <map>
@@ -162,6 +163,9 @@ private:
     // up for, the handle being dragged (0-3 corners, 4-7 sides top/right/bottom/left, 8 inside) and from where.
     // Smoke: its settings from the controls, the preset list's value last applied, the shape's width (presets are
     // sized to it) and the random seed.
+    // Cloud Generator: its settings from the controls, and the clouds' random seed.
+    doc::CloudSettings CloudSettings() const;
+    unsigned cloudSeed_ = 1;
     doc::SmokeSettings SmokeSettings() const;
     void ApplySmokePreset(int index);
     std::string smokePreset_ = "0";
