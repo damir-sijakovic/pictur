@@ -341,7 +341,15 @@ private:
         doc::IRect touched;              // everything changed since deforming started
         int handle = -1;
         bool shift = false, ctrl = false;
+        bool hidden = false;             // while dragging: off the layer, the GPU draws it on the box; drawn on release
+        int session = 0;                 // which Deform this is (its content's texture belongs to one)
     } deform_;
+    // Deform's drag preview on the GPU: the content as a texture (made once a session), drawn onto the box every
+    // frame, so the drag never waits for the CPU. One left over from an ended session is deleted at the next draw.
+    int deformTexture_ = -1, deformTextureSession_ = -1, deformTextureFlags_ = 0;
+    int deformSessions_ = 0;
+    void HideDeform();
+    void DrawDeformPreview(NVGcontext* vg, const Rect& r, float zoom);
     Rml::Element* cursorCanvas_ = nullptr; // canvas whose cursor is changed: "move" over the selection, "none" for precise cursors
     std::string cursorName_;
     Rml::Vector2f mouse_{};                 // last mouse position (window coordinates)

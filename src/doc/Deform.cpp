@@ -1,7 +1,10 @@
 #include "doc/Deform.hpp"
 
+#include "doc/Filter.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <numbers>
 
 namespace pictur::doc {
@@ -137,8 +140,35 @@ IRect WarpBuffer(const std::vector<Rgba>& src, int srcW, int srcH, int srcX, int
         return true;
     };
 
+    // Bilinear (the Deform tool's preview while dragging) without the general kernel loop, in floats.
+    auto bilinear = [&](float sx, float sy, Rgba& out) -> bool {
+        const int i = int(std::floor(sx)), j = int(std::floor(sy));
+        const float fu = sx - float(i), fv = sy - float(j);
+        float r = 0, g = 0, b = 0, a = 0;
+        const float wt[4] = {(1 - fu) * (1 - fv), fu * (1 - fv), (1 - fu) * fv, fu * fv};
+        for (int k = 0; k < 4; ++k) {
+            const int x = i + (k & 1), y = j + (k >> 1);
+            if (x < inside.x0 || y < inside.y0 || x >= inside.x1 || y >= inside.y1)
+                continue;
+            const Rgba& p = src[size_t(y - srcY) * srcW + (x - srcX)];
+            const float pa = float(p.a) * (1.f / 255) * wt[k];
+            r += float(p.r) * pa, g += float(p.g) * pa, b += float(p.b) * pa, a += pa;
+        }
+        if (a <= 1e-6f)
+            return false;
+        const float inv = 1 / a;
+        out = {uint8_t(std::min(255.f, r * inv + 0.5f)), uint8_t(std::min(255.f, g * inv + 0.5f)), uint8_t(std::min(255.f, b * inv + 0.5f)),
+            uint8_t(std::min(a, 1.f) * 255 + 0.5f)};
+        return true;
+    };
+
+    // Rows in bands across the cores; each band notes what it changed, row by row.
+    std::mutex merge;
     IRect changed;
-    for (int y = box.y0; y < box.y1; ++y)
+    ParallelRows(box.H(), [&](int b0, int b1) {
+    IRect band;
+    for (int y = box.y0 + b0; y < box.y0 + b1; ++y) {
+        int first = box.x1, last = box.x0 - 1;
         for (int x = box.x0; x < box.x1; ++x) {
             // The pixel in destination space, mapped back into the unit square, then the source.
             const double px = x, py = y;
@@ -149,17 +179,29 @@ IRect WarpBuffer(const std::vector<Rgba>& src, int srcW, int srcH, int srcX, int
             if (s < -0.01 || t < -0.01 || s > 1.01 || t > 1.01)
                 continue;
             Rgba c;
-            if (!sample(from.x0 + s * fw, from.y0 + t * fh, c))
+            if (!(quality == WarpQuality::Bilinear ? bilinear(float(from.x0 + s * fw), float(from.y0 + t * fh), c) : sample(from.x0 + s * fw, from.y0 + t * fh, c)) ||
+                c.a == 0)
                 continue;
-            // Over whatever is left of the layer underneath.
+            // Over whatever is left of the layer underneath (onto nothing, or opaque: the sample itself).
             Rgba& d = dst[size_t(y - dstY) * dstW + (x - dstX)];
+            if (c.a == 255 || d.a == 0) {
+                d = c;
+                first = std::min(first, x), last = std::max(last, x);
+                continue;
+            }
             const double ca = c.a / 255.0, da = d.a / 255.0, oa = ca + da * (1 - ca);
             if (oa <= 0)
                 continue;
             auto ch = [&](uint8_t s1, uint8_t d1) { return uint8_t(std::lround((s1 * ca + d1 * da * (1 - ca)) / oa)); };
             d = {ch(c.r, d.r), ch(c.g, d.g), ch(c.b, d.b), uint8_t(std::lround(oa * 255))};
-            changed = changed.Union({x, y, x + 1, y + 1});
+            first = std::min(first, x), last = std::max(last, x);
         }
+        if (last >= first)
+            band = band.Union({first, y, last + 1, y + 1});
+    }
+    const std::lock_guard<std::mutex> lock(merge);
+    changed = changed.Union(band);
+    }, (long long)box.W() * box.H());
     return changed;
 }
 

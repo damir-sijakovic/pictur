@@ -126,6 +126,11 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         return;
     doc::Document& d = *image->doc;
     const std::vector<doc::Rgba>& px = d.Composite();
+    // A Deform preview texture left from a Deform that has ended.
+    if (deformTexture_ >= 0 && (!deform_.image || deform_.session != deformTextureSession_)) {
+        nvgDeleteImage(vg, deformTexture_);
+        deformTexture_ = -1;
+    }
 
     // A different canvas size (crop, undo of a crop) needs new textures.
     if (image->texW != d.Width() || image->texH != d.Height()) {
@@ -1388,8 +1393,8 @@ void CanvasController::OnMouseUp()
         moveLayer_ = -1;
         host_.documentChanged();
     }
-    if (action_ == Action::Deform && DeformQuality() != doc::WarpQuality::Bilinear)
-        RenderDeform(); // the chosen Resize type once the handle is let go
+    if (action_ == Action::Deform && (deform_.hidden || DeformQuality() != doc::WarpQuality::Bilinear))
+        RenderDeform(); // drawn once the handle is let go (hidden while it lagged), in the chosen Resize type
     if ((action_ == Action::CropDraw || action_ == Action::CropMove) && crop_.Empty())
         cropImage_ = nullptr;
     action_ = Action::None;
@@ -2728,6 +2733,7 @@ bool CanvasController::BeginDeform(WindowManager::Image* image)
     }
     deform_ = {};
     deform_.image = image;
+    deform_.session = ++deformSessions_;
     deform_.layer = d.CurrentIndex();
     deform_.original = layer.px;
     if (layer.HasFloatContent()) {
@@ -2776,6 +2782,20 @@ doc::WarpQuality CanvasController::DeformQuality() const
     return doc::WarpQuality(std::clamp(ReadSelect("opt-deformtype", 1), 0, 4));
 }
 
+void CanvasController::HideDeform()
+{
+    // The content off the layer while dragging (the GPU draws it on the box); drawn into it again on release.
+    doc::Document& d = *deform_.image->doc;
+    doc::Layer& layer = d.Layers()[size_t(deform_.layer)];
+    const doc::IRect area = deform_.drawn.Intersect(d.Bounds());
+    for (int y = area.y0; y < area.y1; ++y)
+        std::copy_n(&deform_.cleared[size_t(y) * d.Width() + area.x0], area.W(), &layer.px[size_t(y) * d.Width() + area.x0]);
+    deform_.touched = deform_.touched.Union(area);
+    deform_.drawn = {};
+    deform_.hidden = true;
+    d.Invalidate(area);
+}
+
 void CanvasController::RenderDeform(bool dragging)
 {
     if (!deform_.image)
@@ -2803,6 +2823,7 @@ void CanvasController::RenderDeform(bool dragging)
     doc::WarpBuffer(deform_.source, deform_.srcW, deform_.srcH, deform_.srcX, deform_.srcY, deform_.from, deform_.quad, layer.px,
         d.Width(), d.Height(), 0, 0, area, quality);
     deform_.drawn = now;
+    deform_.hidden = false;
     deform_.touched = deform_.touched.Union(area);
     d.Invalidate(area);
 }
@@ -2920,11 +2941,76 @@ void CanvasController::DragDeform(Rml::Vector2f ip)
         // Keep the pivot in the middle of the box after scaling or distorting.
         deform_.pivot = {(q[0].x + q[1].x + q[2].x + q[3].x) / 4, (q[0].y + q[1].y + q[2].y + q[3].y) / 4};
     }
-    RenderDeform(true);
+    // While dragging the GPU draws the content on the box (DrawDeformPreview); the layer gets it on release.
+    if (!deform_.hidden)
+        HideDeform();
+}
+
+void CanvasController::DrawDeformPreview(NVGcontext* vg, const Rect& r, float zoom)
+{
+    // The content's texture, once a session (and again if the Resize type changes between nearest and smooth).
+    const int flags = DeformQuality() == doc::WarpQuality::Pixel ? NVG_IMAGE_NEAREST : 0;
+    if (deformTexture_ >= 0 && (deformTextureSession_ != deform_.session || deformTextureFlags_ != flags)) {
+        nvgDeleteImage(vg, deformTexture_);
+        deformTexture_ = -1;
+    }
+    if (deformTexture_ < 0 && (deformTextureSession_ != deform_.session || deformTextureFlags_ != flags)) {
+        deformTextureSession_ = deform_.session;
+        deformTextureFlags_ = flags;
+        if (deform_.srcW <= 16384 && deform_.srcH <= 16384) {
+            const int tex = nvgCreateImageRGBA(vg, deform_.srcW, deform_.srcH, flags, reinterpret_cast<const unsigned char*>(deform_.source.data()));
+            deformTexture_ = tex > 0 ? tex : -1;
+        }
+    }
+    if (deformTexture_ < 0)
+        return;
+    doc::Document& d = *deform_.image->doc;
+    const doc::Layer& layer = d.Layers()[size_t(deform_.layer)];
+    if (!layer.visible)
+        return;
+    const doc::Quad& q = deform_.quad;
+    const doc::Mat3 m = doc::SquareToQuad(q);
+    auto at = [&](float u, float v) {
+        const double w = m[6] * u + m[7] * v + m[8];
+        return doc::PointF{r.x + float((m[0] * u + m[1] * v + m[2]) / w) * zoom, r.y + float((m[3] * u + m[4] * v + m[5]) / w) * zoom};
+    };
+    // A parallelogram (moved, turned, scaled, skewed) is one affine piece; a perspective box is drawn in small pieces,
+    // each affine.
+    const bool affine = std::abs(q[0].x + q[2].x - q[1].x - q[3].x) < 0.5f && std::abs(q[0].y + q[2].y - q[1].y - q[3].y) < 0.5f;
+    const int n = affine ? 1 : 24;
+    const doc::IRect& f = deform_.from;
+    const float fw = float(f.W()), fh = float(f.H());
+    nvgSave(vg);
+    // A layer's content stays inside the image; a floating selection's may reach past it.
+    if (!deform_.floating)
+        nvgIntersectScissor(vg, r.x, r.y, float(d.Width()) * zoom, float(d.Height()) * zoom);
+    nvgShapeAntiAlias(vg, affine ? 1 : 0); // pieces drawn without soft edges meet without seams
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            const float u0 = float(i) / float(n), u1 = float(i + 1) / float(n), v0 = float(j) / float(n), v1 = float(j + 1) / float(n);
+            const doc::PointF s00 = at(u0, v0), s10 = at(u1, v0), s01 = at(u0, v1);
+            // The piece's source rectangle (image pixels) onto the screen: its top-left corner and two edges.
+            const float x0 = float(f.x0) + u0 * fw, y0 = float(f.y0) + v0 * fh, cw = (u1 - u0) * fw, ch = (v1 - v0) * fh;
+            const float ax = (s10.x - s00.x) / cw, ay = (s10.y - s00.y) / cw, cx = (s01.x - s00.x) / ch, cy = (s01.y - s00.y) / ch;
+            nvgSave(vg);
+            nvgTransform(vg, ax, ay, cx, cy, s00.x - ax * x0 - cx * y0, s00.y - ay * x0 - cy * y0);
+            // Pieces overlap by half a screen pixel so none shows a gap.
+            const float padX = affine ? 0.f : 0.5f / std::max(1e-3f, std::hypot(ax, ay)), padY = affine ? 0.f : 0.5f / std::max(1e-3f, std::hypot(cx, cy));
+            nvgBeginPath(vg);
+            nvgRect(vg, x0 - padX, y0 - padY, cw + 2 * padX, ch + 2 * padY);
+            nvgFillPaint(vg, nvgImagePattern(vg, float(deform_.srcX), float(deform_.srcY), float(deform_.srcW), float(deform_.srcH), 0, deformTexture_,
+                                 layer.opacity));
+            nvgFill(vg);
+            nvgRestore(vg);
+        }
+    nvgShapeAntiAlias(vg, 1);
+    nvgRestore(vg);
 }
 
 void CanvasController::DrawDeform(NVGcontext* vg, const Rect& r, float zoom)
 {
+    if (deform_.hidden)
+        DrawDeformPreview(vg, r, zoom);
     auto screen = [&](doc::PointF p) { return doc::PointF{r.x + p.x * zoom, r.y + p.y * zoom}; };
     const doc::Quad& q = deform_.quad;
     nvgBeginPath(vg);
@@ -2936,6 +3022,14 @@ void CanvasController::DrawDeform(NVGcontext* vg, const Rect& r, float zoom)
             nvgLineTo(vg, std::floor(p.x) + .5f, std::floor(p.y) + .5f);
     }
     nvgClosePath(vg);
+    if (deform_.hidden && deformTexture_ < 0) {
+        // No texture for the GPU to draw (too big for it): the box's diagonals show where it goes meanwhile.
+        for (int i = 0; i < 2; ++i) {
+            const doc::PointF a = screen(q[size_t(i)]), b = screen(q[size_t(i + 2)]);
+            nvgMoveTo(vg, std::floor(a.x) + .5f, std::floor(a.y) + .5f);
+            nvgLineTo(vg, std::floor(b.x) + .5f, std::floor(b.y) + .5f);
+        }
+    }
     const doc::PointF pv = screen(deform_.pivot);
     const doc::PointF rh{pv.x + std::cos(deform_.angle) * 50.f, pv.y + std::sin(deform_.angle) * 50.f};
     nvgMoveTo(vg, std::floor(pv.x) + .5f, std::floor(pv.y) + .5f);
@@ -2993,8 +3087,8 @@ void CanvasController::ApplyDeform()
             mask[i] = std::max(maskPx[i].a, px[i].a);
         d.SetFloatingContent(deform_.layer, std::move(px), std::move(mask), box.W(), box.H(), box.x0, box.y0);
     } else if (moved && !deform_.floating && !deform_.touched.Empty()) {
-        if (DeformQuality() != doc::WarpQuality::Bilinear)
-            RenderDeform(); // the chosen Resize type, before it is kept
+        if (deform_.hidden || DeformQuality() != doc::WarpQuality::Bilinear)
+            RenderDeform(); // the chosen Resize type (and drawn, if it was hidden), before it is kept
         d.EndEdit("Deform", deform_.touched);
     } else if (deform_.floating && deform_.layer < d.LayerCount()) {
         d.Layers()[size_t(deform_.layer)].px = deform_.original;

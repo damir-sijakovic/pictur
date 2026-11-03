@@ -9,6 +9,10 @@
 
 namespace pictur::doc {
 
+// Rows [0, h) in bands, one band to a thread (as many as there are cores). 'work' (pixels, about): under 200,000 it
+// all runs on this thread; -1 always splits.
+void ParallelRows(int h, const std::function<void(int, int)>& rows, long long work = -1);
+
 // A filter over a width x height buffer, in place.
 using AreaFn = std::function<void(std::vector<Rgba>& px, int width, int height)>;
 

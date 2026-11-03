@@ -1,6 +1,7 @@
 #include "doc/Document.hpp"
 
 #include "app/Platform.hpp"
+#include "doc/Filter.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/JxlFile.hpp"
 #include "doc/Palette.hpp"
@@ -252,7 +253,9 @@ const std::vector<Rgba>& Document::Composite()
             std::copy_n(&only->Colors()[size_t(y) * width_ + r.x0], r.W(), &composite_[size_t(y) * width_ + r.x0]);
         return composite_;
     }
-    for (int y = r.y0; y < r.y1; ++y) {
+    // Rows in bands across the cores (each pixel depends only on the layers' pixels there).
+    ParallelRows(r.H(), [&](int b0, int b1) {
+    for (int y = r.y0 + b0; y < r.y0 + b1; ++y) {
         for (int x = r.x0; x < r.x1; ++x) {
             const size_t i = size_t(y) * width_ + x;
             std::array<float, 3> c{0, 0, 0}; // straight colour 0..1
@@ -290,6 +293,7 @@ const std::vector<Rgba>& Document::Composite()
             composite_[i] = {q(c[0]), q(c[1]), q(c[2]), q(ca)};
         }
     }
+    }, (long long)r.W() * r.H());
     return composite_;
 }
 

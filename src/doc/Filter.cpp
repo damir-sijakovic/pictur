@@ -14,20 +14,20 @@
 
 namespace pictur::doc {
 
-namespace {
-
-// Rows [0, h) in bands, one band to a thread.
-void ParallelRows(int h, const std::function<void(int, int)>& rows)
+void ParallelRows(int h, const std::function<void(int, int)>& rows, long long work)
 {
-    const int threads = std::clamp(int(std::thread::hardware_concurrency()), 1, std::max(1, h / 8));
+    // Small jobs on this thread: starting threads costs more than they save.
+    const int threads = work >= 0 && work < 200'000 ? 1 : std::clamp(int(std::thread::hardware_concurrency()), 1, std::max(1, h / 8));
+    if (threads == 1) {
+        rows(0, h);
+        return;
+    }
     std::vector<std::thread> pool;
     for (int t = 0; t < threads; ++t)
         pool.emplace_back(rows, h * t / threads, h * (t + 1) / threads);
     for (std::thread& t : pool)
         t.join();
 }
-
-} // namespace
 
 namespace {
 
