@@ -372,6 +372,7 @@ TubeStroke::TubeStroke(Document& doc, const Tube& tube, int scale, int step, Tub
       color_(color), rng_(seed), area_(doc.EditArea())
 {
     cells_.resize(size_t(tube.count));
+    spans_.resize(size_t(tube.count));
 }
 
 const PatternImage& TubeStroke::Cell(int index)
@@ -388,6 +389,17 @@ const PatternImage& TubeStroke::Cell(int index)
             for (int x = 0; x < cw; ++x)
                 raw.px[size_t(y) * cw + x] = tube_.sheet.px[size_t(cy + y) * tube_.sheet.width + cx + x];
         cell = ScalePattern(raw, scale_);
+        std::vector<std::pair<int, int>>& spans = spans_[size_t(index)];
+        spans.assign(size_t(cell.height), {0, 0});
+        for (int y = 0; y < cell.height; ++y) {
+            const Rgba* row = &cell.px[size_t(y) * cell.width];
+            int x0 = 0, x1 = cell.width;
+            while (x0 < x1 && row[x0].a == 0)
+                ++x0;
+            while (x1 > x0 && row[x1 - 1].a == 0)
+                --x1;
+            spans[size_t(y)] = {x0, x1};
+        }
     }
     return cell;
 }
@@ -431,20 +443,36 @@ void TubeStroke::Place(float x, float y, float dirX, float dirY, float speed)
 void TubeStroke::PlaceAt(int index, float x, float y)
 {
     const PatternImage& cell = Cell(index);
+    const std::vector<std::pair<int, int>>& spans = spans_[size_t(index)];
     // The cell is centred on the point and drawn over the layer.
     const int left = int(std::lround(x - cell.width / 2.f)), top = int(std::lround(y - cell.height / 2.f));
     const IRect box = IRect{left, top, left + cell.width, top + cell.height}.Intersect(area_);
     Layer& layer = doc_.Current();
     const int w = doc_.Width();
-    for (int py = box.y0; py < box.y1; ++py)
-        for (int px = box.x0; px < box.x1; ++px) {
-            Rgba s = cell.px[size_t(py - top) * cell.width + (px - left)];
+    const bool selection = doc_.HasSelection();
+    for (int py = box.y0; py < box.y1; ++py) {
+        // Only the row's visible pixels (a big round cell has wide transparent corners).
+        const auto [s0, s1] = spans[size_t(py - top)];
+        const int x0 = std::max(box.x0, left + s0), x1 = std::min(box.x1, left + s1);
+        const Rgba* src = &cell.px[size_t(py - top) * cell.width - left];
+        Rgba* dst = &layer.px[size_t(py) * w];
+        for (int px = x0; px < x1; ++px) {
+            Rgba s = src[px];
             if (tube_.mask)
                 s = {color_.r, color_.g, color_.b, s.a};
-            const float k = s.a / 255.f * (doc_.SelectionAt(px, py) / 255.f);
+            const uint8_t sel = selection ? doc_.SelectionAt(px, py) : uint8_t(255);
+            Rgba& d = dst[px];
+            // Fully covered: the blends below give the cell's own pixel exactly (keeping a locked alpha).
+            if (s.a == 255 && sel == 255) {
+                if (!layer.lockAlpha)
+                    d = s;
+                else if (d.a != 0)
+                    d = {s.r, s.g, s.b, d.a};
+                continue;
+            }
+            const float k = s.a / 255.f * (sel / 255.f);
             if (k <= 0)
                 continue;
-            Rgba& d = layer.px[size_t(py) * w + px];
             if (layer.lockAlpha) {
                 if (d.a == 0)
                     continue;
@@ -456,6 +484,7 @@ void TubeStroke::PlaceAt(int index, float x, float y)
             auto ch = [&](uint8_t a, uint8_t b) { return uint8_t(std::lround((a * k + b * da * (1 - k)) / oa)); };
             d = {ch(s.r, d.r), ch(s.g, d.g), ch(s.b, d.b), layer.background ? uint8_t(255) : uint8_t(std::lround(oa * 255))};
         }
+    }
     changed_ = changed_.Union(box);
     doc_.Invalidate(box);
 }

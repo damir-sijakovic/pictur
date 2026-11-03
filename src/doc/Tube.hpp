@@ -65,6 +65,8 @@ private:
     TubeSelection selection_;
     Rgba color_;
     std::vector<PatternImage> cells_; // scaled, made on first use
+    // Each scaled cell's rows: where its visible (not fully transparent) pixels start and end, so a dab skips the rest.
+    std::vector<std::vector<std::pair<int, int>>> spans_;
     std::minstd_rand rng_;
     float lastX_ = 0, lastY_ = 0, travelled_ = 0, gap_ = 0;
     double lastTime_ = 0;
