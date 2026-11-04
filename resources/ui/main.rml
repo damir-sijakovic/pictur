@@ -2431,6 +2431,9 @@
     <div class="fly-btn" kind="none" icon="ban" tip="Null"/>
 </div>
 
+<!-- Tool group flyout: the other tools of a toolbar button's group (from its corner triangle) -->
+<div id="tool-flyout"></div>
+
 <!-- Textures flyout: a texture or null for a Textures swatch -->
 <div id="texture-flyout">
     <div class="fly-btn" kind="texture" icon="texture" tip="Texture"/>

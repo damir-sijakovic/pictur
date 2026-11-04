@@ -88,7 +88,14 @@ btn[disabled] { text-emboss: disabled; bevel: none; pattern: none; }
     align-items: center;
 }
 #toolstrip .grip { width: 23px; height: 6px; bevel: grip-h; margin: 1px 0 3px 0; }
-#toolstrip btn { margin-bottom: 0; }
+#toolstrip btn { margin-bottom: 0; position: relative; }
+/* A group's button: a small triangle in its top-right corner opens the group's other tools. */
+#toolstrip btn .tool-arrow { position: absolute; right: 0px; top: 0px; width: 6px; height: 6px; }
+#tool-flyout { position: absolute; display: none; flex-direction: row; bevel: raised; background-color: $face; padding: 2px; z-index: 1700; }
+#tool-flyout.shown { display: flex; }
+#tool-flyout .tool-fly { width: 24px; height: 24px; icon-size: 16; color: $text; }
+#tool-flyout .tool-fly:hover { bevel: raised; }
+#tool-flyout .tool-fly.sel { bevel: thin-sunken; pattern: dither; }
 
 #workspace {
     flex: 1;

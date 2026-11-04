@@ -45,6 +45,12 @@ public:
 
     void BuildToolStrip();
     void Select(const std::string& toolId);
+    // Toolbar groups: one button for several tools, showing the one last chosen; the triangle in its corner opens a
+    // row of the others beside it.
+    static const std::vector<std::vector<std::string>>& ToolGroups();
+    void OpenToolFlyout(Rml::Element* button);
+    void CloseToolFlyout();
+    bool ToolFlyoutOpen() const { return toolFlyout_; }
     const Tool& Current() const { return *current_; }
     const CursorOptions& Cursor() const { return cursor_; }
     // The tubes in resources/tubes (set by App before the options are built).
@@ -92,6 +98,11 @@ public:
     static void SetNumEditNumber(Rml::Element* numedit, double value);
 
 private:
+    static int GroupOf(const std::string& toolId); // -1: not in a group
+    void ShowGroupButton(int group);
+    std::map<int, std::string> groupTool_; // each group's tool shown on its button
+    bool toolFlyout_ = false;
+
     std::string OptionsRml(const Tool& tool) const;
     void ShowTab(const std::string& tab);
     void SwitchRetouchMode();

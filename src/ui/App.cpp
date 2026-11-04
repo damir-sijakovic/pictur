@@ -3495,6 +3495,16 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // A toolbar group's button right-clicked: its row of tools, as from its corner triangle.
+    if (event.GetParameter<int>("button", 0) == 1)
+        if (Rml::Element* btn = ClosestClass(target, "tool"); btn && btn->HasAttribute("group")) {
+            const bool open = tools_->ToolFlyoutOpen();
+            tools_->CloseToolFlyout();
+            if (!open)
+                tools_->OpenToolFlyout(btn);
+            event.StopPropagation();
+            return;
+        }
     // Recent Colors: a colour chosen for the swatch it was opened from, as a solid colour.
     if (TopDialog() == "dlg-recent") {
         if (Rml::Element* swatch = ClosestClass(target, "rc-swatch"); swatch && swatch->HasAttribute("rgb")) {
@@ -3725,6 +3735,22 @@ void App::OnClick(Rml::Event& event)
     }
     if (TopDialog() == "dlg-file" && files_->OnClick(event)) {
         event.StopPropagation();
+        return;
+    }
+    // Tool groups: a tool chosen from the row, the row opened from a button's corner triangle (or closed again).
+    if (tools_->ToolFlyoutOpen()) {
+        if (Rml::Element* fly = ClosestClass(target, "tool-fly")) {
+            tools_->CloseToolFlyout();
+            tools_->Select(Attr(fly, "tool"));
+            canvas_->ToolChanged();
+            return;
+        }
+        tools_->CloseToolFlyout();
+        if (ClosestClass(target, "tool-arrow"))
+            return;
+    }
+    if (Rml::Element* arrow = ClosestClass(target, "tool-arrow")) {
+        tools_->OpenToolFlyout(ClosestClass(arrow, "tool"));
         return;
     }
     if (Rml::Element* toolBtn = ClosestClass(target, "tool")) {

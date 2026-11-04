@@ -105,15 +105,100 @@ const std::vector<Tool>& ToolOptions::Tools()
 
 ToolOptions::ToolOptions(Rml::ElementDocument* doc) : doc_(doc) {}
 
+const std::vector<std::vector<std::string>>& ToolOptions::ToolGroups()
+{
+    // The selection tools, the brushes that paint colour, and the tools that add text, lines and shapes.
+    static const std::vector<std::vector<std::string>> groups = {
+        {"selection", "freehand", "magicwand"},
+        {"paintbrush", "airbrush", "oilbrush", "artbrush", "inkbrush"},
+        {"text", "draw", "shapes"},
+    };
+    return groups;
+}
+
+int ToolOptions::GroupOf(const std::string& toolId)
+{
+    const auto& groups = ToolGroups();
+    for (size_t g = 0; g < groups.size(); ++g)
+        if (std::find(groups[g].begin(), groups[g].end(), toolId) != groups[g].end())
+            return int(g);
+    return -1;
+}
+
 void ToolOptions::BuildToolStrip()
 {
     Rml::Element* strip = doc_->GetElementById("toolstrip");
     if (!strip)
         return;
+    // A group's button stands where its first tool is listed, showing the tool last chosen from it.
+    const auto& groups = ToolGroups();
+    for (size_t g = 0; g < groups.size(); ++g) {
+        const std::string saved = Db().Get("toolgroup." + std::to_string(g), groups[g].front());
+        groupTool_[int(g)] = GroupOf(saved) == int(g) ? saved : groups[g].front();
+    }
     std::string rml = R"(<div class="grip"/>)";
-    for (const Tool& t : Tools())
-        rml += std::format(R"(<btn class="tool" tool="{}" icon="{}" tip="{}" status="{}"/>)", t.id, t.icon, t.name, Escape(t.status));
+    std::vector<bool> placed(groups.size(), false);
+    for (const Tool& t : Tools()) {
+        const int g = GroupOf(t.id);
+        if (g < 0) {
+            rml += std::format(R"(<btn class="tool" tool="{}" icon="{}" tip="{}" status="{}"/>)", t.id, t.icon, t.name, Escape(t.status));
+            continue;
+        }
+        if (placed[size_t(g)])
+            continue;
+        placed[size_t(g)] = true;
+        rml += std::format(R"(<btn class="tool" group="{}"><div class="tool-arrow" paint="corner-arrow" tip="More tools"/></btn>)", g);
+    }
     strip->SetInnerRML(rml);
+    for (size_t g = 0; g < groups.size(); ++g)
+        ShowGroupButton(int(g));
+}
+
+void ToolOptions::ShowGroupButton(int group)
+{
+    Rml::ElementList buttons;
+    doc_->GetElementsByClassName(buttons, "tool");
+    for (Rml::Element* b : buttons) {
+        if (!b->HasAttribute("group") || b->GetAttribute<int>("group", -1) != group)
+            continue;
+        for (const Tool& t : Tools())
+            if (t.id == groupTool_[group]) {
+                b->SetAttribute("tool", std::string(t.id));
+                b->SetAttribute("icon", std::string(t.icon));
+                b->SetAttribute("tip", std::string(t.name));
+                b->SetAttribute("status", std::string(t.status));
+            }
+    }
+}
+
+void ToolOptions::OpenToolFlyout(Rml::Element* button)
+{
+    Rml::Element* flyout = doc_->GetElementById("tool-flyout");
+    if (!flyout || !button || !button->HasAttribute("group"))
+        return;
+    const int group = button->GetAttribute<int>("group", -1);
+    if (group < 0 || group >= int(ToolGroups().size()))
+        return;
+    // The group's tools in a row beside the button, the one shown marked.
+    std::string rml;
+    for (const std::string& id : ToolGroups()[size_t(group)])
+        for (const Tool& t : Tools())
+            if (t.id == id)
+                rml += std::format(R"(<div class="tool-fly{}" tool="{}" icon="{}" tip="{}" status="{}"/>)", id == groupTool_[group] ? " sel" : "", t.id,
+                    t.icon, t.name, Escape(t.status));
+    flyout->SetInnerRML(rml);
+    const Rml::Vector2f p = Pos(button), s = Size(button);
+    SetPx(flyout, "left", p.x + s.x + 3);
+    SetPx(flyout, "top", p.y - 2);
+    flyout->SetClass("shown", true);
+    toolFlyout_ = true;
+}
+
+void ToolOptions::CloseToolFlyout()
+{
+    toolFlyout_ = false;
+    if (Rml::Element* flyout = doc_->GetElementById("tool-flyout"))
+        flyout->SetClass("shown", false);
 }
 
 void ToolOptions::Select(const std::string& toolId)
@@ -127,6 +212,12 @@ void ToolOptions::Select(const std::string& toolId)
     if (current_)
         Capture();
     current_ = tool;
+    // A grouped tool becomes its group's button's (remembered for next time).
+    if (const int g = GroupOf(toolId); g >= 0 && groupTool_[g] != toolId) {
+        groupTool_[g] = toolId;
+        Db().Set("toolgroup." + std::to_string(g), toolId);
+        ShowGroupButton(g);
+    }
 
     Rml::ElementList buttons;
     doc_->GetElementsByClassName(buttons, "tool");
