@@ -20,6 +20,8 @@
 #include "doc/PerspectiveShadow.hpp"
 #include "doc/Smoke.hpp"
 #include "doc/Clouds.hpp"
+#include "doc/Landscape.hpp"
+#include "doc/Wood.hpp"
 
 #include <array>
 #include <map>
@@ -164,6 +166,11 @@ private:
     // Smoke: its settings from the controls, the preset list's value last applied, the shape's width (presets are
     // sized to it) and the random seed.
     // Cloud Generator: its settings from the controls, and the clouds' random seed.
+    // Wood: its settings from the controls, and the preset list's value last applied.
+    doc::WoodSettings WoodSettings() const;
+    void ApplyWoodPreset(int index);
+    std::string woodPreset_ = "0";
+    doc::LandscapeSettings LandscapeSettings() const;
     doc::CloudSettings CloudSettings() const;
     unsigned cloudSeed_ = 1;
     doc::SmokeSettings SmokeSettings() const;

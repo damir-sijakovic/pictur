@@ -277,6 +277,7 @@
 </div>
 <div class="menu" id="m-fx-illum">
     <mi cmd="fx.illum.clouds" status="Paint clouds made of a cloud-puff image scattered in 3-D (images in the clouds folder).">Clou<u>d</u> Generator...</mi>
+    <mi cmd="fx.illum.landscape" status="Paint an alien landscape: sky, stars, suns, meteors and layered mountains (after Frank Force).">La<u>n</u>dscape Generator...</mi>
     <mi cmd="fx.illum.gglow" status="A glow coloured by a gradient around the shape: outside, inside or both, with soft corners and lumps.">Gradient <u>G</u>low...</mi>
     <mi cmd="fx.illum.lights" status="Darken the picture and light it with up to five spotlights."><u>L</u>ights...</mi>
     <mi cmd="fx.illum.smoke" status="Smoke rising from the shape: wispy tendrils or billowing clouds, coloured and lit.">Sm<u>o</u>ke...</mi>
@@ -305,6 +306,7 @@
     <mi cmd="fx.tex.texture" status="Give the picture the relief of a texture.">Te<u>x</u>ture...</mi>
     <mi cmd="fx.tex.tiles" status="Lay the picture on raised tiles.">T<u>i</u>les...</mi>
     <mi cmd="fx.tex.weave" status="Weave the picture into strands."><u>W</u>eave...</mi>
+    <mi cmd="fx.tex.wood" status="Paint sawn wood: growth rings, knots, grain and planks, in many woods.">Woo<u>d</u>...</mi>
 </div>
 
 <!-- ============ Colors ============ -->
