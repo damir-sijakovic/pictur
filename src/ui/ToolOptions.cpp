@@ -92,6 +92,8 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
         {"oilbrush", "Oil Brush", "palette", "Paint with wet oil paint: the bristles lay it and push it around, colours mix as paint does.", ToolKind::OilBrush},
         {"artbrush", "Art Brush", "boom", "Paint with generative brushes: sketchy, shaded, fur, web, ribbon, crayon, ink, marker...", ToolKind::ArtBrush},
+        // After Atrament (Jakub Fiala, MIT): a smoothed pen whose line swells with speed.
+        {"inkbrush", "Ink Brush", "ink-pen", "Draw with a smooth ink pen: the line swells as you move faster. Right button: the background color.", ToolKind::InkBrush},
         {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill},
         {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
         {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw},
@@ -449,6 +451,12 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Num("opt-size", "Size:", 30, 4, 200) + Num("opt-bristles", "Bristles:", 50, 10, 100)) +
             Row(Num("opt-pressure", "Pressure:", 50, 0, 100) + Num("opt-wetness", "Wetness:", 60, 0, 100)) +
             Row(Num("opt-relief", "Relief:", 50, 0, 100) + Num("opt-oilopacity", "Opacity:", 80, 0, 100)) + R"(<div style="height: 8px;"/>)";
+        break;
+    case ToolKind::InkBrush:
+        // Atrament's settings: thickness, smoothing (0.10..2.00, shown in hundredths) and adaptive stroke; and Pictur's.
+        page = Row(Num("opt-inkweight", "Thickness:", 2, 1, 200) + Num("opt-inksmooth", "Smoothing:", 85, 10, 200)) +
+            Row(Num("opt-opacity", "Opacity:", 100, 1, 100) + Combo("opt-inkmode", "Mode:", {"Draw", "Erase"}, 0, 80)) +
+            Row(Check("opt-inkadaptive", "Adaptive stroke (swells with speed)", true)) + R"(<div style="height: 40px;"/>)";
         break;
     case ToolKind::ArtBrush: {
         // The brush type, its size (how far its marks reach and how wide) and opacity.

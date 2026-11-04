@@ -403,6 +403,7 @@ void CanvasController::ReleaseTexture(NVGcontext* vg, WindowManager::Image* imag
         retouch_.reset();
         tube_.reset();
         art_.reset();
+        ink_.reset();
         oil_.reset();
         target_ = nullptr;
     }
@@ -817,7 +818,7 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
 
     // HTML and vector layers' pixels come from their markup: no painting on them.
     static const char* const kPixelTools[] = {"deform", "mover", "paintbrush", "clone", "replacer", "retouch", "scratch", "eraser", "tube",
-        "airbrush", "artbrush", "oilbrush", "fill"};
+        "airbrush", "artbrush", "oilbrush", "inkbrush", "fill"};
     if (d.Current().kind != doc::LayerKind::Raster && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
         const doc::LayerKind kind = d.Current().kind;
         host_.status(std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
@@ -1103,6 +1104,28 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
         action_ = Action::Stroke;
         return true;
     }
+    if (id == "inkbrush") {
+        // The left button inks with the foreground colour, the right with the background; Erase takes paint away
+        // (on the Background layer, which has no transparency, it paints the background colour).
+        doc::InkSettings s;
+        s.weight = float(ReadNum("opt-inkweight", 2));
+        s.smoothing = float(ReadNum("opt-inksmooth", 85)) / 100;
+        s.adaptive = ReadCheck("opt-inkadaptive", true);
+        s.opacity = ReadNum("opt-opacity", 100);
+        s.erase = ReadSelect("opt-inkmode", 0) == 1;
+        s.color = doc::Rgba::FromRgb(rightButton_ ? host_.background() : host_.foreground());
+        if (s.erase && d.Current().background) {
+            s.erase = false;
+            s.color = doc::Rgba::FromRgb(host_.background());
+        }
+        s.zoom = image->zoom;
+        d.BeginEdit();
+        ink_ = std::make_unique<doc::InkStroke>(d, s);
+        strokeName_ = s.erase ? "Ink Brush - Erase" : "Ink Brush";
+        ink_->MoveTo(startImage_.x, startImage_.y);
+        action_ = Action::Stroke;
+        return true;
+    }
     if (id == "artbrush") {
         // The left button paints the foreground colour, the right the background; Squares fill with the other.
         doc::ArtBrushSettings s;
@@ -1304,6 +1327,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
             tube_->LineTo(ip.x, ip.y, now_);
         if (art_)
             art_->LineTo(ip.x, ip.y);
+        if (ink_)
+            ink_->LineTo(ip.x, ip.y);
         if (oil_)
             oil_->LineTo(ip.x, ip.y);
         if (oilGpu_)
@@ -1326,20 +1351,24 @@ void CanvasController::OnMouseUp()
         oilGpu_ = false;
         host_.documentChanged();
     }
-    if ((stroke_ || retouch_ || tube_ || art_ || oil_) && target_) {
+    if ((stroke_ || retouch_ || tube_ || art_ || oil_ || ink_) && target_) {
         strokeEndImage_ = target_;
         strokeEnd_ = lastImage_;
         if (oil_)
             oil_->Finish(); // the paint settles before the step is recorded
+        if (ink_)
+            ink_->Finish(); // the pen's last step towards the mouse
         target_->doc->EndEdit(strokeName_, stroke_   ? stroke_->Changed()
                                             : retouch_ ? retouch_->Changed()
                                             : tube_    ? tube_->Changed()
                                             : art_     ? art_->Changed()
+                                            : ink_     ? ink_->Changed()
                                                        : oil_->Changed());
         stroke_.reset();
         retouch_.reset();
         tube_.reset();
         art_.reset();
+        ink_.reset();
         oil_.reset();
         host_.documentChanged();
     }

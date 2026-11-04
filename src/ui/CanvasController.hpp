@@ -4,6 +4,7 @@
 // Draws image windows' canvases and runs the painting and selection tools on them.
 
 #include "doc/Deform.hpp"
+#include "doc/InkBrush.hpp"
 #include "doc/Paint.hpp"
 #include "doc/Retouch.hpp"
 #include "doc/Tube.hpp"
@@ -279,6 +280,7 @@ private:
     std::unique_ptr<doc::RetouchStroke> retouch_;
     std::unique_ptr<doc::TubeStroke> tube_;
     std::unique_ptr<doc::ArtStroke> art_; // Art Brush
+    std::unique_ptr<doc::InkStroke> ink_; // Ink Brush
     std::unique_ptr<doc::OilStroke> oil_; // Oil Brush (Simple)
     bool oilGpu_ = false;                 // Oil Brush (Advanced, gpu::Oil...) painting
     std::string strokeName_;

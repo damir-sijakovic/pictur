@@ -70,6 +70,7 @@ add_library(pictur_doc STATIC
     src/doc/PhotoFix.cpp
     src/doc/Inpaint.cpp
     src/doc/ArtBrush.cpp
+    src/doc/InkBrush.cpp
     src/doc/OilPaint.cpp
     src/doc/EdgeEffects.cpp
     src/doc/Extrude.cpp
