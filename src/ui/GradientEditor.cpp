@@ -586,15 +586,16 @@ bool GradientEditor::ValidName(const std::string& name)
 void GradientEditor::SaveToFile(const Entry& e)
 {
     const std::filesystem::path path = std::filesystem::path(dir_) / (e.name + ".gradient");
+    std::error_code ec;
+    std::filesystem::create_directories(dir_, ec); // the user's gradients folder, made when first needed
     std::ofstream out(path);
     out << doc::WriteGradientDef(e.name, e.def);
     if (!out) {
         host_.error(std::format("Could not save {}.", path.string()));
         return;
     }
-    // An edited GIMP preset becomes a Pictur gradient.
-    std::error_code ec;
-    if (!e.file.empty() && std::filesystem::path(e.file) != path)
+    // An edited GIMP preset of the user's becomes a Pictur gradient (Pictur's own presets stay: the user's copy wins).
+    if (!e.file.empty() && std::filesystem::path(e.file) != path && std::filesystem::path(e.file).parent_path() == std::filesystem::path(dir_))
         std::filesystem::remove(e.file, ec);
 }
 
@@ -671,6 +672,7 @@ void GradientEditor::Import()
         for (int i = 2; taken(name); ++i)
             name = stem + " " + std::to_string(i);
         std::error_code ec;
+        std::filesystem::create_directories(dir_, ec);
         std::filesystem::copy_file(from, std::filesystem::path(dir_) / (name + ext), ec);
         if (ec) {
             host_.error(std::format("Could not import {}.", path));

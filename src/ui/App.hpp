@@ -269,7 +269,8 @@ private:
     float previewZoom_ = 1;
     Rml::Vector2f previewCenter_{};    // image point shown at the middle of the screen
     Rml::Vector2f previewDragFrom_{};  // mouse position at the last drag step // Select Color From Palette is for the background colour
-    std::string tubeDir_;
+    std::string tubeDir_;               // the user's tubes folder: imported tubes and saved settings go here
+    std::vector<std::string> tubeDirs_; // where tubes are read from (the user's folder first)
     void LoadTubes();  // reads resources/tubes into the Picture Tube list
     void ImportTube(); // Import .tub file: converts a Paint Shop Pro tube into resources/tubes
     // Colors > Decrease Color Depth > 2 Colors.

@@ -78,8 +78,11 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
 {
     renderer_ = &renderer;
     resourceDir_ = resourceDir;
-    // Text's fonts: pictur.conf's font_dir and Pictur's own, scanned while the window opens.
-    Fonts().AddFolder(resourceDir + "/fonts");
+    // Text's fonts: pictur.conf's font_dir and Pictur's own (and the user's fonts folder beside pictur.conf), scanned while
+    // the window opens. Every kind of resource is read from the user's folder too (see platform::ResourceDirs): an
+    // AppImage's own folders cannot be added to.
+    for (const std::string& dir : platform::ResourceDirs(resourceDir, "fonts"))
+        Fonts().AddFolder(dir);
     Fonts().ScanSoon();
     // The colour scheme chosen in Preferences > Color Scheme (Standard when none), before anything is laid out.
     if (auto colors = Db().Get("colorscheme.colors"))
@@ -120,10 +123,11 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     windows_->onClosing = [this](WindowManager::Image* image) { canvas_->ReleaseTexture(renderer_->Vg(), image); };
 
     tools_ = std::make_unique<ToolOptions>(doc_);
-    tubeDir_ = resourceDir + "/tubes";
+    tubeDir_ = platform::UserResourceDir("tubes");
+    tubeDirs_ = platform::ResourceDirs(resourceDir, "tubes");
     LoadTubes();
-    // Preset Shapes: the SVG files in resources/shapes.
-    shapes_ = std::make_unique<ShapeLibrary>(resourceDir + "/shapes");
+    // Preset Shapes: the SVG files in resources/shapes (and the user's shapes folder).
+    shapes_ = std::make_unique<ShapeLibrary>(platform::ResourceDirs(resourceDir, "shapes"));
     shapes_->Load();
     {
         std::vector<std::string> names;
@@ -166,7 +170,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     canvas_ = std::make_unique<CanvasController>(doc_, *windows_, *tools_, std::move(host));
     files_ = std::make_unique<FileDialog>(doc_);
     colors_ = std::make_unique<ColorDialog>(doc_);
-    styles_ = std::make_unique<StylePalette>(doc_, resourceDir + "/patterns", resourceDir + "/gradients", resourceDir + "/textures",
+    styles_ = std::make_unique<StylePalette>(doc_, platform::ResourceDirs(resourceDir, "patterns"), platform::ResourceDirs(resourceDir, "gradients"),
+        platform::ResourceDirs(resourceDir, "textures"), platform::UserResourceDir("gradients"),
         [this] { return std::pair{ImageColor(fg_), ImageColor(bg_)}; });
     styles_->RegisterPainters(renderer);
     {
@@ -215,16 +220,17 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     imageDialogs_ = std::make_unique<ImageDialogs>(doc_);
     adjust_ = std::make_unique<AdjustDialogs>(doc_);
     adjust_->RegisterPainters(renderer);
-    adjust_->SetPaletteDir(resourceDir + "/palettes");
-    adjust_->SetImageDirs(resourceDir + "/patterns", resourceDir + "/textures");
-    adjust_->SetGradientDir(resourceDir + "/gradients");
+    adjust_->SetPaletteDirs(platform::ResourceDirs(resourceDir, "palettes"));
+    adjust_->SetImageDirs(platform::ResourceDirs(resourceDir, "patterns"), platform::ResourceDirs(resourceDir, "textures"));
+    adjust_->SetGradientDirs(platform::ResourceDirs(resourceDir, "gradients"));
+    adjust_->SetGeneratorDirs(platform::ResourceDirs(resourceDir, "clouds"), platform::ResourceDirs(resourceDir, "reflections"));
     adjust_->SetPresetDirs(resourceDir + "/presets/bevel", (fs::path(Db().Path()).parent_path() / "presets" / "bevel").string());
     palettes_ = std::make_unique<PaletteDialogs>(doc_, [this] { return ActiveDocument(); });
     palettes_->RegisterPainters(renderer);
     // Colour schemes: Pictur's own, and the user's beside pictur.db.
     colorScheme_ = std::make_unique<ColorSchemeDialog>(doc_, resourceDir + "/schemes", (fs::path(Db().Path()).parent_path() / "schemes").string());
     colorScheme_->RegisterPainters(renderer);
-    swatches_ = std::make_unique<SwatchPalette>(doc_, resourceDir + "/palettes");
+    swatches_ = std::make_unique<SwatchPalette>(doc_, platform::ResourceDirs(resourceDir, "palettes"));
     swatches_->RegisterPainters(renderer);
     histogram_ = std::make_unique<HistogramPalette>(doc_);
     histogram_->RegisterPainters(renderer);
@@ -883,8 +889,14 @@ void App::LoadTubes()
     tubeFiles_.clear();
     std::vector<TubeChoice> choices;
     std::error_code ec;
-    // A GIMP image hose (.gih) is a tube too; a .tube beside it only overrides its settings.
-    for (const auto& it : std::filesystem::directory_iterator(tubeDir_, ec)) {
+    // A GIMP image hose (.gih) is a tube too; a .tube beside it only overrides its settings. The user's folder first: a
+    // tube there wins over Pictur's own of the same name.
+    for (const std::string& dir : tubeDirs_)
+    for (const auto& it : std::filesystem::directory_iterator(dir, ec)) {
+        // A name already found in an earlier folder stays that folder's.
+        if (const auto known = tubeFiles_.find(it.path().stem().string());
+            known != tubeFiles_.end() && std::filesystem::path(known->second).parent_path() != it.path().parent_path())
+            continue;
         const std::string ext = it.path().extension().string();
         const std::string stem = it.path().stem().string();
         if (ext == ".gih" || (ext == ".tube" && !tubeFiles_.contains(stem)))
@@ -919,6 +931,8 @@ void App::ImportTube()
         [this](const std::string& path) {
             Db().Set("tube.importdir", std::filesystem::path(path).parent_path().string());
             std::string name, error;
+            std::error_code ec;
+            std::filesystem::create_directories(tubeDir_, ec); // imported tubes go into the user's folder
             if (!doc::ImportTub(path, tubeDir_, name, error)) {
                 MessageBox("Import Picture Tube", Escape(error), "warning", {"OK"}, {});
                 return;
@@ -2215,7 +2229,23 @@ void App::AcceptTubeOptions()
         t->step = step;
         t->placement = doc::TubePlacement(placement);
         t->selection = doc::TubeSelection(selection);
-        if (!doc::SaveTubeSettings(tubeDir_ + "/" + tubeDialogName_ + ".tube", *t))
+        // Beside the tube; where that cannot be written (Pictur's own folder in an AppImage), the tube is copied into the
+        // user's folder and saved there (that copy then wins over Pictur's).
+        std::filesystem::path at = tubeFiles_.contains(tubeDialogName_) ? std::filesystem::path(tubeFiles_[tubeDialogName_]) : std::filesystem::path(tubeDir_) / tubeDialogName_;
+        at.replace_extension(".tube");
+        bool saved = doc::SaveTubeSettings(at.string(), *t);
+        if (!saved) {
+            std::error_code ec;
+            std::filesystem::create_directories(tubeDir_, ec);
+            for (const auto& it : std::filesystem::directory_iterator(at.parent_path(), ec))
+                if (it.path().stem() == at.stem())
+                    std::filesystem::copy_file(it.path(), std::filesystem::path(tubeDir_) / it.path().filename(),
+                        std::filesystem::copy_options::overwrite_existing, ec);
+            saved = doc::SaveTubeSettings((std::filesystem::path(tubeDir_) / (tubeDialogName_ + ".tube")).string(), *t);
+            if (saved)
+                LoadTubes();
+        }
+        if (!saved)
             SetStatus("Could not save the picture tube's settings.");
         std::vector<TubeChoice> list = tools_->Tubes();
         for (TubeChoice& c : list)

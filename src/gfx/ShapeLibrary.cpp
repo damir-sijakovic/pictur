@@ -72,10 +72,12 @@ void ShapeLibrary::Load()
     skipped_ = 0;
     std::error_code ec;
     std::vector<std::filesystem::path> files;
-    for (const auto& entry : std::filesystem::directory_iterator(dir_, ec))
-        if (entry.is_regular_file() && entry.path().extension() == ".svg")
-            files.push_back(entry.path());
-    std::sort(files.begin(), files.end());
+    for (const std::string& dir : dirs_)
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
+            if (entry.is_regular_file() && entry.path().extension() == ".svg" &&
+                std::none_of(files.begin(), files.end(), [&](const auto& f) { return f.filename() == entry.path().filename(); }))
+                files.push_back(entry.path());
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.filename() < b.filename(); });
     for (const auto& f : files) {
         std::ifstream in(f, std::ios::binary);
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());

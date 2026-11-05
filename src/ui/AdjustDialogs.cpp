@@ -285,8 +285,8 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     }
     if (dialog == "dlg-fx-gglow" && !glowGradientsLoaded_) {
         glowGradientsLoaded_ = true;
-        if (!gradientDir_.empty())
-            glowGradients_ = doc::LoadGradients(gradientDir_);
+        if (!gradientDirs_.empty())
+            glowGradients_ = doc::LoadGradients(gradientDirs_);
         if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gl-gradient")))
             for (size_t i = 0; i < glowGradients_.size(); ++i)
                 list->Add(glowGradients_[i].name, std::to_string(i));
@@ -313,19 +313,9 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     if (dialog == "dlg-fx-glass" && !glassMapsLoaded_) {
         // The reflections folder's images after Pictur's own maps.
         glassMapsLoaded_ = true;
-        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gs-map"))) {
-            std::vector<std::filesystem::path> files;
-            std::error_code ec;
-            for (const auto& it : std::filesystem::directory_iterator(std::filesystem::path(patternDir_).parent_path() / "reflections", ec)) {
-                std::string ext = it.path().extension().string();
-                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-                if (it.is_regular_file(ec) && doc::IsImageFileExtension(ext))
-                    files.push_back(it.path());
-            }
-            std::sort(files.begin(), files.end());
-            for (const auto& f : files)
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("gs-map")))
+            for (const auto& f : ImageFiles(reflectionDirs_))
                 list->Add(Escape(f.stem().string()), f.string());
-        }
     }
     if (dialog == "dlg-fx-gglow") {
         // A stop is always selected, so its boxes have something to edit.
@@ -359,11 +349,11 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     if (Rml::Element* eye = doc_->GetElementById(dialog) ? doc_->GetElementById(dialog)->QuerySelector(".adj-eye") : nullptr)
         eye->SetClass("on", autoProof_);
     if (dialog == "dlg-fx-sculpture")
-        LoadImageList("sc-image", patternDir_);
+        LoadImageList("sc-image", patternDirs_);
     if (dialog == "dlg-fx-texture")
-        LoadImageList("tx-image", textureDir_);
+        LoadImageList("tx-image", textureDirs_);
     if (dialog == "dlg-fx-clouds")
-        LoadImageList("cg-image", (std::filesystem::path(patternDir_).parent_path() / "clouds").string());
+        LoadImageList("cg-image", cloudDirs_);
     if (dialog == "dlg-fx-sunburst" || dialog == "dlg-fx-lights") {
         // Opens on the settings last used; the preset list stays as it was.
         if (dialog == "dlg-fx-lights") {
@@ -646,20 +636,28 @@ void AdjustDialogs::ApplyIllumPreset(const std::string& dialog, const std::strin
     }
 }
 
-void AdjustDialogs::LoadImageList(const char* selectId, const std::string& dir)
+std::vector<std::filesystem::path> AdjustDialogs::ImageFiles(const std::vector<std::string>& dirs)
+{
+    std::vector<std::filesystem::path> files;
+    std::error_code ec;
+    for (const std::string& dir : dirs)
+        for (const auto& it : std::filesystem::directory_iterator(dir, ec)) {
+            std::string ext = it.path().extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            if (it.is_regular_file(ec) && doc::IsImageFileExtension(ext) &&
+                std::none_of(files.begin(), files.end(), [&](const auto& f) { return f.filename() == it.path().filename(); }))
+                files.push_back(it.path());
+        }
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.filename().string() < b.filename().string(); });
+    return files;
+}
+
+void AdjustDialogs::LoadImageList(const char* selectId, const std::vector<std::string>& dirs)
 {
     auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById(selectId));
     if (!list || list->GetNumOptions() > 0)
         return;
-    std::vector<std::filesystem::path> files;
-    std::error_code ec;
-    for (const auto& it : std::filesystem::directory_iterator(dir, ec)) {
-        std::string ext = it.path().extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (it.is_regular_file(ec) && doc::IsImageFileExtension(ext))
-            files.push_back(it.path());
-    }
-    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.filename().string() < b.filename().string(); });
+    const std::vector<std::filesystem::path> files = ImageFiles(dirs);
     for (const auto& f : files)
         list->Add(Escape(f.stem().string()), f.string());
     if (!files.empty())
@@ -2448,8 +2446,11 @@ void AdjustDialogs::LoadPalettes(const char* selectId)
     // Once: every palette with 16 colours or more, by name.
     if (palettes_.empty()) {
         std::error_code ec;
-        for (const auto& e : std::filesystem::directory_iterator(paletteDir_, ec)) {
-            if (e.path().extension() != ".gpl")
+        for (const std::string& dir : paletteDirs_)
+        for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+            // The same name in an earlier folder (the user's) wins.
+            if (e.path().extension() != ".gpl" ||
+                std::any_of(palettes_.begin(), palettes_.end(), [&](const auto& p) { return p.first == e.path().stem().string(); }))
                 continue;
             std::vector<doc::Rgba> colors;
             for (const auto& swatch : SwatchPalette::ReadGpl(e.path().string()))

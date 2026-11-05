@@ -8,6 +8,7 @@
 
 #include <RmlUi/Core/Types.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,8 @@ namespace pictur::ui {
 
 class SwatchPalette {
 public:
-    SwatchPalette(Rml::ElementDocument* doc, std::string dir) : doc_(doc), dir_(std::move(dir)) {}
+    // The palettes (.gpl) in these folders (an earlier folder's winning over a later one of the same name).
+    SwatchPalette(Rml::ElementDocument* doc, std::vector<std::string> dirs) : doc_(doc), dirs_(std::move(dirs)) {}
     void RegisterPainters(NvgRenderer& renderer);
 
     // Lists the palettes in the dropdown and opens the one last chosen (settings).
@@ -52,7 +54,8 @@ private:
     int Index(Rml::Element* target, Rml::Vector2f mouse) const;
 
     Rml::ElementDocument* doc_;
-    std::string dir_;
+    std::vector<std::string> dirs_;
+    std::map<std::string, std::string> files_; // each palette's file, by name
     std::vector<std::string> names_; // files, without .gpl
     std::string current_;
     std::vector<Swatch> swatches_;

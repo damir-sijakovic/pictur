@@ -77,6 +77,22 @@ fs::path ConfigDir()
 #endif
 }
 
+std::vector<std::string> ResourceDirs(const std::string& bundled, const std::string& kind)
+{
+    std::vector<std::string> dirs;
+    std::error_code ec;
+    const fs::path user = ConfigDir() / kind, own = fs::path(bundled) / kind;
+    if (fs::is_directory(user, ec) && !fs::equivalent(user, own, ec))
+        dirs.push_back(user.string());
+    dirs.push_back(own.string());
+    return dirs;
+}
+
+std::string UserResourceDir(const std::string& kind)
+{
+    return (ConfigDir() / kind).string();
+}
+
 std::string UserName()
 {
 #ifdef _WIN32

@@ -108,10 +108,14 @@ void SwatchPalette::RegisterPainters(NvgRenderer& renderer)
 void SwatchPalette::Load()
 {
     names_.clear();
+    files_.clear();
     std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(dir_, ec))
-        if (entry.path().extension() == ".gpl")
-            names_.push_back(entry.path().stem().string());
+    for (const std::string& dir : dirs_)
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
+            if (entry.path().extension() == ".gpl" && !files_.contains(entry.path().stem().string())) {
+                names_.push_back(entry.path().stem().string());
+                files_[entry.path().stem().string()] = entry.path().string();
+            }
     std::sort(names_.begin(), names_.end(), [](const std::string& a, const std::string& b) {
         return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
             [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) < std::tolower(static_cast<unsigned char>(y)); });
@@ -136,7 +140,7 @@ void SwatchPalette::SaveState() const
 void SwatchPalette::Open(const std::string& name)
 {
     current_ = name;
-    swatches_ = name.empty() ? std::vector<Swatch>{} : ReadGpl(dir_ + "/" + name + ".gpl");
+    swatches_ = name.empty() ? std::vector<Swatch>{} : ReadGpl(files_.contains(name) ? files_[name] : std::string());
     hover_ = -1;
     laidWidth_ = -1;
     if (Rml::Element* box = doc_->GetElementById("sw-scroll"))

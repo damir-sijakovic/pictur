@@ -66,17 +66,17 @@ int ParseInt(const std::string& s, int fallback)
 
 } // namespace
 
-StylePalette::StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientDir, std::string textureDir,
-    std::function<std::pair<unsigned, unsigned>()> colors)
-    : doc_(doc), patternDir_(std::move(patternDir)), textureDir_(std::move(textureDir)), gradientDir_(std::move(gradientDir)),
-      colors_(std::move(colors))
+StylePalette::StylePalette(Rml::ElementDocument* doc, std::vector<std::string> patternDirs, std::vector<std::string> gradientDirs,
+    std::vector<std::string> textureDirs, std::string userGradientDir, std::function<std::pair<unsigned, unsigned>()> colors)
+    : doc_(doc), patternDirs_(std::move(patternDirs)), textureDirs_(std::move(textureDirs)), gradientDirs_(std::move(gradientDirs)),
+      userGradientDir_(std::move(userGradientDir)), colors_(std::move(colors))
 {
     ReloadGradients();
 }
 
 void StylePalette::ReloadGradients()
 {
-    fileGradients_ = doc::LoadGradients(gradientDir_);
+    fileGradients_ = doc::LoadGradients(gradientDirs_);
     std::string name;
     if (!doc::ReadGradientDef(Db().Get("gradient.current", ""), name, currentGradient_))
         currentGradient_ = doc::ColorGradient(0, {0, 0, 0, 255}, {255, 255, 255, 255}).def;
@@ -127,12 +127,15 @@ void StylePalette::ScanPatterns()
     scanned_ = true;
     std::vector<Entry> files;
     std::error_code ec;
-    for (const auto& it : std::filesystem::directory_iterator(patternDir_, ec)) {
-        std::string ext = it.path().extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (doc::IsImageFileExtension(ext))
-            files.push_back({"file:" + it.path().filename().string(), PrettyName(it.path()), it.path().string(), nullptr});
-    }
+    for (const std::string& dir : patternDirs_)
+        for (const auto& it : std::filesystem::directory_iterator(dir, ec)) {
+            std::string ext = it.path().extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            const std::string id = "file:" + it.path().filename().string();
+            // The same file name in an earlier folder (the user's) wins.
+            if (doc::IsImageFileExtension(ext) && std::none_of(files.begin(), files.end(), [&](const Entry& e) { return e.id == id; }))
+                files.push_back({id, PrettyName(it.path()), it.path().string(), nullptr});
+        }
     std::sort(files.begin(), files.end(), [](const Entry& a, const Entry& b) { return a.name < b.name; });
     entries_ = std::move(files);
 }
@@ -155,10 +158,13 @@ void StylePalette::ScanTextures()
         return;
     texturesScanned_ = true;
     std::error_code ec;
-    for (const auto& it : std::filesystem::directory_iterator(textureDir_, ec)) {
+    for (const std::string& dir : textureDirs_)
+    for (const auto& it : std::filesystem::directory_iterator(dir, ec)) {
         std::string ext = it.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (!doc::IsImageFileExtension(ext))
+        // The same file name in an earlier folder (the user's) wins.
+        if (!doc::IsImageFileExtension(ext) ||
+            std::any_of(textures_.begin(), textures_.end(), [&](const Entry& e) { return e.id == "file:" + it.path().filename().string(); }))
             continue;
         // "Cracks 1 - 512x512.webp" -> "Cracks 1": drop a trailing size such as "512x512".
         std::string name = PrettyName(it.path());

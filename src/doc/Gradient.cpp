@@ -554,4 +554,18 @@ std::vector<Gradient> LoadGradients(const std::string& dir)
     return out;
 }
 
+std::vector<Gradient> LoadGradients(const std::vector<std::string>& dirs)
+{
+    std::vector<Gradient> all;
+    for (const std::string& dir : dirs)
+        for (Gradient& g : LoadGradients(dir))
+            if (std::none_of(all.begin(), all.end(), [&](const Gradient& h) { return h.name == g.name; }))
+                all.push_back(std::move(g));
+    std::sort(all.begin(), all.end(), [](const Gradient& a, const Gradient& b) {
+        return std::lexicographical_compare(a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
+            [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) < std::tolower(static_cast<unsigned char>(y)); });
+    });
+    return all;
+}
+
 } // namespace pictur::doc

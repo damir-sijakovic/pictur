@@ -24,6 +24,7 @@
 #include "doc/Wood.hpp"
 
 #include <array>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
@@ -92,16 +93,21 @@ public:
     }
     // Bevel presets: Pictur's (builtin) and the user's folders; Save As (false and why when the name cannot be
     // used), Delete (only the user's).
-    // Dither to Palette's palettes (.gpl files).
-    void SetPaletteDir(std::string dir) { paletteDir_ = std::move(dir); }
-    // Sculpture's patterns and Texture's textures (image files).
-    void SetImageDirs(std::string patterns, std::string textures)
+    // The folders each kind of file is read from, in order (an earlier folder's file winning over a later one's of the
+    // same name): Dither to Palette's palettes (.gpl), Sculpture's patterns and Texture's textures, Gradient Glow's
+    // gradients, Cloud Generator's puffs, Glass's reflection maps.
+    void SetPaletteDirs(std::vector<std::string> dirs) { paletteDirs_ = std::move(dirs); }
+    void SetImageDirs(std::vector<std::string> patterns, std::vector<std::string> textures)
     {
-        patternDir_ = std::move(patterns);
-        textureDir_ = std::move(textures);
+        patternDirs_ = std::move(patterns);
+        textureDirs_ = std::move(textures);
     }
-    // Gradient Glow's "From a gradient" list: Pictur's gradient presets.
-    void SetGradientDir(std::string dir) { gradientDir_ = std::move(dir); }
+    void SetGradientDirs(std::vector<std::string> dirs) { gradientDirs_ = std::move(dirs); }
+    void SetGeneratorDirs(std::vector<std::string> clouds, std::vector<std::string> reflections)
+    {
+        cloudDirs_ = std::move(clouds);
+        reflectionDirs_ = std::move(reflections);
+    }
     void SetPresetDirs(std::string builtin, std::string user)
     {
         presetDir_ = std::move(builtin);
@@ -141,8 +147,10 @@ private:
     void ShowLight();  // lights_[lightShown_] into the controls
     void StoreLight(); // and back
     void ApplyIllumPreset(const std::string& dialog, const std::string& name);
-    std::string patternDir_, textureDir_;
-    void LoadImageList(const char* selectId, const std::string& dir); // fills the list once
+    std::vector<std::string> patternDirs_, textureDirs_, cloudDirs_, reflectionDirs_;
+    // The image files in these folders, by name (an earlier folder's winning).
+    static std::vector<std::filesystem::path> ImageFiles(const std::vector<std::string>& dirs);
+    void LoadImageList(const char* selectId, const std::vector<std::string>& dirs); // fills the list once
     // The images Sculpture and Texture use, by path, loaded on first use.
     mutable std::map<std::string, std::shared_ptr<const doc::PatternImage>> images_;
     std::shared_ptr<const doc::PatternImage> Image(const std::string& path) const;
@@ -201,7 +209,7 @@ private:
     bool glowDrag_ = false, glowOut_ = false;
     unsigned glowSeed_ = 1;
     std::string glowPreset_ = "0";
-    std::string gradientDir_;
+    std::vector<std::string> gradientDirs_;
     std::vector<doc::Gradient> glowGradients_;
     bool glowGradientsLoaded_ = false;
     void ShowGlowStop();                  // the selected stop's colour and opacity into their boxes
@@ -221,7 +229,7 @@ private:
     void ShowBevel(const doc::BevelSettings& s); // into the dialog's controls
     void LoadBevelPresets(const std::string& select);
     void SetDialAngle(float x, float y);
-    std::string paletteDir_;
+    std::vector<std::string> paletteDirs_;
     std::vector<std::pair<std::string, std::vector<doc::Rgba>>> palettes_; // name, colours (16 or more)
     void LoadPalettes(const char* selectId); // fills the dialog's palette list
     int bevelShape_ = 0;

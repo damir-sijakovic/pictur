@@ -15,7 +15,8 @@ struct PresetShape {
 
 class ShapeLibrary {
 public:
-    explicit ShapeLibrary(std::string dir) : dir_(std::move(dir)) {}
+    // The shapes in these folders (an earlier folder's file winning over a later one of the same name).
+    explicit ShapeLibrary(std::vector<std::string> dirs) : dirs_(std::move(dirs)) {}
     // Reads the folder; files that are not SVG (an image renamed .svg, say) are left out and counted.
     void Load();
     const std::vector<PresetShape>& Shapes() const { return shapes_; }
@@ -23,7 +24,7 @@ public:
     int Skipped() const { return skipped_; }
 
 private:
-    std::string dir_;
+    std::vector<std::string> dirs_;
     std::vector<PresetShape> shapes_;
     int skipped_ = 0;
 };

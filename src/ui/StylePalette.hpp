@@ -45,10 +45,11 @@ public:
         std::shared_ptr<const doc::PatternImage> image;
     };
 
-    // patternDir: pattern images; gradientDir: gradient presets (see doc::LoadGradients).
+    // patternDirs: pattern images; gradientDirs: gradient presets (see doc::LoadGradients); textureDirs: textures. Each
+    // read in order, a file in an earlier folder winning; new gradients are saved in userGradientDir.
     // colors gives the current foreground and background colours (for the colour gradients).
-    StylePalette(Rml::ElementDocument* doc, std::string patternDir, std::string gradientDir, std::string textureDir,
-        std::function<std::pair<unsigned, unsigned>()> colors);
+    StylePalette(Rml::ElementDocument* doc, std::vector<std::string> patternDirs, std::vector<std::string> gradientDirs,
+        std::vector<std::string> textureDirs, std::string userGradientDir, std::function<std::pair<unsigned, unsigned>()> colors);
     ~StylePalette();
 
     void RegisterPainters(NvgRenderer& renderer);
@@ -56,7 +57,7 @@ public:
     // Gradients: the colour gradients, the Gradient Editor's current gradient, then the presets.
     static constexpr const char* kCurrentGradient = "Current gradient";
     std::vector<doc::Gradient> Gradients() const;
-    const std::string& GradientDir() const { return gradientDir_; }
+    const std::string& GradientDir() const { return userGradientDir_; } // where new gradients are saved
     void ReloadGradients(); // after the Gradient Editor changed the presets
     void SetCurrentGradient(const doc::GradientDef& def);
     // The gradient the Gradient dialog shows, and choosing another there.
@@ -152,7 +153,7 @@ private:
     Style& Slot(bool background) { return vector_ ? (background ? vFill_ : vStroke_) : (background ? bg_ : fg_); }
 
     Rml::ElementDocument* doc_;
-    std::string patternDir_;
+    std::vector<std::string> patternDirs_;
     Style fg_, bg_;
     Style vStroke_, vFill_; // the Vector Properties swatches
     bool vector_ = false;
@@ -163,7 +164,7 @@ private:
     bool flyoutOpen_ = false;
     bool flyoutTexture_ = false; // the open flyout belongs to a Textures swatch
 
-    std::string textureDir_;
+    std::vector<std::string> textureDirs_;
     std::vector<Entry> textures_;
     bool texturesScanned_ = false;
     TextureStyle fgTex_, bgTex_, editTex_;
@@ -180,7 +181,8 @@ private:
     bool draggingGradient_ = false;
     bool gradientDialog_ = false;
 
-    std::string gradientDir_;
+    std::vector<std::string> gradientDirs_;
+    std::string userGradientDir_;
     std::vector<doc::Gradient> fileGradients_;
     doc::GradientDef currentGradient_; // the Gradient Editor's "Current gradient"
     int gradientsVersion_ = 0;         // in the thumbnails' keys: presets of the same name may have changed

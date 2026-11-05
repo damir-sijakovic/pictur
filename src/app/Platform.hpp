@@ -15,6 +15,12 @@ std::filesystem::path ExecutablePath();
 std::filesystem::path HomeDir();
 // Where pictur.db and pictur.conf live: $XDG_CONFIG_HOME/pictur or ~/.config/pictur; %APPDATA%\Pictur on Windows.
 std::filesystem::path ConfigDir();
+// The folders a kind of resource ("patterns", "tubes"...) is read from: the user's in ConfigDir() first (so a file
+// there wins over Pictur's own of the same name; only when it exists), then Pictur's own in 'bundled'. An AppImage's
+// own folders cannot be added to, so this is where a user's extras go.
+std::vector<std::string> ResourceDirs(const std::string& bundled, const std::string& kind);
+// The user's folder for a kind, where Pictur saves new files of it (not made here: made when something is saved).
+std::string UserResourceDir(const std::string& kind);
 // The user's login name ("" when unknown).
 std::string UserName();
 // The filesystem's tops: "/" on Linux; every drive (C:\, D:\...) on Windows.

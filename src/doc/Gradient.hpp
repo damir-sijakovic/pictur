@@ -118,5 +118,7 @@ std::string WriteGgr(const Gradient& gradient, Rgba foreground, Rgba background)
 // of the same name is there) in a folder, by name. Segment ends that follow the
 // foreground or background colour start out in their stored colours (see Gradient::WithColors).
 std::vector<Gradient> LoadGradients(const std::string& dir);
+// From several folders, the first's gradients winning over later ones of the same name.
+std::vector<Gradient> LoadGradients(const std::vector<std::string>& dirs);
 
 } // namespace pictur::doc
