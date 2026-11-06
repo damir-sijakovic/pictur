@@ -116,6 +116,21 @@ public:
 
     // Commands.
     void Undo();
+
+    // Skin Object tool (SkinTool.cpp). Tool Options set up a picture (pasted, from a selection, loaded from a .skin
+    // file, or the chosen object's) with its guides and fill modes; Apply makes it a new object (on a new skin layer
+    // when the current layer is not one) or changes the chosen one. On the canvas an object is picked, moved and
+    // resized by its handles (its border keeps its size).
+    void SkinSetSource(std::shared_ptr<const doc::SkinImage> source);
+    void SkinApply(bool add); // add: always a new object (else the chosen one changes, when there is one)
+    void SkinDelete();
+    bool SkinSave(const std::string& path, std::string& error);
+    bool SkinLoad(const std::string& path, std::string& error);
+    // The preview in Tool Options: the picture and its four guides (dragged to move them).
+    void DrawSkinPreview(NVGcontext* vg, const Rect& r);
+    bool SkinPreviewPress(Rml::Element* target, Rml::Vector2f mouse);
+    // The chosen object (chosen in the Layer palette, say) shown in Tool Options.
+    void SkinShowChosen();
     void Redo();
     void ZoomBy(int steps);
     void SetZoom(float zoom);
@@ -142,7 +157,7 @@ public:
 private:
     bool Press(Rml::Element* target, int button, bool shift, bool ctrl, Rml::Vector2f mouse);
     void SprayTo(doc::PointF to); // airbrush: spray for the time since the last spray, moving to 'to'
-    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide, Scratch };
+    enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide, Scratch, Skin };
     double antsDrawnAt_ = -1;               // the frame time marching ants were last drawn at
     int floatStartX_ = 0, floatStartY_ = 0; // a floating selection's top-left corner when its move began
 
@@ -242,6 +257,25 @@ private:
 
     doc::BrushSettings ReadBrush() const;
     int ReadNum(const char* id, int fallback) const;
+    // Skin Object tool.
+    bool SkinPress(WindowManager::Image* image, Rml::Vector2f mouse);
+    void DragSkin(Rml::Vector2f ip);
+    void DragSkinGuide(Rml::Vector2f mouse);
+    void DrawSkinBox(NVGcontext* vg, const Rect& r, WindowManager::Image* image);
+    int SkinHandleAt(Rml::Vector2f ip, float zoom) const; // 0-3 corners, 4-7 sides (top right bottom left), 8 inside
+    doc::SkinObject SkinFromPanel() const;
+    void ShowSkinInPanel(const doc::SkinObject& o);
+    // The image's current layer when it is a skin layer with an object chosen (layer.selectedSkin); the active image
+    // when none is given.
+    doc::Layer* ChosenSkinLayer(WindowManager::Image* image = nullptr) const;
+    std::shared_ptr<const doc::SkinImage> skinSource_;
+    WindowManager::Image* skinImage_ = nullptr; // the image an object is being dragged in
+    int skinHandle_ = -1, skinGuide_ = -1;
+    doc::IRect skinStartBox_;
+    bool skinUndo_ = false;
+    int skinTexture_ = -1;
+    const doc::SkinImage* skinTextureFor_ = nullptr;
+    float skinPreviewX_ = 0, skinPreviewY_ = 0, skinPreviewScale_ = 1; // where the picture was last drawn in the preview
     int ReadSelect(const char* id, int fallback) const;
     std::string ReadValue(const char* id, const char* fallback) const; // a value box's value
     bool ReadCheck(const char* id, bool fallback) const;

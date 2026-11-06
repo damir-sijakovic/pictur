@@ -246,6 +246,9 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         DrawCursor(vg, image, r);
     }
     nvgRestore(vg);
+    // The chosen skin object's box and handles (the Skin Object tool).
+    if (tools_.Current().kind == ToolKind::Skin)
+        DrawSkinBox(vg, r, image);
     // Deform handles may lie outside the image (still inside the window).
     if (deform_.image == image)
         DrawDeform(vg, r, image->zoom);
@@ -821,8 +824,10 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
         "airbrush", "artbrush", "oilbrush", "inkbrush", "fill"};
     if (d.Current().kind != doc::LayerKind::Raster && std::find(std::begin(kPixelTools), std::end(kPixelTools), id) != std::end(kPixelTools)) {
         const doc::LayerKind kind = d.Current().kind;
-        host_.status(std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
-            kind == doc::LayerKind::Vector ? "a vector" : kind == doc::LayerKind::Shader ? "a shader" : "an HTML"));
+        host_.status(kind == doc::LayerKind::Skin
+                ? std::string("This is a skin layer: change it with the Skin Object tool, or use Layers > Convert to Raster Layer to paint on it.")
+                : std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
+                      kind == doc::LayerKind::Vector ? "a vector" : kind == doc::LayerKind::Shader ? "a shader" : "an HTML"));
         return true;
     }
 
@@ -856,6 +861,8 @@ bool CanvasController::Press(Rml::Element* target, int button, bool shift, bool 
         action_ = Action::Shape;
         return true;
     }
+    if (id == "skin")
+        return SkinPress(image, mouse);
     if (id == "deform") {
         // Handles may lie outside the image, over the grey around it.
         if (deform_.image && deform_.image != image)
@@ -1204,6 +1211,10 @@ bool CanvasController::OnDoubleClick(Rml::Event& event, Rml::Vector2f mouse)
 void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 {
     mouse_ = mouse;
+    if (skinGuide_ >= 0) {
+        DragSkinGuide(mouse); // a guide in the Skin Object preview
+        return;
+    }
     if (pasteImage_ && action_ == Action::None) {
         FollowPaste(mouse);
         return;
@@ -1280,6 +1291,9 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
     case Action::Deform:
         DragDeform(ip);
         break;
+    case Action::Skin:
+        DragSkin(ip);
+        break;
     case Action::Object:
         DragObject(ip);
         break;
@@ -1343,6 +1357,10 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
 
 void CanvasController::OnMouseUp()
 {
+    // A skin object moved or resized: one step, now done; a guide in the Skin Object preview let go.
+    if (action_ == Action::Skin && skinUndo_)
+        host_.documentChanged();
+    skinGuide_ = -1;
     if (oilGpu_ && target_) {
         strokeEndImage_ = target_;
         strokeEnd_ = lastImage_;

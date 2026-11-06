@@ -28,6 +28,7 @@ public:
         std::function<void(const std::string&, float, float)> popup; // open a popup menu at a window position
         std::function<void(int layer)> properties;             // open Layer Properties for a layer
         std::function<void(int layer, const std::string& path)> objectProperties; // open Vector Properties for an object
+        std::function<void()> skinChosen; // a skin object chosen in the palette: its tool and settings shown
     };
 
     LayerPalette(Rml::ElementDocument* doc, Host host);
@@ -46,11 +47,12 @@ public:
     int PopupLayer() const { return popupLayer_; }
 
 private:
-    enum class Drag { None, Opacity, Reorder };
+    enum class Drag { None, Opacity, Reorder, SkinReorder };
 
     int RowIndex(Rml::Element* el) const; // layer index of a row element, or -1
     void SetOpacityFromMouse(float x);
     void ShowDropTarget(int target);
+    void ShowSkinDropTarget(int target); // a skin object being dragged: where it would go (its new index)
 
     Rml::ElementDocument* doc_;
     Host host_;
@@ -63,6 +65,7 @@ private:
     Drag drag_ = Drag::None;
     int dragLayer_ = -1;
     int dropTarget_ = -1;
+    int dragSkin_ = -1; // the skin object being dragged (in dragLayer_)
     bool dragStarted_ = false;
     Rml::Vector2f dragStart_{};
     Rml::Element* opacityBar_ = nullptr;

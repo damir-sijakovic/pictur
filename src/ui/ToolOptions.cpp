@@ -98,6 +98,8 @@ const std::vector<Tool>& ToolOptions::Tools()
         {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
         {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw},
         {"shapes", "Preset Shapes", "triangle-square-circle", "Draw rectangles, ellipses, stars and other shapes.", ToolKind::Shapes},
+        // Nine-slice pictures on Skin Layers (buttons, panels, frames whose border keeps its size).
+        {"skin", "Skin Object", "slice", "Click a skin object to choose it; drag it or its handles. Set up a picture in Tool Options and Apply.", ToolKind::Skin},
         {"object", "Object Selector", "select-all", "Select and edit vector objects.", ToolKind::Object},
     };
     return tools;
@@ -111,7 +113,7 @@ const std::vector<std::vector<std::string>>& ToolOptions::ToolGroups()
     static const std::vector<std::vector<std::string>> groups = {
         {"selection", "freehand", "magicwand"},
         {"paintbrush", "airbrush", "oilbrush", "artbrush", "inkbrush"},
-        {"text", "draw", "shapes"},
+        {"text", "draw", "shapes", "skin"},
     };
     return groups;
 }
@@ -542,6 +544,25 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
             Row(Num("opt-size", "Size:", 30, 4, 200) + Num("opt-bristles", "Bristles:", 50, 10, 100)) +
             Row(Num("opt-pressure", "Pressure:", 50, 0, 100) + Num("opt-wetness", "Wetness:", 60, 0, 100)) +
             Row(Num("opt-relief", "Relief:", 50, 0, 100) + Num("opt-oilopacity", "Opacity:", 80, 0, 100)) + R"(<div style="height: 8px;"/>)";
+        break;
+    case ToolKind::Skin:
+        // The picture (pasted, from a selection or a .skin file, or the chosen object's) and its guides, shown in the
+        // preview (drag them there too); how the edges and the middle fill; Apply makes or changes an object.
+        page = R"(<div class="optrow" style="justify-content: center; gap: 6px;">)"
+               R"(<div class="button" cmd="skin.paste" style="width: 70px;" status="Take the picture from the clipboard.">Paste</div>)"
+               R"(<div class="button" cmd="skin.fromsel" style="width: 96px;" status="Take the picture from the selection (all layers).">From selection</div></div>)"
+               R"(<div class="optrow" style="justify-content: center;"><div id="opt-skinpreview" paint="skin-preview" style="width: 200px; height: 110px; bevel: sunken;" )"
+               R"(status="The picture and its guides: drag a guide to move it."/></div>)" +
+            Row(Num("opt-skint", "Top:", 8, 0, 4000) + Num("opt-skinb", "Bottom:", 8, 0, 4000)) +
+            Row(Num("opt-skinl", "Left:", 8, 0, 4000) + Num("opt-skinr", "Right:", 8, 0, 4000)) +
+            Row(Combo("opt-skinedges", "Edges:", {"Tile", "Stretch", "Round"}, 0, 80) + Combo("opt-skincentre", "Centre:", {"Tile", "Stretch", "Hidden"}, 1, 80)) +
+            R"(<div class="optrow" style="justify-content: center; gap: 4px;">)"
+            R"(<div class="button" cmd="skin.add" style="width: 56px;" status="Add a new skin object of the picture.">Add</div>)"
+            R"(<div class="button" cmd="skin.apply" style="width: 56px;" status="Change the chosen skin object (or add one when none is chosen).">Apply</div>)"
+            R"(<div class="button" cmd="skin.delete" style="width: 56px;" status="Delete the chosen skin object.">Delete</div></div>)"
+            R"(<div class="optrow" style="justify-content: center; gap: 6px;">)"
+            R"(<div class="button" cmd="skin.save" style="width: 84px;" status="Save the picture with its guides as a .skin file.">Save Skin...</div>)"
+            R"(<div class="button" cmd="skin.load" style="width: 84px;" status="Load a .skin file (or any picture) to Apply.">Load Skin...</div></div>)";
         break;
     case ToolKind::InkBrush:
         // Atrament's settings: thickness, smoothing (0.10..2.00, shown in hundredths) and adaptive stroke; and Pictur's.

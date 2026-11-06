@@ -10,6 +10,9 @@
 //       mask.jxl            the layer mask, when it has one (greys; on and inverted in layer.conf)
 //   layer_1_vector/image.svg
 //   layer_2_html/index.html
+//   layer_3_skin/           skin layers: skin.conf (the objects: guides, box, modes, each naming its source),
+//       source_0.png        the sources, each once (objects made from the same picture share it),
+//       pixels.jxl          and the layer as drawn, so a Pictur without Skin Layers still shows it
 //
 // The .conf files are "key = value" lines; in values, \n and \\ stand for a line break and a backslash.
 

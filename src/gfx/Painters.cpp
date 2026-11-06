@@ -286,6 +286,31 @@ void RegisterPainters(NvgRenderer& renderer)
         nvgStroke(vg);
     });
 
+    // Tree lines before a Layer palette row, dotted as in PSP. Columns of 14 px, one per level: "pipes" says (1/0)
+    // whether an ancestor's line goes on past the row in each column but the last; the last has the row's branch: down
+    // from the top to the middle and across to the right (├), stopping at the middle when "last" is 1 (└). Vertical
+    // lines reach a pixel past the row each way, over the rows' borders, so they join up.
+    renderer.SetPainter("tree-lines", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        const std::string pipes = el->GetAttribute<Rml::String>("pipes", "");
+        const bool last = el->GetAttribute<int>("last", 0) != 0;
+        const float x0 = std::round(r.x), y0 = std::round(r.y), h = std::round(r.h), mid = y0 + std::floor(h / 2);
+        nvgBeginPath(vg);
+        auto vertical = [&](float x, float from, float to) {
+            for (float y = from; y < to; y += 2)
+                nvgRect(vg, x, y, 1, 1);
+        };
+        for (size_t c = 0; c < pipes.size(); ++c)
+            if (pipes[c] == '1')
+                vertical(x0 + float(c) * 14 + 7, y0 - 1, y0 + h + 1);
+        const float bx = x0 + float(pipes.size()) * 14 + 7;
+        vertical(bx, y0 - 1, last ? mid + 1 : y0 + h + 1);
+        for (float x = bx; x < std::round(r.x + r.w); x += 2)
+            nvgRect(vg, x, mid, 1, 1);
+        const unsigned c = NvgRenderer::kShadow;
+        nvgFillColor(vg, nvgRGB(uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)));
+        nvgFill(vg);
+    });
+
     // Classic radio button: a sunken ring (grey and dark grey top-left, white and face colour bottom-right),
     // white inside (face colour when disabled) and a black dot when checked.
     renderer.SetPainter("radio", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {

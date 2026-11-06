@@ -16,6 +16,7 @@
 #include "doc/EdgeEffects.hpp"
 #include "doc/TextureEffects.hpp"
 #include "doc/EditOps.hpp"
+#include "doc/Skin.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/Channels.hpp"
 #include "doc/Palette.hpp"
@@ -321,6 +322,14 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     layerHost.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
     layerHost.properties = [this](int layer) { ShowLayerDialog(layer, false); };
     layerHost.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
+    layerHost.skinChosen = [this] {
+        // A skin object chosen in the palette: the Skin Object tool, showing it.
+        if (tools_->Current().kind != ToolKind::Skin) {
+            tools_->Select("skin");
+            canvas_->ToolChanged();
+        }
+        canvas_->SkinShowChosen();
+    };
     layers_ = std::make_unique<LayerPalette>(doc_, std::move(layerHost));
     if (auto* blend = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("ld-blend")))
         for (int i = 0; i < doc::kBlendModeCount; ++i)
@@ -374,6 +383,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         nvgFill(vg);
     };
     renderer.SetPainter("tube-preview", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "value")); });
+    renderer.SetPainter("skin-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawSkinPreview(vg, r); });
     renderer.SetPainter("tube-thumb", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "tube")); });
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
@@ -463,6 +473,16 @@ void App::RefreshImageState()
     for (const char* c : {"matte.black", "matte.white"})
         SetEnabled(c, raster);
     SetEnabled("layer.toraster", d && d->Current().kind != doc::LayerKind::Raster);
+    // Objects > Arrange: a chosen skin object moves up and down among its layer's.
+    {
+        const bool skin = d && d->Current().kind == doc::LayerKind::Skin && d->Current().selectedSkin >= 0 &&
+                          d->Current().selectedSkin < int(d->Current().skins.size());
+        const int sel = skin ? d->Current().selectedSkin : 0, top = skin ? int(d->Current().skins.size()) - 1 : 0;
+        SetEnabled("oarr.top", skin && sel < top);
+        SetEnabled("oarr.up", skin && sel < top);
+        SetEnabled("oarr.down", skin && sel > 0);
+        SetEnabled("oarr.bottom", skin && sel > 0);
+    }
     // Image types: Grey Scale for colour images, back to 16 million colours and Edit Palette for palette ones;
     // colour-only adjustments are not for greyscale images.
     const bool paletted = d && d->Paletted(), grey = d && d->colorMode == doc::ColorMode::Greyscale;
@@ -538,7 +558,7 @@ void App::RefreshImageState()
     menus_->SetChecked("mask.invert", masked && d->Current().maskInverted);
     // Layers only in 16 million colour images: after the rules above, which these override.
     const bool layersAllowed = d && !d->Paletted();
-    for (const char* c : {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.duplicate", "adjlayer.brightness",
+    for (const char* c : {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.newskin", "layer.duplicate", "adjlayer.brightness",
              "adjlayer.mixer", "adjlayer.balance", "adjlayer.curves", "adjlayer.hsl", "adjlayer.invert", "adjlayer.levels", "adjlayer.posterize",
              "adjlayer.threshold"})
         SetEnabled(c, layersAllowed);
@@ -1166,7 +1186,7 @@ void App::EditImage(const char* name, const std::function<doc::IRect(doc::Docume
 
 bool App::IsLayerAddingCommand(const std::string& cmd)
 {
-    static const char* const commands[] = {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.duplicate",
+    static const char* const commands[] = {"layer.newraster", "layer.newvector", "layer.newhtml", "layer.newshader", "layer.newskin", "layer.duplicate",
         "layer.promote", "sel.promote", "paste.newlayer"};
     return cmd.starts_with("adjlayer.") || std::find(std::begin(commands), std::end(commands), cmd) != std::end(commands);
 }
@@ -1341,6 +1361,68 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     }
 
     WindowManager::Image* active = windows_->Active();
+    if (cmd.starts_with("oarr.")) {
+        // Objects > Arrange, for the chosen skin object.
+        doc::Document* d = ActiveDocument();
+        if (!d || d->Current().kind != doc::LayerKind::Skin)
+            return;
+        doc::Layer& layer = d->Current();
+        const int sel = layer.selectedSkin, n = int(layer.skins.size());
+        if (sel < 0 || sel >= n)
+            return;
+        const int to = cmd == "oarr.top" ? n - 1 : cmd == "oarr.up" ? sel + 1 : cmd == "oarr.down" ? sel - 1 : 0;
+        if (to < 0 || to >= n || to == sel)
+            return;
+        d->PushStructureUndo("Change Object Order");
+        doc::MoveSkinObject(d->Current(), sel, to);
+        doc::RenderSkinLayer(*d, d->CurrentIndex());
+        RefreshImageState();
+        return;
+    }
+    if (cmd.starts_with("skin.")) {
+        // The Skin Object tool's buttons.
+        if (cmd == "skin.paste") {
+            if (clipboard_.Empty()) {
+                SetStatus("The clipboard has no picture: copy one first.");
+                return;
+            }
+            auto image = std::make_shared<doc::SkinImage>();
+            image->width = clipboard_.width, image->height = clipboard_.height, image->px = clipboard_.px;
+            canvas_->SkinSetSource(std::move(image));
+        } else if (cmd == "skin.fromsel") {
+            doc::Document* d = ActiveDocument();
+            if (!d || !d->HasSelection()) {
+                SetStatus("Select the part of the picture to use first.");
+                return;
+            }
+            const doc::ClipImage clip = doc::CopySelection(*d, true);
+            auto image = std::make_shared<doc::SkinImage>();
+            image->width = clip.width, image->height = clip.height, image->px = clip.px;
+            canvas_->SkinSetSource(std::move(image));
+        } else if (cmd == "skin.apply" || cmd == "skin.add") {
+            canvas_->SkinApply(cmd == "skin.add");
+        } else if (cmd == "skin.delete") {
+            canvas_->SkinDelete();
+        } else if (cmd == "skin.save" || cmd == "skin.load") {
+            // .skin files live in the user's skins folder (beside pictur.conf) by default.
+            const std::string dir = Db().Get("skin.dir", platform::UserResourceDir("skins"));
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            const bool save = cmd == "skin.save";
+            files_->Prepare(save ? FileDialog::Mode::Save : FileDialog::Mode::Open, save ? "Save Skin" : "Load Skin", dir, save ? "skin.skin" : "",
+                [this, save](const std::string& path) {
+                    Db().Set("skin.dir", std::filesystem::path(path).parent_path().string());
+                    std::string error;
+                    if (!(save ? canvas_->SkinSave(path, error) : canvas_->SkinLoad(path, error)))
+                        MessageBox(save ? "Save Skin" : "Load Skin", Escape(error), "warning", {"OK"}, {});
+                    else
+                        SetStatus(save ? "Saved the skin." : "Loaded the skin: Apply puts it on the image.");
+                },
+                {{"Pictur Skin (*.skin)", {"skin"}}, {"Pictures (*.png)", {"png"}}, {"All Files (*.*)", {}}});
+            ShowDialog("dlg-file");
+        }
+        return;
+    }
     if (cmd == "new.swap") {
         // Portrait and landscape.
         Rml::Element* w = doc_->GetElementById("new-width");
@@ -1947,6 +2029,16 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
                        "  <path d=\"M30 170 Q 90 120 150 170 T 270 170\" fill=\"none\" stroke=\"#00aa44\" stroke-width=\"6\" stroke-linecap=\"round\"/>\n"
                        "</svg>\n";
         windows_->SetPaletteVisible("pal-html", true, false);
+    } else if (cmd == "layer.newskin") {
+        // A layer of nine-slice objects; the Skin Object tool makes and changes them.
+        d->PushStructureUndo("New Skin Layer");
+        int n = 1;
+        while (std::any_of(d->Layers().begin(), d->Layers().end(), [&](const doc::Layer& l) { return l.name == "Skin" + std::to_string(n); }))
+            ++n;
+        d->AddLayer("Skin" + std::to_string(n));
+        d->Current().kind = doc::LayerKind::Skin;
+        tools_->Select("skin");
+        canvas_->ToolChanged();
     } else if (cmd == "layer.newshader") {
         // A layer drawn by a GLSL fragment shader (Shadertoy's mainImage); the editor opens on it.
         d->PushStructureUndo("New Shader Layer");
@@ -1979,6 +2071,7 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
         layer.kind = doc::LayerKind::Raster;
         layer.markup.clear();
         layer.markupShown.clear();
+        layer.skins.clear();
     } else if (cmd == "layer.props" || cmd == "layer.rename") {
         ShowLayerDialog(cur, false);
         return;
@@ -3221,8 +3314,8 @@ void App::RenderHtmlLayers(NVGcontext* vg)
     for (const auto& im : windows_->Images()) {
         doc::Document& d = *im->doc;
         for (doc::Layer& layer : d.Layers()) {
-            if (layer.kind == doc::LayerKind::Raster)
-                continue;
+            if (layer.kind == doc::LayerKind::Raster || layer.kind == doc::LayerKind::Skin)
+                continue; // skin layers are drawn by doc::RenderSkinLayer when they change
             const std::string key = std::format("{}x{}\n{}", d.Width(), d.Height(), layer.markup);
             if (layer.markupShown == key)
                 continue;
@@ -3262,7 +3355,7 @@ void App::SyncHtmlEdit()
     if (!box)
         return;
     doc::Document* d = ActiveDocument();
-    doc::Layer* layer = d && d->Current().kind != doc::LayerKind::Raster ? &d->Current() : nullptr;
+    doc::Layer* layer = d && d->Current().kind != doc::LayerKind::Raster && d->Current().kind != doc::LayerKind::Skin ? &d->Current() : nullptr;
     // The palette names what it edits: HTML, SVG or GLSL.
     if (Rml::Element* title = doc_->GetElementById("html-title")) {
         const char* text = !layer                                  ? "Editor"
@@ -3331,8 +3424,10 @@ bool App::RefuseHtmlLayer()
     if (!d || d->Current().kind == doc::LayerKind::Raster)
         return false;
     const doc::LayerKind kind = d->Current().kind;
-    SetStatus(std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
-        kind == doc::LayerKind::Vector ? "a vector" : kind == doc::LayerKind::Shader ? "a shader" : "an HTML"));
+    SetStatus(kind == doc::LayerKind::Skin
+            ? std::string("This is a skin layer: change it with the Skin Object tool, or use Layers > Convert to Raster Layer to paint on it.")
+            : std::format("This is {} layer: change it in the Editor, or use Layers > Convert to Raster Layer to paint on it.",
+                  kind == doc::LayerKind::Vector ? "a vector" : kind == doc::LayerKind::Shader ? "a shader" : "an HTML"));
     return true;
 }
 
@@ -3637,6 +3732,11 @@ void App::OnMouseDown(Rml::Event& event)
         return;
     }
     if (AdjustDialogs::Handles(TopDialog()) && adjust_->OnMouseDown(event, mouse_.x, mouse_.y)) {
+        event.StopPropagation();
+        return;
+    }
+    // The Skin Object tool's preview: its guides dragged.
+    if (canvas_->SkinPreviewPress(target, mouse_)) {
         event.StopPropagation();
         return;
     }

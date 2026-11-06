@@ -380,6 +380,7 @@
     <mi cmd="layer.newvector" icon="vector">New <u>V</u>ector Layer...</mi>
     <mi cmd="layer.newhtml" icon="code">New <u>H</u>TML Layer</mi>
     <mi cmd="layer.newshader" icon="wand" status="A layer drawn by a GLSL fragment shader, written in the Editor.">New Shader La<u>y</u>er</mi>
+    <mi cmd="layer.newskin" icon="app-window" status="A layer of skin objects: nine-slice pictures (buttons, panels, frames) whose border keeps its size, made with the Skin Object tool.">New S<u>k</u>in Layer</mi>
     <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
     <sep/>
     <mi cmd="layer.duplicate" icon="copy"><u>D</u>uplicate</mi>
@@ -400,6 +401,7 @@
 <div class="menu compact" id="m-layer-context">
     <mi cmd="layer.newraster">New <u>R</u>aster Layer...</mi>
     <mi cmd="layer.newvector" disabled="1">New <u>V</u>ector Layer...</mi>
+    <mi cmd="layer.newskin">New S<u>k</u>in Layer</mi>
     <mi sub="m-layer-adjust">New <u>A</u>djustment Layer</mi>
     <sep/>
     <mi cmd="layer.duplicate"><u>D</u>uplicate</mi>

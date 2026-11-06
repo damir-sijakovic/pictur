@@ -82,6 +82,7 @@ add_library(pictur_doc STATIC
     src/doc/Clouds.cpp
     src/doc/Landscape.cpp
     src/doc/Wood.cpp
+    src/doc/Skin.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -144,6 +145,7 @@ add_executable(pictur
     src/ui/WindowManager.cpp
     src/ui/ToolOptions.cpp
     src/ui/CanvasController.cpp
+    src/ui/SkinTool.cpp
     src/ui/FileDialog.cpp
     src/ui/GradientEditor.cpp
     src/ui/LayerPalette.cpp

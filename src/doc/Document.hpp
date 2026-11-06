@@ -48,9 +48,28 @@ struct Rgba {
     bool operator==(const Rgba&) const = default;
 };
 
-// Layer types: pixels you paint on, HTML (laid out by RmlUi, the body being the image), Vector (SVG) or Shader (a GLSL
-// fragment shader run over the image); the markup (or shader) layers are drawn into px.
-enum class LayerKind { Raster, Html, Vector, Shader };
+// Layer types: pixels you paint on, HTML (laid out by RmlUi, the body being the image), Vector (SVG), Shader (a GLSL
+// fragment shader run over the image) or Skin (nine-slice pictures, see doc/Skin.hpp); all but Raster are drawn into px.
+enum class LayerKind { Raster, Html, Vector, Shader, Skin };
+
+// A Skin Layer's picture source (shared by the objects made from it).
+struct SkinImage {
+    int width = 0, height = 0;
+    std::vector<Rgba> px;
+};
+
+// A Skin Layer's object: a picture drawn "nine-slice" into a box: its corners as they are, its edges repeated (or
+// stretched) along the box's sides and its middle filling the inside, so the box can take any size while the border
+// stays sharp (as the parts of XP visual styles and GNOME 2 themes).
+struct SkinObject {
+    std::shared_ptr<const SkinImage> source;
+    int top = 0, right = 0, bottom = 0, left = 0; // the border's widths in the source (the guides)
+    IRect box;                                    // where it is drawn (image pixels)
+    int edges = 0;  // 0 tile, 1 stretch, 2 round (tiled, a whole number of times)
+    int centre = 1; // 0 tile, 1 stretch, 2 hidden
+    std::string name; // as the Layer palette lists it ("Object 3" when empty)
+    bool visible = true;
+};
 
 struct Layer {
     std::string name;
@@ -59,6 +78,8 @@ struct Layer {
     std::string markup;      // Html and Vector layers: the HTML or SVG
     std::string markupShown; // what px was last drawn from (markup and size); differs when it needs drawing again
     std::string selectedObject; // Vector layers: the object chosen in the Layer palette (its SvgObject path), or ""
+    std::vector<SkinObject> skins; // Skin layers: the objects, bottom first
+    int selectedSkin = -1;         // Skin layers: the object chosen (in the Layer palette or with the Skin Object tool)
     bool visible = true;
     float opacity = 1.f;
     bool background = false; // the opaque Background layer: erasing paints the background colour

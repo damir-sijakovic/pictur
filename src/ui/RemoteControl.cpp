@@ -23,6 +23,7 @@ const char* KindName(doc::LayerKind kind)
     case doc::LayerKind::Vector: return "vector";
     case doc::LayerKind::Html: return "html";
     case doc::LayerKind::Shader: return "shader";
+    case doc::LayerKind::Skin: return "skin";
     }
     return "raster";
 }

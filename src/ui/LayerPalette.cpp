@@ -1,5 +1,6 @@
 #include "ui/LayerPalette.hpp"
 
+#include "doc/Skin.hpp"
 #include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
 
@@ -16,6 +17,29 @@ namespace {
 
 constexpr float kDragThreshold = 4;
 
+// The tree lines before a row (drawn by the "tree-lines" painter), as in PSP: one column per level; pipes[c] says an
+// ancestor's line goes on past this row in column c; the last column has the row's own branch (├, or └ when it is the
+// last of its siblings) with its fold box, if it has one ("fold" its key), on the line.
+std::string TreeCell(const std::vector<bool>& pipes, bool last, const char* fold = nullptr, bool open = false, const char* tip = "")
+{
+    std::string bits;
+    for (const bool p : pipes)
+        bits += p ? '1' : '0';
+    const int cols = int(pipes.size()) + 1;
+    const std::string box = fold ? std::format(R"(<div class="lfold" fold="{}" tip="{}" style="left: {}px;">{}</div>)", fold, tip, cols * 14 - 12, open ? "-" : "+")
+                                 : std::string();
+    return std::format(R"(<div class="ltree" paint="tree-lines" pipes="{}" last="{}" style="width: {}px;">{}</div>)", bits, last ? 1 : 0, cols * 14, box);
+}
+
+// A skin layer's object rows as they show: names, which are hidden, which is chosen.
+std::string SkinRows(const doc::Layer& l)
+{
+    std::string out = std::format("sel{}:", l.selectedSkin);
+    for (size_t i = 0; i < l.skins.size(); ++i)
+        out += doc::SkinObjectName(l, int(i)) + (l.skins[i].visible ? "/" : "-/");
+    return out;
+}
+
 // What the rows show; they are rebuilt only when this changes.
 std::string Signature(doc::Document* d)
 {
@@ -24,7 +48,8 @@ std::string Signature(doc::Document* d)
         for (int i = 0; i < d->LayerCount(); ++i) {
             const doc::Layer& l = d->Layers()[size_t(i)];
             sig += std::format("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}{}{}{};", l.name, l.visible, int(std::lround(l.opacity * 100)), int(l.blend), l.lockAlpha,
-                i == d->CurrentIndex(), int(l.kind), l.kind == doc::LayerKind::Vector ? std::hash<std::string>{}(l.markup) : 0, l.selectedObject,
+                i == d->CurrentIndex(), int(l.kind), l.kind == doc::LayerKind::Vector ? std::hash<std::string>{}(l.markup) : l.skins.size(),
+                l.kind == doc::LayerKind::Skin ? SkinRows(l) : l.selectedObject,
                 l.HasMask(), l.maskSwapped, l.maskEnabled, l.maskInverted);
         }
     return sig;
@@ -87,19 +112,19 @@ void LayerPalette::Refresh()
             const bool current = i == d->CurrentIndex();
             // The layer type: raster dots, </> for an HTML layer, a vector mark for a vector (SVG) layer.
             // A vector layer folds open to its objects ([+] / [-] before its icon).
-            const bool vector = l.kind == doc::LayerKind::Vector;
+            const bool vector = l.kind == doc::LayerKind::Vector, skin = l.kind == doc::LayerKind::Skin;
             const std::vector<SvgObject> objects = vector ? SvgObjects(l.markup) : std::vector<SvgObject>{};
-            const bool open = vector && Unfolded(d, i, "");
-            const std::string fold = vector && !objects.empty()
-                ? std::format(R"(<div class="lfold" fold="" tip="Show or hide the layer's objects">{}</div>)", open ? "-" : "+")
-                : std::string();
-            left += std::format(R"(<div class="layer-row{}" layer="{}"><div class="ltree{}"/>{}{})"
+            const bool open = (vector || skin) && Unfolded(d, i, "");
+            const bool foldable = (vector && !objects.empty()) || (skin && !l.skins.empty());
+            const std::string tree = TreeCell({}, i == 0, foldable ? "" : nullptr, open, "Show or hide the layer's objects");
+            left += std::format(R"(<div class="layer-row{}" layer="{}">{}{})"
                                 R"(<div class="lcell"><div class="lname" status="Click to select the layer, drag to change the layer order, double click for properties.">{}</div>)"
                                 R"({}<div class="leye{}" icon="eyeglass" tip="Layer Visibility Toggle" status="Show or hide this layer."><div class="lx" icon="x"/></div></div></div>)",
-                current ? " sel" : "", i, i == 0 ? " last" : "", fold,
+                current ? " sel" : "", i, tree,
                 l.kind == doc::LayerKind::Html     ? R"(<div class="ldots" icon="code" style="icon-size: 14; color: #0060c0;"/>)"
                 : l.kind == doc::LayerKind::Vector ? R"(<div class="ldots" icon="vector" style="icon-size: 14; color: #b04000;"/>)"
                 : l.kind == doc::LayerKind::Shader ? R"(<div class="ldots" icon="wand" style="icon-size: 14; color: #7030a0;"/>)"
+                : l.kind == doc::LayerKind::Skin   ? R"(<div class="ldots" icon="app-window" style="icon-size: 14; color: #007070;"/>)"
                                                    : R"(<div class="ldots" paint="layer-raster"/>)",
                 Escape(l.name),
                 // The mask: framed while it is what gets painted.
@@ -133,6 +158,19 @@ void LayerPalette::Refresh()
             }
             if (!open)
                 continue;
+            // A skin layer's objects, the topmost first: dragged to change their order.
+            if (skin) {
+                for (int k = int(l.skins.size()) - 1; k >= 0; --k) {
+                    left += std::format(R"(<div class="layer-row obj-row{}" layer="{}" skin="{}">{})"
+                                        R"(<div class="ldots" icon="app-window" style="icon-size: 12; color: #007070;"/><div class="lcell">)"
+                                        R"(<div class="lname" status="Click to choose the object; drag it up or down to change the order.">{}</div>)"
+                                        R"(<div class="leye{}" icon="eyeglass" tip="Object Visibility Toggle" status="Show or hide this object."><div class="lx" icon="x"/></div></div></div>)",
+                        l.selectedSkin == k ? " osel" : "", i, k, TreeCell({i != 0}, k == 0), Escape(doc::SkinObjectName(l, k)),
+                        l.skins[size_t(k)].visible ? "" : " hidden");
+                    right += std::format(R"(<div class="lprop-row" layer="{}" skin="{}"/>)", i, k);
+                }
+                continue;
+            }
             // The objects, top of the drawing first (SVG draws later elements on top), each group's members under it.
             std::vector<const SvgObject*> shown;
             std::vector<std::string> closedGroups;
@@ -145,7 +183,8 @@ void LayerPalette::Refresh()
                     closedGroups.push_back(o.path);
             }
             // Reverse the order within each parent, keeping members under their group.
-            std::function<void(const std::string&, int)> emit = [&](const std::string& parent, int depth) {
+            // pipes: the lines of the levels above going on past these rows (the layer's own while layers follow).
+            std::function<void(const std::string&, int, std::vector<bool>)> emit = [&](const std::string& parent, int depth, std::vector<bool> pipes) {
                 std::vector<const SvgObject*> kids;
                 for (const SvgObject* o : shown) {
                     const size_t slash = o->path.rfind('/');
@@ -157,20 +196,21 @@ void LayerPalette::Refresh()
                     const SvgObject& o = **it;
                     const bool last = it + 1 == kids.rend();
                     const bool groupOpen = o.hasChildren && Unfolded(d, i, o.path);
-                    const std::string ofold = o.hasChildren
-                        ? std::format(R"(<div class="lfold" fold="{}" tip="Show or hide the group's objects">{}</div>)", o.path, groupOpen ? "-" : "+")
-                        : std::string();
-                    left += std::format(R"(<div class="layer-row obj-row{}" layer="{}" obj="{}"><div style="width: {}px;"/><div class="ltree{}"/>{})"
+                    left += std::format(R"(<div class="layer-row obj-row{}" layer="{}" obj="{}">{})"
                                         R"(<div class="ldots" paint="svg-object" kind="{}"/><div class="lcell"><div class="lname" status="Click to choose the object.">{}</div>)"
                                         R"(<div class="leye{}" icon="eyeglass" tip="Object Visibility Toggle" status="Show or hide this object."><div class="lx" icon="x"/></div></div></div>)",
-                        l.selectedObject == o.path ? " osel" : "", i, o.path, 12 + 12 * depth, last ? " last" : "", ofold, o.kind, Escape(o.name),
+                        l.selectedObject == o.path ? " osel" : "", i, o.path,
+                        TreeCell(pipes, last, o.hasChildren ? o.path.c_str() : nullptr, groupOpen, "Show or hide the group's objects"), o.kind, Escape(o.name),
                         o.visible ? "" : " hidden");
                     right += std::format(R"(<div class="lprop-row" layer="{}" obj="{}"/>)", i, o.path);
-                    if (groupOpen)
-                        emit(o.path, depth + 1);
+                    if (groupOpen) {
+                        std::vector<bool> below = pipes;
+                        below.push_back(!last);
+                        emit(o.path, depth + 1, below);
+                    }
                 }
             };
-            emit("", 0);
+            emit("", 0, {i != 0});
         }
     }
     list->SetInnerRML(left);
@@ -230,6 +270,34 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         if (!set.erase(key))
             set.insert(key);
         Refresh();
+        return true;
+    }
+    // Skin object rows: show / hide it, or choose it (and drag it up or down).
+    if (Rml::Element* row = ClosestClass(target, "obj-row"); row && row->HasAttribute("skin")) {
+        const int k = row->GetAttribute<int>("skin", -1);
+        if (k < 0 || k >= int(l.skins.size()))
+            return true;
+        if (ClosestClass(target, "leye")) {
+            d->PushStructureUndo("Object View");
+            d->Layers()[size_t(layer)].skins[size_t(k)].visible = !d->Layers()[size_t(layer)].skins[size_t(k)].visible;
+            const int current = d->CurrentIndex();
+            doc::RenderSkinLayer(*d, layer);
+            d->SetCurrent(current);
+            host_.changed();
+            return true;
+        }
+        if (d->CurrentIndex() != layer)
+            d->SetCurrent(layer);
+        l.selectedSkin = k;
+        host_.changed();
+        if (host_.skinChosen)
+            host_.skinChosen();
+        drag_ = Drag::SkinReorder;
+        dragLayer_ = layer;
+        dragSkin_ = k;
+        dragStart_ = mouse;
+        dragStarted_ = false;
+        dropTarget_ = -1;
         return true;
     }
     // Object rows: choose the object, or show / hide it.
@@ -351,6 +419,8 @@ bool LayerPalette::OnDoubleClick(Rml::Event& event)
     if (!ClosestClass(target, "lname"))
         return false;
     if (Rml::Element* row = ClosestClass(target, "obj-row")) {
+        if (row->HasAttribute("skin"))
+            return true; // skin objects are set up in Tool Options
         // Objects open Vector Properties, as in PSP.
         if (const int layer = RowIndex(target); layer >= 0 && host_.objectProperties)
             host_.objectProperties(layer, Attr(row, "obj"));
@@ -379,10 +449,51 @@ void LayerPalette::ShowDropTarget(int target)
     }
 }
 
+void LayerPalette::ShowSkinDropTarget(int target)
+{
+    if (target == dropTarget_)
+        return;
+    dropTarget_ = target;
+    Rml::ElementList rows;
+    doc_->QuerySelectorAll(rows, "#layer-list .layer-row");
+    for (Rml::Element* r : rows) {
+        const bool mine = r->HasAttribute("skin") && r->GetAttribute<int>("layer", -1) == dragLayer_;
+        const int k = mine ? r->GetAttribute<int>("skin", -1) : -1;
+        // Rows list the topmost first: moving up (a higher index) drops above the target row, down below it.
+        r->SetClass("drop-above", mine && k == target && target > dragSkin_);
+        r->SetClass("drop-below", mine && k == target && target < dragSkin_);
+    }
+}
+
 void LayerPalette::OnMouseMove(Rml::Vector2f mouse)
 {
     if (drag_ == Drag::Opacity) {
         SetOpacityFromMouse(mouse.x);
+        return;
+    }
+    if (drag_ == Drag::SkinReorder) {
+        if (!dragStarted_ && std::fabs(mouse.y - dragStart_.y) < kDragThreshold)
+            return;
+        dragStarted_ = true;
+        // The object row of the same layer under the mouse (above or below them all: the first or last).
+        Rml::ElementList rows;
+        doc_->QuerySelectorAll(rows, "#layer-list .layer-row");
+        int target = -1, first = -1, last = -1;
+        float firstY = 0;
+        for (Rml::Element* r : rows) {
+            if (!r->HasAttribute("skin") || r->GetAttribute<int>("layer", -1) != dragLayer_)
+                continue;
+            const int k = r->GetAttribute<int>("skin", -1);
+            const Rml::Vector2f p = Pos(r), s = Size(r);
+            if (first < 0)
+                first = k, firstY = p.y;
+            last = k;
+            if (mouse.y >= p.y && mouse.y < p.y + s.y)
+                target = k;
+        }
+        if (target < 0 && first >= 0)
+            target = mouse.y < firstY ? first : last;
+        ShowSkinDropTarget(target == dragSkin_ ? -1 : target);
         return;
     }
     if (drag_ != Drag::Reorder)
@@ -407,6 +518,20 @@ void LayerPalette::OnMouseMove(Rml::Vector2f mouse)
 
 void LayerPalette::OnMouseUp()
 {
+    if (drag_ == Drag::SkinReorder) {
+        if (doc::Document* d = host_.document(); d && dragStarted_ && dropTarget_ >= 0 && dragLayer_ < d->LayerCount()) {
+            d->PushStructureUndo("Change Object Order");
+            doc::MoveSkinObject(d->Layers()[size_t(dragLayer_)], dragSkin_, dropTarget_);
+            const int current = d->CurrentIndex();
+            doc::RenderSkinLayer(*d, dragLayer_);
+            d->SetCurrent(current);
+            host_.changed();
+        }
+        ShowSkinDropTarget(-1);
+        drag_ = Drag::None;
+        dragLayer_ = dragSkin_ = -1;
+        return;
+    }
     if (drag_ == Drag::Reorder && dragStarted_ && dropTarget_ >= 0) {
         if (doc::Document* d = host_.document()) {
             d->PushStructureUndo("Change Layer Order");

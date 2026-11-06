@@ -1,6 +1,7 @@
 #include "doc/PicturFile.hpp"
 
 #include "doc/JxlFile.hpp"
+#include "doc/Skin.hpp"
 
 #include <stb_image.h>
 #include <stb_image_write.h>
@@ -106,7 +107,7 @@ void Put(std::string& text, const std::string& key, const std::string& value)
 
 const char* KindName(LayerKind k)
 {
-    return k == LayerKind::Html ? "html" : k == LayerKind::Vector ? "vector" : k == LayerKind::Shader ? "shader" : "raster";
+    return k == LayerKind::Html ? "html" : k == LayerKind::Vector ? "vector" : k == LayerKind::Shader ? "shader" : k == LayerKind::Skin ? "skin" : "raster";
 }
 
 // The file a markup layer keeps its source in.
@@ -255,14 +256,29 @@ bool SavePicturFile(Document& doc, const std::string& path, std::string& error, 
             Put(conf, "mask_inverted", l.maskInverted ? "true" : "false");
         }
         add(dir + "layer.conf", conf, false);
-        if (l.kind == LayerKind::Raster) {
+        if (l.kind == LayerKind::Raster || l.kind == LayerKind::Skin) {
+            // A skin layer's pixels too: a Pictur that does not know skin layers shows them.
             std::string jxl;
             if (!EncodeJxl(l.Colors(), w, h, effort, 0, jxl, error)) {
                 error = std::format("{} ({})", error, l.name);
                 return false;
             }
             add(dir + "pixels.jxl", std::move(jxl), true);
-        } else {
+        }
+        if (l.kind == LayerKind::Skin) {
+            // Each source once (objects made from the same picture share it), then the objects naming them.
+            std::map<const SkinImage*, std::string> sources;
+            std::vector<std::string> files;
+            for (const SkinObject& o : l.skins) {
+                std::string& file = sources[o.source.get()];
+                if (file.empty() && o.source) {
+                    file = std::format("source_{}.png", sources.size() - 1);
+                    add(dir + file, EncodeSkinPng(*o.source), true);
+                }
+                files.push_back(file);
+            }
+            add(dir + "skin.conf", WriteSkinConf(l.skins, files), false);
+        } else if (l.kind != LayerKind::Raster) {
             add(dir + SourceName(l.kind), l.markup, false);
         }
         if (l.HasMask()) {
@@ -361,8 +377,11 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
         const std::string kind = Get(lc, "kind", dir.find("_vector/") != std::string::npos ? "vector"
                                                  : dir.find("_html/") != std::string::npos   ? "html"
                                                  : dir.find("_shader/") != std::string::npos ? "shader"
+                                                 : dir.find("_skin/") != std::string::npos   ? "skin"
                                                                                              : "raster");
-        l.kind = kind == "vector" ? LayerKind::Vector : kind == "html" ? LayerKind::Html : kind == "shader" ? LayerKind::Shader : LayerKind::Raster;
+        l.kind = kind == "vector" ? LayerKind::Vector : kind == "html" ? LayerKind::Html : kind == "shader" ? LayerKind::Shader
+               : kind == "skin"   ? LayerKind::Skin
+                                  : LayerKind::Raster;
         l.name = Get(lc, "name", std::format("Layer{}", index + 1));
         l.visible = GetBool(lc, "visible", true);
         l.opacity = std::clamp(float(std::atof(Get(lc, "opacity", "1").c_str())), 0.f, 1.f);
@@ -382,6 +401,21 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
                 error = std::format("Layer \"{}\": {}", l.name, error);
                 return nullptr;
             }
+        } else if (l.kind == LayerKind::Skin) {
+            // The objects and their sources (each read once); drawn from them once open.
+            std::vector<std::string> files;
+            ReadEntry(za, dir + "skin.conf", text);
+            ReadSkinConf(text, l.skins, files);
+            std::map<std::string, std::shared_ptr<const SkinImage>> sources;
+            for (size_t i = 0; i < l.skins.size(); ++i) {
+                auto& source = sources[files[i]];
+                std::string png;
+                if (!source && !files[i].empty() && ReadEntry(za, dir + files[i], png))
+                    source = DecodeSkinPng(png);
+                l.skins[i].source = source;
+            }
+            std::erase_if(l.skins, [](const SkinObject& o) { return !o.source; });
+            l.px.assign(size_t(w) * h, Rgba{255, 255, 255, 0});
         } else {
             ReadEntry(za, dir + SourceName(l.kind), l.markup);
             l.px.assign(size_t(w) * h, Rgba{255, 255, 255, 0}); // drawn from the markup once open
@@ -402,6 +436,12 @@ std::unique_ptr<Document> LoadPicturFile(const std::string& path, std::string& e
 
     auto doc = std::make_unique<Document>(w, h, true, 0xFFFFFF);
     doc->Layers() = std::move(layers);
+    // Skin layers drawn from their objects (not a change to the image).
+    const bool wasModified = doc->modified;
+    for (int i = 0; i < doc->LayerCount(); ++i)
+        if (doc->Layers()[size_t(i)].kind == LayerKind::Skin)
+            RenderSkinLayer(*doc, i);
+    doc->modified = wasModified;
     doc->SetCurrent(std::clamp(GetInt(info, "current_layer", 0), 0, doc->LayerCount() - 1));
     const std::string mode = Get(info, "color_mode", "rgb");
     doc->colorMode = mode == "greyscale" ? ColorMode::Greyscale : mode == "palette" ? ColorMode::Palette : ColorMode::Rgb;

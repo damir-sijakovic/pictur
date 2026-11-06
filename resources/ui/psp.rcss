@@ -452,12 +452,12 @@ mi[disabled]:hover .mi-icon, mi[disabled].hot .mi-icon { text-emboss: disabled; 
 .layer-row { display: flex; flex-direction: row; align-items: center; height: 18px; border-top: 1px transparent; border-bottom: 1px transparent; }
 .layer-row.drop-above { border-top-color: $windowtext; }
 .layer-row.drop-below { border-bottom-color: $windowtext; }
-.layer-row .ltree { width: 10px; height: 1px; margin: 0 1px 0 4px; border-top: 1px $shadow; }
+/* The tree lines (painted, see "tree-lines"), a fold box on its branch. */
+.layer-row .ltree { position: relative; height: 18px; flex-shrink: 0; margin: 0 1px 0 2px; }
+.layer-row .ltree .lfold { position: absolute; top: 4px; margin: 0; }
 .layer-row .ldots { width: 16px; height: 16px; }
 .layer-row .lname { flex: 1; padding: 1px 3px; margin-left: 2px; white-space: nowrap; overflow: hidden; }
 .layer-row.sel .lname { background-color: $selected; color: $selectedtext; }
-.layer-row .ltree { border-left: 1px $shadow; height: 18px; }
-.layer-row .ltree.last { height: 9px; margin-bottom: 9px; }
 .layer-row .leye { position: relative; }
 .layer-row .leye .lx { display: none; position: absolute; left: 3px; top: 1px; width: 14px; height: 14px; icon-size: 14; icon-weight: 1.6; color: #e00000; }
 .layer-row .leye.hidden .lx { display: block; }
