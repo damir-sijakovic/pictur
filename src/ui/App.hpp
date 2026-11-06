@@ -128,6 +128,11 @@ private:
     void ShowPixelReadout(const doc::Rgba* color);
     void TogglePalette(const std::string& paletteId);
     void UpdateNewImageMemory();
+    // New Image: Width and Height in the chosen units (pixels, inches, centimetres, millimetres) as pixels, by the
+    // resolution; the units last shown (to convert when they change).
+    double NewImagePixelsPerUnit(const std::string& units) const;
+    void SetNewImageUnits(const std::string& units);
+    std::string newUnits_ = "px", newResUnit_ = "ppi";
     void SetEnabled(const std::string& cmd, bool enabled);
     void SetMenuLabel(const std::string& cmd, const std::string& rml);
 

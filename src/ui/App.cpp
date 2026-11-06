@@ -636,6 +636,41 @@ void App::MessageBox(const std::string& title, const std::string& text, const st
     ShowDialog("dlg-msg");
 }
 
+double App::NewImagePixelsPerUnit(const std::string& units) const
+{
+    if (units == "px")
+        return 1;
+    // The resolution as pixels per inch.
+    double res = ToolOptions::NumEditNumber(doc_->GetElementById("new-res"));
+    if (newResUnit_ == "ppcm")
+        res *= 2.54;
+    res = std::max(1.0, res);
+    return units == "in" ? res : units == "cm" ? res / 2.54 : res / 25.4;
+}
+
+void App::SetNewImageUnits(const std::string& units)
+{
+    // Width and Height kept the same size, shown in the new units (whole pixels; inches and centimetres to two places,
+    // millimetres to one).
+    Rml::Element* w = doc_->GetElementById("new-width");
+    Rml::Element* h = doc_->GetElementById("new-height");
+    if (!w || !h)
+        return;
+    const double from = NewImagePixelsPerUnit(newUnits_), to = NewImagePixelsPerUnit(units);
+    const double pw = ToolOptions::NumEditNumber(w) * from, ph = ToolOptions::NumEditNumber(h) * from;
+    const int places = units == "px" ? 0 : units == "mm" ? 1 : 2;
+    for (Rml::Element* e : {w, h}) {
+        e->SetAttribute("decimals", std::to_string(places));
+        e->SetAttribute("min", std::format("{}", 1 / to));
+        e->SetAttribute("max", std::format("{}", 20000 / to));
+    }
+    newUnits_ = units;
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("new-units")); sel && sel->GetValue() != units)
+        sel->SetValue(units);
+    ToolOptions::SetNumEditNumber(w, pw / to);
+    ToolOptions::SetNumEditNumber(h, ph / to);
+}
+
 void App::UpdateNewImageMemory()
 {
     Rml::Element* w = doc_->GetElementById("new-width");
@@ -643,18 +678,27 @@ void App::UpdateNewImageMemory()
     Rml::Element* mem = doc_->GetElementById("new-mem");
     if (!w || !h || !mem)
         return;
-    // The size list names the size when it is one of its own, else Custom.
+    // The size list names the size when it is one of its own (in its units), else Custom.
     if (auto* preset = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("new-preset"))) {
-        const std::string size = std::format("{}x{}", ToolOptions::NumEditValue(w), ToolOptions::NumEditValue(h));
         std::string match;
-        for (int i = 0; i < preset->GetNumOptions(); ++i)
-            if (preset->GetOption(i)->GetAttribute<Rml::String>("value", "") == size)
-                match = size;
+        for (int i = 0; i < preset->GetNumOptions(); ++i) {
+            const std::string value = preset->GetOption(i)->GetAttribute<Rml::String>("value", "");
+            const auto colon = value.find(':');
+            const std::string units = colon == std::string::npos ? "px" : value.substr(0, colon);
+            double pw = 0, ph = 0;
+            if (units == newUnits_ && std::sscanf(value.c_str() + (colon == std::string::npos ? 0 : colon + 1), "%lfx%lf", &pw, &ph) == 2 &&
+                std::abs(pw - ToolOptions::NumEditNumber(w)) < 0.01 && std::abs(ph - ToolOptions::NumEditNumber(h)) < 0.01)
+                match = value;
+        }
         if (preset->GetValue() != match)
             preset->SetValue(match);
     }
-    const double kb = double(ToolOptions::NumEditValue(w)) * ToolOptions::NumEditValue(h) * 4 / 1024.0 + 1.0;
-    mem->SetInnerRML(kb >= 1024 ? std::format("Memory Required: {:.1f} MBytes", kb / 1024.0) : std::format("Memory Required: {:.1f} KBytes", kb));
+    const double k = NewImagePixelsPerUnit(newUnits_);
+    const long pw = std::clamp(std::lround(ToolOptions::NumEditNumber(w) * k), 1L, 20000L), ph = std::clamp(std::lround(ToolOptions::NumEditNumber(h) * k), 1L, 20000L);
+    const double kb = double(pw) * double(ph) * 4 / 1024.0 + 1.0;
+    const std::string memory = kb >= 1024 ? std::format("{:.1f} MBytes", kb / 1024.0) : std::format("{:.1f} KBytes", kb);
+    // In other units the pixels it makes are shown too.
+    mem->SetInnerRML(newUnits_ == "px" ? "Memory Required: " + memory : std::format("{} x {} pixels, {}", pw, ph, memory));
 }
 
 void App::ApplyScheme()
@@ -1156,8 +1200,10 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     if (cmd.starts_with("dialog.")) {
         const std::string top = TopDialog();
         if (cmd == "dialog.ok" && top == "dlg-new") {
-            const int w = ToolOptions::NumEditValue(doc_->GetElementById("new-width"));
-            const int h = ToolOptions::NumEditValue(doc_->GetElementById("new-height"));
+            // Width and Height in their units, made pixels by the resolution.
+            const double k = NewImagePixelsPerUnit(newUnits_);
+            const int w = int(std::clamp(std::lround(ToolOptions::NumEditNumber(doc_->GetElementById("new-width")) * k), 1L, 20000L));
+            const int h = int(std::clamp(std::lround(ToolOptions::NumEditNumber(doc_->GetElementById("new-height")) * k), 1L, 20000L));
             std::string bg = "transparent";
             if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("new-bg")))
                 bg = sel->GetValue();
@@ -1295,6 +1341,18 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
     }
 
     WindowManager::Image* active = windows_->Active();
+    if (cmd == "new.swap") {
+        // Portrait and landscape.
+        Rml::Element* w = doc_->GetElementById("new-width");
+        Rml::Element* h = doc_->GetElementById("new-height");
+        if (w && h) {
+            const double a = ToolOptions::NumEditNumber(w), b = ToolOptions::NumEditNumber(h);
+            ToolOptions::SetNumEditNumber(w, b);
+            ToolOptions::SetNumEditNumber(h, a);
+            UpdateNewImageMemory();
+        }
+        return;
+    }
     if (cmd == "file.new") {
         ShowDialog("dlg-new");
     } else if (cmd == "file.open") {
@@ -3920,14 +3978,35 @@ void App::OnChange(Rml::Event& event)
         return;
     }
     if (target->GetId() == "new-preset") {
-        // A size from the list: into Width and Height.
+        // A size from the list: its units ("mm:210x297"; pixels without), then Width and Height.
         if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target)) {
-            int w = 0, h = 0;
-            if (std::sscanf(sel->GetValue().c_str(), "%dx%d", &w, &h) == 2) {
-                ToolOptions::SetNumEditValue(doc_->GetElementById("new-width"), w);
-                ToolOptions::SetNumEditValue(doc_->GetElementById("new-height"), h);
+            const std::string value = sel->GetValue();
+            const auto colon = value.find(':');
+            double w = 0, h = 0;
+            if (std::sscanf(value.c_str() + (colon == std::string::npos ? 0 : colon + 1), "%lfx%lf", &w, &h) == 2) {
+                SetNewImageUnits(colon == std::string::npos ? "px" : value.substr(0, colon));
+                ToolOptions::SetNumEditNumber(doc_->GetElementById("new-width"), w);
+                ToolOptions::SetNumEditNumber(doc_->GetElementById("new-height"), h);
                 UpdateNewImageMemory();
             }
+        }
+        return;
+    }
+    if (target->GetId() == "new-units") {
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target); sel && sel->GetValue() != newUnits_) {
+            SetNewImageUnits(sel->GetValue());
+            UpdateNewImageMemory();
+        }
+        return;
+    }
+    if (target->GetId() == "new-resunit") {
+        // The same resolution in the other unit.
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(target); sel && sel->GetValue() != newResUnit_) {
+            Rml::Element* res = doc_->GetElementById("new-res");
+            const double v = ToolOptions::NumEditNumber(res);
+            newResUnit_ = sel->GetValue();
+            ToolOptions::SetNumEditNumber(res, newResUnit_ == "ppcm" ? v / 2.54 : v * 2.54);
+            UpdateNewImageMemory();
         }
         return;
     }
