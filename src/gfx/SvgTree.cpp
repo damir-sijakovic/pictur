@@ -221,6 +221,68 @@ std::string UniqueSvgId(const std::string& svg, const std::string& base)
     }
 }
 
+namespace {
+
+// The objects among an element's siblings (other elements, such as <defs>, left out), in drawing order.
+std::vector<pugi::xml_node> SiblingObjects(const pugi::xml_node& el)
+{
+    std::vector<pugi::xml_node> out;
+    for (pugi::xml_node c : el.parent().children())
+        if (c.type() == pugi::node_element && !KindOf(c).empty())
+            out.push_back(c);
+    return out;
+}
+
+} // namespace
+
+bool SvgObjectPlace(const std::string& svg, const std::string& path, int& place, int& count)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), kParse))
+        return false;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el || KindOf(el).empty())
+        return false;
+    const std::vector<pugi::xml_node> siblings = SiblingObjects(el);
+    count = int(siblings.size());
+    place = int(std::find(siblings.begin(), siblings.end(), el) - siblings.begin());
+    return true;
+}
+
+bool MoveSvgObject(std::string& svg, std::string& path, int steps)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), kParse))
+        return false;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el || KindOf(el).empty())
+        return false;
+    const std::vector<pugi::xml_node> siblings = SiblingObjects(el);
+    const int place = int(std::find(siblings.begin(), siblings.end(), el) - siblings.begin());
+    const int to = std::clamp(place + steps, 0, int(siblings.size()) - 1);
+    if (to == place)
+        return false;
+    pugi::xml_node parent = el.parent();
+    // Past the object it trades places with (other elements, as <defs>, stay where they are).
+    const bool moved = to > place ? bool(parent.insert_move_after(el, siblings[size_t(to)])) : bool(parent.insert_move_before(el, siblings[size_t(to)]));
+    if (!moved)
+        return false;
+    // Its new path: the same parents, its new index among the elements there.
+    int index = 0;
+    for (pugi::xml_node c : parent.children()) {
+        if (c == el)
+            break;
+        if (c.type() == pugi::node_element)
+            ++index;
+    }
+    const size_t slash = path.rfind('/');
+    path = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + std::to_string(index);
+    std::ostringstream out;
+    doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
+    svg = out.str();
+    return true;
+}
+
 bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible)
 {
     pugi::xml_document doc;

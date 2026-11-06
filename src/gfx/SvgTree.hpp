@@ -26,6 +26,13 @@ bool AppendSvgObject(std::string& svg, const std::string& element, std::string& 
 // An id not yet used in the SVG: base, else base2, base3...
 std::string UniqueSvgId(const std::string& svg, const std::string& base);
 
+// An object's place among its siblings (the objects drawn in the same group, or the root): 0 drawn first (the
+// bottom); 'count' of them. False when the path is not an object.
+bool SvgObjectPlace(const std::string& svg, const std::string& path, int& place, int& count);
+// Moves an object among its siblings by 'steps' places (positive: up, drawn later, on top; negative: down; a large
+// number goes all the way), writing the SVG back; 'path' becomes its new path. False when it does not move.
+bool MoveSvgObject(std::string& svg, std::string& path, int steps);
+
 // Shows or hides an object (display="none"), writing the SVG back. False when the path is not an object.
 bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible);
 

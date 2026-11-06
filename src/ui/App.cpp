@@ -473,15 +473,22 @@ void App::RefreshImageState()
     for (const char* c : {"matte.black", "matte.white"})
         SetEnabled(c, raster);
     SetEnabled("layer.toraster", d && d->Current().kind != doc::LayerKind::Raster);
-    // Objects > Arrange: a chosen skin object moves up and down among its layer's.
+    // Objects > Arrange: the chosen skin object moves up and down among its layer's, the chosen vector object among
+    // its siblings (in its group, or the root).
     {
-        const bool skin = d && d->Current().kind == doc::LayerKind::Skin && d->Current().selectedSkin >= 0 &&
-                          d->Current().selectedSkin < int(d->Current().skins.size());
-        const int sel = skin ? d->Current().selectedSkin : 0, top = skin ? int(d->Current().skins.size()) - 1 : 0;
-        SetEnabled("oarr.top", skin && sel < top);
-        SetEnabled("oarr.up", skin && sel < top);
-        SetEnabled("oarr.down", skin && sel > 0);
-        SetEnabled("oarr.bottom", skin && sel > 0);
+        bool chosen = false;
+        int sel = 0, top = 0;
+        if (d && d->Current().kind == doc::LayerKind::Skin && d->Current().selectedSkin >= 0 && d->Current().selectedSkin < int(d->Current().skins.size())) {
+            chosen = true, sel = d->Current().selectedSkin, top = int(d->Current().skins.size()) - 1;
+        } else if (d && d->Current().kind == doc::LayerKind::Vector && !d->Current().selectedObject.empty()) {
+            int count = 0;
+            chosen = SvgObjectPlace(d->Current().markup, d->Current().selectedObject, sel, count);
+            top = count - 1;
+        }
+        SetEnabled("oarr.top", chosen && sel < top);
+        SetEnabled("oarr.up", chosen && sel < top);
+        SetEnabled("oarr.down", chosen && sel > 0);
+        SetEnabled("oarr.bottom", chosen && sel > 0);
     }
     // Image types: Grey Scale for colour images, back to 16 million colours and Edit Palette for palette ones;
     // colour-only adjustments are not for greyscale images.
@@ -1362,8 +1369,21 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
 
     WindowManager::Image* active = windows_->Active();
     if (cmd.starts_with("oarr.")) {
-        // Objects > Arrange, for the chosen skin object.
+        // Objects > Arrange, for the chosen vector object (among its siblings) or skin object.
         doc::Document* d = ActiveDocument();
+        if (d && d->Current().kind == doc::LayerKind::Vector && !d->Current().selectedObject.empty()) {
+            doc::Layer& layer = d->Current();
+            const int steps = cmd == "oarr.top" ? 1 << 20 : cmd == "oarr.up" ? 1 : cmd == "oarr.down" ? -1 : -(1 << 20);
+            std::string markup = layer.markup, path = layer.selectedObject;
+            if (!MoveSvgObject(markup, path, steps))
+                return;
+            d->PushStructureUndo("Change Object Order");
+            d->Current().markup = std::move(markup);
+            d->Current().selectedObject = path; // still chosen, at its new place
+            d->modified = true;
+            RefreshImageState();
+            return;
+        }
         if (!d || d->Current().kind != doc::LayerKind::Skin)
             return;
         doc::Layer& layer = d->Current();
@@ -2006,7 +2026,7 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
                      "</style>\n</head>\n<body>\n<h1>Hello</h1>\n</body>\n</html>\n";
         windows_->SetPaletteVisible("pal-html", true, false);
     } else if (cmd == "layer.newvector") {
-        // A transparent layer drawn from SVG; the editor opens on it.
+        // An empty transparent layer drawn from SVG; the editor opens on it.
         d->PushStructureUndo("New Vector Layer");
         int n = 1;
         auto taken = [&](const std::string& name) {
@@ -2017,17 +2037,7 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
         const int index = d->AddLayer("Vector" + std::to_string(n));
         doc::Layer& layer = d->Layers()[size_t(index)];
         layer.kind = doc::LayerKind::Vector;
-        layer.markup = "<svg xmlns=\"http://www.w3.org/2000/svg\">\n"
-                       "  <defs>\n"
-                       "    <radialGradient id=\"sun\">\n"
-                       "      <stop offset=\"0\" stop-color=\"#ffff66\"/>\n"
-                       "      <stop offset=\"1\" stop-color=\"#ff6600\"/>\n"
-                       "    </radialGradient>\n"
-                       "  </defs>\n"
-                       "  <rect x=\"20\" y=\"20\" width=\"140\" height=\"90\" rx=\"12\" fill=\"#0099ff\" stroke=\"#003366\" stroke-width=\"4\"/>\n"
-                       "  <circle cx=\"170\" cy=\"120\" r=\"50\" fill=\"url(#sun)\" opacity=\"0.9\"/>\n"
-                       "  <path d=\"M30 170 Q 90 120 150 170 T 270 170\" fill=\"none\" stroke=\"#00aa44\" stroke-width=\"6\" stroke-linecap=\"round\"/>\n"
-                       "</svg>\n";
+        layer.markup = "<svg xmlns=\"http://www.w3.org/2000/svg\">\n</svg>\n"; // empty: drawn into with the tools or the editor
         windows_->SetPaletteVisible("pal-html", true, false);
     } else if (cmd == "layer.newskin") {
         // A layer of nine-slice objects; the Skin Object tool makes and changes them.
