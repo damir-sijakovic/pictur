@@ -1,0 +1,18 @@
+# Roof: split from the Basic Shapes Pack (public domain), Y up
+mtllib obj.mtl
+o Roof
+v 10.0000 0.0000 -10.0000
+v 10.0000 0.0000 10.0000
+v -10.0000 0.0000 10.0000
+v -10.0000 0.0000 -10.0000
+v 0.0000 10.0000 -10.0000
+v 0.0000 10.0000 10.0000
+usemtl color_40919
+f 1 2 3
+f 1 3 4
+f 4 5 1
+f 2 6 3
+f 5 6 2
+f 5 2 1
+f 5 4 3
+f 5 3 6

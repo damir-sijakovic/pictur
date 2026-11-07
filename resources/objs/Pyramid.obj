@@ -1,0 +1,15 @@
+# Pyramid: split from the Basic Shapes Pack (public domain), Y up
+mtllib obj.mtl
+o Pyramid
+v 0.0000 20.0000 -0.0000
+v 10.0000 0.0000 10.0000
+v 10.0000 0.0000 -10.0000
+v -10.0000 0.0000 -10.0000
+v -10.0000 0.0000 10.0000
+usemtl color_14541540
+f 1 2 3
+f 3 4 1
+f 4 5 1
+f 2 5 4
+f 2 4 3
+f 5 2 1

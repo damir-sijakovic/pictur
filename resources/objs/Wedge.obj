@@ -1,0 +1,18 @@
+# Wedge: split from the Basic Shapes Pack (public domain), Y up
+mtllib obj.mtl
+o Wedge
+v 10.0000 0.0000 10.0000
+v 10.0000 20.0000 10.0000
+v -10.0000 20.0000 10.0000
+v -10.0000 0.0000 10.0000
+v -10.0000 0.0000 -10.0000
+v 10.0000 0.0000 -10.0000
+usemtl color_11107152
+f 2 3 4
+f 2 4 1
+f 5 6 1
+f 5 1 4
+f 3 5 4
+f 6 2 1
+f 6 5 2
+f 3 2 5

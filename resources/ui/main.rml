@@ -595,6 +595,42 @@
 </div>
 
 <!-- A name to type (Save Scheme As) -->
+<div class="dialog active" id="dlg-model3d" style="width: 336px;">
+    <div class="caption"><div class="ctitle">Load 3D Object</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div class="form-row"><div class="lbl" style="width: 44px;">Model:</div>
+            <select id="m3-file" style="flex: 1;" status="The models in the objs folders (yours and Pictur's)."></select>
+            <div style="width: 6px;"/>
+            <div class="button" cmd="m3.browse" style="width: 70px; height: 21px;" status="Load a .obj file from anywhere.">B<u>r</u>owse...</div>
+        </div>
+        <div id="m3-preview" paint="model-preview" style="display: block; width: 312px; height: 220px; margin: 6px auto 0px auto; bevel: sunken;" status="Drag to turn the model; right drag moves the light."></div>
+        <div class="form-row" style="margin-top: 4px;">
+            <div class="adj-btn" cmd="m3.proof" icon="arrow-down" tip="Proof: show the change on the image" style="height: 18px;"/>
+            <div style="width: 4px;"/>
+            <div class="adj-btn adj-eye" id="m3-autoproof" cmd="m3.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="width: 32px; height: 18px; icon-size: 16;"/>
+            <div id="m3-info" style="flex: 1; text-align: center;"></div>
+            <div style="width: 30px;"/>
+            <div class="adj-btn adj-reset" cmd="m3.reset" icon="arrow-back-up" tip="Reset to default" style="width: 22px; height: 22px; icon-size: 16;"/>
+        </div>
+        <fieldset style="margin-top: 6px;">
+            <div class="legend">View</div>
+            <div class="form-row"><div class="lbl" style="width: 64px;">Turn:</div><div class="numedit" id="m3-yaw" value="-30" min="-180" max="180" style="width: 70px;"/>
+                <div style="width: 16px;"/><div class="lbl" style="width: 64px;">Tilt:</div><div class="numedit" id="m3-pitch" value="20" min="-90" max="90" style="width: 70px;"/></div>
+            <div class="form-row"><div class="lbl" style="width: 64px;">Roll:</div><div class="numedit" id="m3-roll" value="0" min="-180" max="180" style="width: 70px;"/>
+                <div style="width: 16px;"/><div class="lbl" style="width: 64px;">Zoom:</div><div class="numedit" id="m3-zoom" value="100" min="5" max="5000" style="width: 70px;"/></div>
+            <div class="form-row"><div class="lbl" style="width: 64px;">Light dir:</div><div class="numedit" id="m3-langle" value="-45" min="-180" max="180" style="width: 70px;"/>
+                <div style="width: 16px;"/><div class="lbl" style="width: 64px;">Height:</div><div class="numedit" id="m3-lheight" value="40" min="-90" max="90" style="width: 70px;"/></div>
+            <div class="form-row"><div class="lbl" style="width: 64px;">Shading:</div>
+                <select id="m3-shading" style="width: 76px;"><option value="0" selected="">Smooth</option><option value="1">Flat</option><option value="2">Toon</option><option value="3">Clay</option><option value="4">Wireframe</option></select>
+                <div style="width: 10px;"/><div class="lbl" style="width: 64px;">Outline:</div><div class="numedit" id="m3-outline" value="0" min="0" max="100" style="width: 70px;"/></div>
+        </fieldset>
+        <div class="buttons">
+            <div class="button default" cmd="dialog.ok">OK</div>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+        </div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-name" style="width: 300px;">
     <div class="caption"><div class="ctitle" id="name-title">Save Scheme As</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody">

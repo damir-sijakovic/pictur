@@ -235,6 +235,8 @@
     <mi cmd="fx.3d.glass" status="Cover the shape with shiny, translucent glass that bends what is under it, with highlights, reflections and a shadow.">Gl<u>a</u>ss...</mi>
     <mi cmd="fx.3d.pshadow" status="A shadow cast onto the floor or a wall behind the shape, a drop shadow, or a reflection: drag its box in the preview.">Pers<u>p</u>ective Shadow...</mi>
     <mi cmd="fx.3d.extrude" status="Push the shape (the selection, or the layer's pixels) out into a solid 3-D block behind itself.">E<u>x</u>trude...</mi>
+    <sep/>
+    <mi cmd="fx.3d.model" icon="box" status="Paint a 3D model (a Wavefront .obj from the objs folders, or any) onto the layer, turned and lit as the preview shows it.">Load 3D <u>O</u>bject...</mi>
 </div>
 <div class="menu" id="m-fx-artistic">
     <mi cmd="fx.art.aged" status="Make the picture look like an old newspaper photo: faded brown-grey on yellowed paper."><u>A</u>ged Newspaper...</mi>

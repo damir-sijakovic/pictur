@@ -1,0 +1,7 @@
+Models in this folder
+
+Environment models and Atlas.png: "Cube World" by Kenney (www.kenney.nl), CC0 1.0 (public domain).
+
+Basic shapes (Box, Cone, Cylinder, Gem, Half_Sphere, Heart, Hexagonal_Prism, Icosahedron, Paraboloid, Pen_Nib,
+Pyramid, Ring, Roof, Round_Cube, Round_Roof, Scribble, Sphere, Star, Star_Pointed, Text, Torus, Tube, Wedge) and
+obj.mtl: "Basic Shapes Pack", public domain; split into one file per shape (stood upright, Y up) for Pictur.

@@ -16,6 +16,7 @@
 #include "doc/EdgeEffects.hpp"
 #include "doc/TextureEffects.hpp"
 #include "doc/EditOps.hpp"
+#include "doc/Model3D.hpp"
 #include "doc/Skin.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/Channels.hpp"
@@ -129,6 +130,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     LoadTubes();
     // Preset Shapes: the SVG files in resources/shapes (and the user's shapes folder).
     shapes_ = std::make_unique<ShapeLibrary>(platform::ResourceDirs(resourceDir, "shapes"));
+    modelDialog_ = std::make_unique<ModelDialog>(doc_, platform::ResourceDirs(resourceDir, "objs"));
     shapes_->Load();
     {
         std::vector<std::string> names;
@@ -384,6 +386,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     };
     renderer.SetPainter("tube-preview", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "value")); });
     renderer.SetPainter("skin-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawSkinPreview(vg, r); });
+    renderer.SetPainter("model-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { modelDialog_->DrawPreview(vg, r); });
     renderer.SetPainter("tube-thumb", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "tube")); });
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
@@ -1283,6 +1286,17 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         } else if (cmd == "dialog.ok" && top == "dlg-colorscheme") {
             ApplyColorScheme();
             CloseDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-model3d") {
+            // The model painted onto the layer, as the preview shows it.
+            if (!models_)
+                models_ = std::make_unique<ModelRenderer>();
+            std::string error;
+            if (!modelDialog_->Apply(*models_, error)) {
+                SetStatus(error);
+                return;
+            }
+            CloseDialog();
+            RefreshImageState();
         } else if (cmd == "dialog.ok" && top == "dlg-name") {
             auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("name-value"));
             std::string name = input ? input->GetValue() : std::string();
@@ -1358,6 +1372,8 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         } else {
             if (AdjustDialogs::Handles(top))
                 adjust_->Cancel();
+            if (top == "dlg-model3d")
+                modelDialog_->Cancel();
             if (top == "dlg-vector")
                 vector_->Cancel();
             if (top == "dlg-text")
@@ -1397,6 +1413,33 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         doc::MoveSkinObject(d->Current(), sel, to);
         doc::RenderSkinLayer(*d, d->CurrentIndex());
         RefreshImageState();
+        return;
+    }
+    if (cmd == "fx.3d.model") {
+        doc::Document* d = ActiveDocument();
+        if (!d) {
+            SetStatus("Open or make an image first.");
+            return;
+        }
+        if (RefuseHtmlLayer())
+            return;
+        modelDialog_->Open(d);
+        ShowDialog("dlg-model3d");
+        return;
+    }
+    if (cmd == "m3.proof" || cmd == "m3.autoproof" || cmd == "m3.reset") {
+        modelDialog_->Command(cmd);
+        return;
+    }
+    if (cmd == "m3.browse") {
+        const std::string dir = Db().Get("model3d.dir", platform::UserResourceDir("objs"));
+        files_->Prepare(FileDialog::Mode::Open, "Load 3D Object", dir, "",
+            [this](const std::string& path) {
+                Db().Set("model3d.dir", std::filesystem::path(path).parent_path().string());
+                modelDialog_->Choose(path);
+            },
+            {{"Wavefront OBJ (*.obj)", {"obj"}}, {"All Files (*.*)", {}}});
+        ShowDialog("dlg-file");
         return;
     }
     if (cmd.starts_with("skin.")) {
@@ -3321,6 +3364,11 @@ void App::ShowSplash()
 void App::RenderHtmlLayers(NVGcontext* vg)
 {
     vg_ = vg;
+    if (TopDialog() == "dlg-model3d") {
+        if (!models_)
+            models_ = std::make_unique<ModelRenderer>();
+        modelDialog_->Update(*models_);
+    }
     for (const auto& im : windows_->Images()) {
         doc::Document& d = *im->doc;
         for (doc::Layer& layer : d.Layers()) {
@@ -3746,6 +3794,10 @@ void App::OnMouseDown(Rml::Event& event)
         return;
     }
     // The Skin Object tool's preview: its guides dragged.
+    if (TopDialog() == "dlg-model3d" && modelDialog_->OnMouseDown(target, mouse_.x, mouse_.y, event.GetParameter<int>("button", 0) == 1)) {
+        event.StopPropagation();
+        return;
+    }
     if (canvas_->SkinPreviewPress(target, mouse_)) {
         event.StopPropagation();
         return;
@@ -4158,6 +4210,7 @@ void App::OnRawMouseMove(float x, float y)
     styles_->OnMouseMove(x, y);
     adjust_->OnMouseMove(x, y);
     gradientEditor_->OnMouseMove(x, y);
+    modelDialog_->OnMouseMove(x, y);
 }
 
 bool App::OnWheel(double steps)
@@ -4211,6 +4264,7 @@ void App::OnRawMouseUp()
     styles_->OnMouseUp();
     adjust_->OnMouseUp();
     gradientEditor_->OnMouseUp();
+    modelDialog_->OnMouseUp();
 }
 
 void App::UpdateTooltip(double now)

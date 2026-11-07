@@ -8,6 +8,8 @@
 #include "ui/LayerPalette.hpp"
 #include "ui/MenuController.hpp"
 #include "gfx/HtmlLayer.hpp"
+#include "gfx/ModelRenderer.hpp"
+#include "ui/ModelDialog.hpp"
 #include "gfx/ShapeLibrary.hpp"
 #include "ui/AdjustDialogs.hpp"
 #include "ui/ImageDialogs.hpp"
@@ -254,6 +256,8 @@ private:
     bool fullScreen_ = false;
     bool captureRequested_ = false;
     std::unique_ptr<HtmlLayerRenderer> html_;
+    std::unique_ptr<ModelRenderer> models_; // draws 3D models (Load 3D Object)
+    std::unique_ptr<ModelDialog> modelDialog_; // Effects > 3D Effects > Load 3D Object
     NVGcontext* vg_ = nullptr;       // for off-screen drawing outside the frame (shapes drawn as pixels)
     std::unique_ptr<ShapeLibrary> shapes_; // resources/shapes
     doc::Document* htmlDoc_ = nullptr; // the layer the Editor shows

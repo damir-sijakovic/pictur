@@ -83,6 +83,7 @@ add_library(pictur_doc STATIC
     src/doc/Landscape.cpp
     src/doc/Wood.cpp
     src/doc/Skin.cpp
+    src/doc/Model3D.cpp
     src/doc/Selection.cpp
     src/doc/EditOps.cpp
     src/doc/StbImpl.cpp
@@ -146,6 +147,7 @@ add_executable(pictur
     src/ui/ToolOptions.cpp
     src/ui/CanvasController.cpp
     src/ui/SkinTool.cpp
+    src/ui/ModelDialog.cpp
     src/ui/FileDialog.cpp
     src/ui/GradientEditor.cpp
     src/ui/LayerPalette.cpp
@@ -161,6 +163,7 @@ add_executable(pictur
     src/ui/ColorSchemeDialog.cpp
     src/ui/RemoteControl.cpp
     src/gfx/HtmlLayer.cpp
+    src/gfx/ModelRenderer.cpp
     src/gfx/SvgDraw.cpp
     src/gfx/Syntax.cpp
     src/gfx/Scheme.cpp
