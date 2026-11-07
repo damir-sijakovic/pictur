@@ -37,6 +37,15 @@ public:
     // Gives an object of a vector layer these stroke and fill styles (gradients and patterns as paint servers), as OK
     // does; no undo step (the caller makes one). False when the path is not an object.
     bool SetPaints(doc::Document& d, int layer, const std::string& path, const StylePalette::Style& stroke, const StylePalette::Style& fill);
+    // The same on SVG text for an image of this size (a shape being dragged out, before it is in a layer).
+    bool SetPaints(std::string& svg, int width, int height, const std::string& path, const StylePalette::Style& stroke, const StylePalette::Style& fill);
+    // A paint value (a colour, none, or url(#...) of one of Pictur's gradients or patterns in svg) as the style that
+    // made it (Text Entry shows an edited text's paints with it).
+    StylePalette::Style StyleOfPaint(const std::string& paint, const std::string& svg)
+    {
+        bool foreign = false;
+        return FromPaint(paint, svg, foreign);
+    }
 
 private:
     using Style = StylePalette::Style;
@@ -52,6 +61,7 @@ private:
     std::string strokePaint_, fillPaint_;
     int width_ = 1, miter_ = 10; // stroke width in image pixels, miter limit
     std::string join_ = "miter";
+    int lineStyle_ = 0; // the object's line style when the dialog opened
 };
 
 } // namespace pictur::ui

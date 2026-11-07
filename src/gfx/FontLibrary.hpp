@@ -37,6 +37,17 @@ public:
     const FontFace* Find(const std::string& family, bool bold, bool italic);
     // The NanoVG font for a face (loaded the first time), -1 when it cannot be loaded.
     int NvgFont(NVGcontext* vg, const FontFace& face);
+    // How wide a run of UTF-8 text is at this size (em-scaled, as NanoVG draws it), with kerning and letter spacing;
+    // -1 when the face cannot be read. Needs no NanoVG context (for objects' boxes).
+    float TextWidth(const FontFace& face, const std::string& text, float size, float letterSpacing = 0);
+    // The run's glyph outlines (for stroked text: NanoVG draws glyphs only filled), from its start on the baseline,
+    // y down, in pixels at this size. op: 0 move to (p0, p1), 1 line to, 2 quadratic (control p0 p1, to p2 p3),
+    // 3 cubic (controls p0..p3, to p4 p5). False when the face cannot be read.
+    struct OutlineCmd {
+        int op;
+        float p[6];
+    };
+    bool TextOutline(const FontFace& face, const std::string& text, float size, float letterSpacing, std::vector<OutlineCmd>& out);
 
 private:
     void Scan(); // with mutex_ held

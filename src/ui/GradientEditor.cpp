@@ -9,6 +9,8 @@
 #include <nanovgx.h>
 
 #include <algorithm>
+#include <string_view>
+#include <iterator>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -61,16 +63,19 @@ void Checker(NVGcontext* vg, float x, float y, float w, float h)
     nvgFill(vg);
 }
 
-// The bar's strip, one column at a time.
+// The bar's strip, one column at a time. Without antialiasing: scaled interfaces put the columns' edges between
+// screen pixels, and their soft edges overlapping showed as stripes; hard-edged, they meet exactly.
 template <typename F>
 void Strip(NVGcontext* vg, const Geometry& g, F colorAt)
 {
+    nvgShapeAntiAlias(vg, 0);
     for (float x = g.x0; x < g.x1; x += 1) {
         nvgBeginPath(vg);
-        nvgRect(vg, x, g.top, 1.f, g.bottom - g.top);
+        nvgRect(vg, x, g.top, std::min(1.f, g.x1 - x), g.bottom - g.top);
         nvgFillColor(vg, colorAt(g.Position(x + 0.5f)));
         nvgFill(vg);
     }
+    nvgShapeAntiAlias(vg, 1);
     nvgBeginPath(vg);
     nvgRect(vg, g.x0 - 0.5f, g.top - 0.5f, g.x1 - g.x0 + 1, g.bottom - g.top + 1);
     nvgStrokeColor(vg, nvgRGB(0, 0, 0));
@@ -322,13 +327,15 @@ void GradientEditor::RegisterPainters(NvgRenderer& renderer)
             return;
         const doc::Gradient g = Built();
         Checker(vg, r.x, r.y, r.w, r.h);
+        nvgShapeAntiAlias(vg, 0); // columns meeting exactly (see Strip)
         for (float x = 0; x < r.w; x += 1) {
             const doc::Rgba c = g.At(x / std::max(1.f, r.w - 1));
             nvgBeginPath(vg);
-            nvgRect(vg, r.x + x, r.y, 1.f, r.h);
+            nvgRect(vg, r.x + x, r.y, std::min(1.f, r.w - x), r.h);
             nvgFillColor(vg, nvgRGBA(c.r, c.g, c.b, c.a));
             nvgFill(vg);
         }
+        nvgShapeAntiAlias(vg, 1);
         nvgBeginPath(vg);
         nvgRect(vg, r.x - 0.5f, r.y - 0.5f, r.w + 1, r.h + 1);
         nvgStrokeColor(vg, nvgRGB(0, 0, 0));
@@ -660,8 +667,12 @@ void GradientEditor::Import()
         const std::filesystem::path from(path);
         std::string ext = from.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (ext == ".jgd" || ext == ".grd") {
+            ImportJasc(path);
+            return;
+        }
         if (ext != ".ggr" && ext != ".gradient") {
-            host_.error("Only GIMP gradients (.ggr) and Pictur gradients (.gradient) can be imported.");
+            host_.error("Only GIMP (.ggr), Paint Shop Pro (.jgd), old Photoshop (.grd) and Pictur (.gradient) gradients can be imported.");
             return;
         }
         std::string stem = from.stem().string(), name = stem;
@@ -689,6 +700,53 @@ void GradientEditor::Import()
         ShowList();
         ShowState();
     });
+}
+
+void GradientEditor::ImportJasc(const std::string& path)
+{
+    // Paint Shop Pro 7's gradients (and old Photoshop's, the same format): each one in the file becomes a Pictur
+    // gradient (.gradient) in the presets, to be edited like the others.
+    std::ifstream in(path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto list = doc::ReadJascGradients(bytes);
+    if (list.empty()) {
+        host_.error(std::format("{} is not a gradient Pictur can read (Paint Shop Pro 7 and Photoshop 5 gradients are).", Escape(path)));
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(dir_, ec);
+    std::string first;
+    for (const auto& [fileName, def] : list) {
+        const std::string stem = fileName.empty() ? std::filesystem::path(path).stem().string() : fileName;
+        std::string name = stem;
+        auto taken = [&](const std::string& n) {
+            if (std::any_of(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.name == n; }))
+                return true;
+            for (const char* ext : {".gradient", ".ggr", ".jgd", ".grd"})
+                if (std::filesystem::exists(std::filesystem::path(dir_) / (n + ext)))
+                    return true;
+            return false;
+        };
+        for (int i = 2; taken(name); ++i)
+            name = stem + " " + std::to_string(i);
+        // The file named as the gradient, without what file names cannot have.
+        std::string file = name;
+        for (char& c : file)
+            if (std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos)
+                c = '_';
+        std::ofstream out(std::filesystem::path(dir_) / (file + ".gradient"), std::ios::binary);
+        out << doc::WriteGradientDef(name, def);
+        if (!out) {
+            host_.error(std::format("Could not save the gradient {}.", Escape(name)));
+            return;
+        }
+        if (first.empty())
+            first = name;
+    }
+    host_.reload();
+    Load(first);
+    ShowList();
+    ShowState();
 }
 
 void GradientEditor::Export()

@@ -515,6 +515,113 @@ std::string WriteGgr(const Gradient& gradient, Rgba foreground, Rgba background)
     return out;
 }
 
+std::vector<std::pair<std::string, GradientDef>> ReadJascGradients(const std::string& bytes)
+{
+    std::vector<std::pair<std::string, GradientDef>> out;
+    size_t pos = 0;
+    bool ok = true;
+    auto u8 = [&]() -> unsigned {
+        if (pos + 1 > bytes.size()) { ok = false; return 0; }
+        return static_cast<unsigned char>(bytes[pos++]);
+    };
+    auto u16 = [&]() { const unsigned a = u8(), b = u8(); return a << 8 | b; };
+    auto u32 = [&]() { const unsigned a = u16(), b = u16(); return a << 16 | b; };
+    if (bytes.size() < 8 || bytes.compare(0, 4, "8BGR") != 0)
+        return out;
+    pos = 4;
+    const unsigned version = u16(), count = u16();
+    if (version != 3 || count == 0 || count > 10000)
+        return out;
+    // A colour as the file keeps it (as Photoshop's swatches: 16-bit components).
+    auto color = [](unsigned model, const unsigned c[4]) {
+        auto to8 = [](double v) { return uint8_t(std::clamp(std::lround(v * 255), 0L, 255L)); };
+        double r = 0, g = 0, b = 0;
+        switch (model) {
+        case 1: { // HSB: hue 0..65535 as 0..360 degrees
+            const double h = c[0] / 65535.0 * 6, s = c[1] / 65535.0, v = c[2] / 65535.0;
+            const int i = int(std::floor(h)) % 6;
+            const double f = h - std::floor(h), p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+            const double rgb[6][3] = {{v, t, p}, {q, v, p}, {p, v, t}, {p, q, v}, {t, p, v}, {v, p, q}};
+            r = rgb[i][0], g = rgb[i][1], b = rgb[i][2];
+            break;
+        }
+        case 2: // CMYK: 0 is full ink
+            r = c[0] / 65535.0 * (c[3] / 65535.0), g = c[1] / 65535.0 * (c[3] / 65535.0), b = c[2] / 65535.0 * (c[3] / 65535.0);
+            break;
+        case 8: // greyscale: 0..10000, 10000 black
+            r = g = b = 1 - std::min(c[0], 10000u) / 10000.0;
+            break;
+        default: // RGB (and anything else read as it)
+            r = c[0] / 65535.0, g = c[1] / 65535.0, b = c[2] / 65535.0;
+            break;
+        }
+        return Rgba{to8(r), to8(g), to8(b), 255};
+    };
+    for (unsigned n = 0; n < count && ok; ++n) {
+        const unsigned len = u8();
+        if (pos + len > bytes.size())
+            break;
+        std::string name = bytes.substr(pos, len);
+        pos += len;
+        GradientDef def;
+        std::vector<float> midpoints;
+        const unsigned colors = u16();
+        if (!ok || colors > 1000)
+            break;
+        for (unsigned i = 0; i < colors && ok; ++i) {
+            GradientMarker m;
+            m.position = std::clamp(float(u32()) / 4096.f, 0.f, 1.f);
+            midpoints.push_back(std::clamp(float(u32()) / 100.f, 0.f, 1.f));
+            const unsigned model = u16();
+            unsigned c[4];
+            for (unsigned& v : c)
+                v = u16();
+            const unsigned type = u16();
+            m.color = color(model, c);
+            m.source = type == 1 ? GradientMarker::Source::Foreground : type == 2 ? GradientMarker::Source::Background : GradientMarker::Source::Custom;
+            def.colors.push_back(m);
+        }
+        // The midpoint between a stop and the next is the next one's.
+        for (size_t i = 0; i < def.colors.size(); ++i)
+            def.colors[i].midpoint = i + 1 < midpoints.size() ? midpoints[i + 1] : 0.5f;
+        const unsigned alphas = u16();
+        if (!ok || alphas > 1000)
+            break;
+        std::vector<float> alphaMid;
+        for (unsigned i = 0; i < alphas && ok; ++i) {
+            GradientMarker m;
+            m.position = std::clamp(float(u32()) / 4096.f, 0.f, 1.f);
+            alphaMid.push_back(std::clamp(float(u32()) / 100.f, 0.f, 1.f));
+            m.opacity = int(std::lround(std::min(u16(), 255u) / 255.0 * 100));
+            def.alphas.push_back(m);
+        }
+        for (size_t i = 0; i < def.alphas.size(); ++i)
+            def.alphas[i].midpoint = i + 1 < alphaMid.size() ? alphaMid[i + 1] : 0.5f;
+        if (!ok)
+            break;
+        auto byPosition = [](const GradientMarker& a, const GradientMarker& b) { return a.position < b.position; };
+        std::stable_sort(def.colors.begin(), def.colors.end(), byPosition);
+        std::stable_sort(def.alphas.begin(), def.alphas.end(), byPosition);
+        if (def.colors.empty())
+            def.colors.push_back({});
+        if (def.alphas.empty())
+            def.alphas.push_back({0, 0.5f, GradientMarker::Source::Custom, {}, 100});
+        out.push_back({name, std::move(def)});
+        // Between gradients a few bytes the format leaves unused: on to the next name that reads as one.
+        if (n + 1 < count) {
+            size_t next = pos;
+            for (; next < std::min(bytes.size(), pos + 8); ++next) {
+                const size_t l = static_cast<unsigned char>(bytes[next]);
+                if (l > 0 && next + 1 + l + 2 <= bytes.size() &&
+                    std::all_of(bytes.begin() + long(next + 1), bytes.begin() + long(next + 1 + l), [](char ch) { return ch >= 32 || ch < 0; }))
+                    break;
+            }
+            pos = next;
+        }
+    }
+    return out;
+}
+
 std::vector<Gradient> LoadGradients(const std::string& dir)
 {
     std::vector<Gradient> out;
@@ -530,6 +637,17 @@ std::vector<Gradient> LoadGradients(const std::string& dir)
             if (!ReadGradientDef(text, name, def))
                 continue;
             g = BuildGradient(name.empty() ? path.stem().string() : name, def, {0, 0, 0, 255}, {255, 255, 255, 255});
+        } else if (path.extension() == ".jgd" || path.extension() == ".grd") {
+            // Paint Shop Pro 7's (and old Photoshop's): each gradient in the file, by its own name.
+            std::ifstream in(path, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const auto list = ReadJascGradients(bytes);
+            for (const auto& [name, def] : list) {
+                Gradient one = BuildGradient(name.empty() ? path.stem().string() : name, def, {0, 0, 0, 255}, {255, 255, 255, 255});
+                one.file = path.string();
+                out.push_back(std::move(one));
+            }
+            continue;
         } else if (path.extension() == ".ggr") {
             std::filesystem::path own = path;
             own.replace_extension(".gradient");

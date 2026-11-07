@@ -397,6 +397,8 @@
     <sep/>
     <div id="layer-menu-list"></div>
 </div>
+<!-- File dialog: favourite folders (filled when opened) -->
+<div class="menu" id="m-fd-fav"></div>
 <!-- Layer palette popups -->
 <div class="menu compact" id="m-layer-context">
     <mi cmd="layer.newraster">New <u>R</u>aster Layer...</mi>

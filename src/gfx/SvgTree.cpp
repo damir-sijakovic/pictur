@@ -1,5 +1,7 @@
 #include "gfx/SvgTree.hpp"
 
+#include "gfx/LineStyles.hpp"
+
 #include <pugixml.hpp>
 
 #include <algorithm>
@@ -371,6 +373,8 @@ bool GetSvgObjectStyle(const std::string& svg, const std::string& path, SvgObjec
     std::string rendering = Inherited(shape, "shape-rendering", "auto");
     std::transform(rendering.begin(), rendering.end(), rendering.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     out.antialias = rendering != "crispedges" && rendering != "optimizespeed";
+    out.lineStyle = LineStyleOf(Inherited(shape, "stroke-dasharray", ""), !Inherited(shape, "marker-start", "").empty(),
+        !Inherited(shape, "marker-end", "").empty(), out.strokeWidth);
     return true;
 }
 
@@ -403,6 +407,7 @@ bool SetSvgObjectStyle(std::string& svg, const std::string& path, const SvgStyle
 
     std::vector<std::pair<std::string, pugi::xml_node>> shapes;
     ShapesUnder(el, path, shapes);
+    std::vector<std::string> lineDefs; // arrowhead markers the shapes' line style needs
     for (auto& [shapePath, shape] : shapes) {
         if (shape != el)
             SetProperty(shape, "shape-rendering", "");
@@ -422,10 +427,41 @@ bool SetSvgObjectStyle(std::string& svg, const std::string& path, const SvgStyle
             SetProperty(shape, "stroke-linejoin", st.join);
         if (change.miterLimit)
             SetProperty(shape, "stroke-miterlimit", std::format("{:.6g}", st.miterLimit));
+        if (change.lineStyle) {
+            // At the shape's own stroke width (as set now, or as it is).
+            float width = std::strtof(Inherited(shape, "stroke-width", "1").c_str(), nullptr);
+            if (change.strokeWidth) {
+                const auto it = change.strokeWidthFor.find(shapePath);
+                width = it != change.strokeWidthFor.end() ? it->second : st.strokeWidth;
+            }
+            const bool text = Local(shape.name()) == "text";
+            SetProperty(shape, "stroke-dasharray", LineStyleDash(st.lineStyle, width));
+            SetProperty(shape, "marker-start", text ? std::string() : LineStyleMarkerStart(st.lineStyle, width));
+            SetProperty(shape, "marker-end", text ? std::string() : LineStyleMarkerEnd(st.lineStyle, width));
+            if (!text)
+                lineDefs.push_back(LineStyleDefs(st.lineStyle, width));
+        }
     }
 
+    // Arrowhead markers too (each once: shapes of one width share theirs, and the layer may have them already).
+    std::vector<std::string> defsToAdd = change.defs;
+    for (const std::string& group : lineDefs) {
+        pugi::xml_document part;
+        if (!part.load_string(("<g>" + group + "</g>").c_str()))
+            continue;
+        for (pugi::xml_node m : part.document_element().children()) {
+            const std::string id = m.attribute("id").value();
+            const bool have = doc.find_node([&](pugi::xml_node n) { return id == n.attribute("id").value(); }) ||
+                std::any_of(defsToAdd.begin(), defsToAdd.end(), [&](const std::string& d) { return d.find("id=\"" + id + "\"") != std::string::npos; });
+            if (have)
+                continue;
+            std::ostringstream one;
+            m.print(one, "", pugi::format_raw);
+            defsToAdd.push_back(one.str());
+        }
+    }
     // Paint servers into <defs> (made when there is none).
-    if (!change.defs.empty()) {
+    if (!defsToAdd.empty()) {
         pugi::xml_node defs;
         for (pugi::xml_node c : root.children())
             if (Local(c.name()) == "defs") {
@@ -434,7 +470,7 @@ bool SetSvgObjectStyle(std::string& svg, const std::string& path, const SvgStyle
             }
         if (!defs)
             defs = root.prepend_child("defs");
-        for (const std::string& markup : change.defs) {
+        for (const std::string& markup : defsToAdd) {
             pugi::xml_document part;
             if (part.load_string(markup.c_str()) && part.document_element())
                 defs.append_copy(part.document_element());
@@ -493,6 +529,88 @@ bool ReplaceSvgElement(std::string& svg, const std::string& path, const std::str
     el.parent().remove_child(el);
     svg = Save(doc);
     return true;
+}
+
+std::string SvgWithoutObject(const std::string& svg, const std::string& path)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), pugi::parse_default | pugi::parse_ws_pcdata))
+        return svg;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el || KindOf(el).empty())
+        return svg;
+    el.parent().remove_child(el);
+    std::ostringstream out;
+    doc.save(out, "", pugi::format_raw | pugi::format_no_declaration);
+    return out.str();
+}
+
+std::string SvgOnlyObject(const std::string& svg, const std::string& path)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), pugi::parse_default | pugi::parse_ws_pcdata))
+        return svg;
+    pugi::xml_node el = Find(doc.document_element(), path);
+    if (!el || KindOf(el).empty())
+        return svg;
+    // Up from the object: at each level, the other objects go (definitions, styles and the like stay).
+    for (pugi::xml_node keep = el; keep && keep != doc.document_element(); keep = keep.parent()) {
+        pugi::xml_node parent = keep.parent();
+        for (pugi::xml_node c = parent.first_child(); c;) {
+            pugi::xml_node next = c.next_sibling();
+            if (c != keep && c.type() == pugi::node_element && !KindOf(c).empty())
+                parent.remove_child(c);
+            c = next;
+        }
+    }
+    std::ostringstream out;
+    doc.save(out, "", pugi::format_raw | pugi::format_no_declaration);
+    return out.str();
+}
+
+void AddSvgDefs(std::string& svg, const std::string& defs)
+{
+    if (defs.empty())
+        return;
+    pugi::xml_document doc, part;
+    if (!doc.load_string(svg.c_str(), kParse) || !part.load_string(("<defs>" + defs + "</defs>").c_str()))
+        return;
+    pugi::xml_node root = doc.document_element();
+    pugi::xml_node into;
+    for (pugi::xml_node c : root.children())
+        if (c.type() == pugi::node_element && Local(c.name()) == "defs") {
+            into = c;
+            break;
+        }
+    bool added = false;
+    for (pugi::xml_node d : part.document_element().children()) {
+        if (d.type() != pugi::node_element)
+            continue;
+        const std::string id = d.attribute("id").value();
+        if (!id.empty() && doc.find_node([&](pugi::xml_node n) { return id == n.attribute("id").value(); }))
+            continue;
+        if (!into)
+            into = root.append_child("defs");
+        into.append_copy(d);
+        added = true;
+    }
+    if (!added)
+        return;
+    std::ostringstream out;
+    doc.save(out, "  ", pugi::format_indent | pugi::format_no_declaration);
+    svg = out.str();
+}
+
+std::string SvgDefsMarkup(const std::string& svg)
+{
+    pugi::xml_document doc;
+    if (!doc.load_string(svg.c_str(), kParse))
+        return {};
+    std::ostringstream out;
+    for (pugi::xml_node c : doc.document_element().children())
+        if (c.type() == pugi::node_element && Local(c.name()) == "defs")
+            c.print(out, "", pugi::format_raw);
+    return out.str();
 }
 
 } // namespace pictur

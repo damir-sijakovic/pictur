@@ -52,6 +52,11 @@ public:
         std::function<std::shared_ptr<const doc::TextureMask>(bool background)> texture;
         std::function<const doc::Tube*(const std::string& name)> tube; // a picture tube, loaded on first use
         std::function<void(const std::string&)> status;
+        // A new vector object given the stroke and fill styles' gradients or patterns (as Vector Properties does);
+        // false (nothing done) when neither style is one. 'stroke' false: no stroke.
+        std::function<bool(doc::Document& d, int layer, const std::string& path, bool stroke)> stylePaints;
+        // The same on SVG text (a whole <svg>) for an image this size: the preview while dragging, a shape drawn as pixels.
+        std::function<bool(std::string& svg, int width, int height, const std::string& path, bool stroke)> styleSvg;
         // Shift and Ctrl as they are now (while dragging, not only at the press).
         std::function<bool()> shiftHeld, ctrlHeld;
         std::function<void()> documentChanged; // pixels, undo state, layers or selection changed
@@ -112,6 +117,16 @@ public:
     // Esc: cancels a point-to-point selection in progress. Returns true when something was cancelled.
     bool Cancel();
     void ToolChanged();
+    // A vector object being moved, resized, turned or node-edited with the Object Selector, as Deform's preview: its
+    // layer is drawn once without it (from the SVG as it was, 'base') and the object alone over the image while
+    // dragging. True (with the layer's SVG then and the object's path) for that document's layer.
+    bool ObjectDragFor(const doc::Document* d, int layer, std::string& base, std::string& path) const
+    {
+        if (action_ != Action::Object || !object_.undo || !target_ || target_->doc.get() != d || object_.layer != layer)
+            return false;
+        base = object_.markup, path = object_.path;
+        return true;
+    }
 
     // Colour of the composite under the mouse, if it is over an image.
     std::optional<doc::Rgba> PixelAt(Rml::Vector2f mouse, int* x = nullptr, int* y = nullptr);
@@ -162,6 +177,19 @@ private:
     enum class Action { None, Stroke, Airbrush, Select, Freehand, Pan, Dropper, OverviewPan, Move, CropDraw, CropMove, Deform, Shape, Object, Draw, Guide, Scratch, Skin };
     double antsDrawnAt_ = -1;               // the frame time marching ants were last drawn at
     int floatStartX_ = 0, floatStartY_ = 0; // a floating selection's top-left corner when its move began
+    // A floating selection being dragged (Move, or a paste following the mouse), as Deform's preview: lifted off the
+    // image once, drawn as a texture at its new place while dragging, put down once when let go.
+    WindowManager::Image* floatDrag_ = nullptr;
+    int floatDragLayer_ = -1, floatDragX_ = 0, floatDragY_ = 0;
+    int floatTexture_ = -1;
+    bool floatTextureMade_ = false;
+    // The Mover on a layer (no selection) the same way: its content's box (moveContent_ of moveFrom_) lifted off,
+    // drawn at its new place, put down when let go.
+    bool dragLayerContent_ = false;
+    void BeginLayerDrag(WindowManager::Image* image, int layer);
+    void BeginFloatDrag(WindowManager::Image* image, int layer);
+    void EndFloatDrag();
+    void DrawFloatDrag(NVGcontext* vg, WindowManager::Image* image, const Rect& r);
 
     // Object Selector: choose the object under the mouse (the current vector layer first, then the others from the
     // top), then move it or, by a handle, resize it.

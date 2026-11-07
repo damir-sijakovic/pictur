@@ -258,53 +258,73 @@ struct Lexer {
     }
 };
 
-// Elliptical arc (SVG endpoint parameterization) as cubic Béziers, a quarter turn at most each.
-void ArcTo(Path& path, float x0, float y0, float rx, float ry, float rotDeg, bool large, bool sweep, float x, float y)
+// Elliptical arc (SVG endpoint parameterization) as cubic Béziers, a quarter turn at most each. Worked out in double
+// precision: in floats the centre's terms (rx²ry² less the others, which cancel for an arc between opposite points)
+// leave a small remainder that tilts the arc's ends, and the antialiased edge then shows a notch where arcs meet.
+void ArcTo(Path& path, float fx0, float fy0, float frx, float fry, float rotDeg, bool large, bool sweep, float fx, float fy)
 {
-    if (x0 == x && y0 == y)
+    if (fx0 == fx && fy0 == fy)
         return;
-    rx = std::fabs(rx);
-    ry = std::fabs(ry);
-    if (rx < 1e-6f || ry < 1e-6f) {
-        path.LineTo(x, y);
+    double rx = std::fabs(double(frx)), ry = std::fabs(double(fry));
+    if (rx < 1e-6 || ry < 1e-6) {
+        path.LineTo(fx, fy);
         return;
     }
-    const float phi = rotDeg * kPi / 180, cphi = std::cos(phi), sphi = std::sin(phi);
-    const float dx = (x0 - x) / 2, dy = (y0 - y) / 2;
-    const float x1p = cphi * dx + sphi * dy, y1p = -sphi * dx + cphi * dy;
-    const float lambda = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
+    const double x0 = fx0, y0 = fy0, x = fx, y = fy;
+    const double pi = 3.14159265358979323846;
+    const double phi = double(rotDeg) * pi / 180, cphi = std::cos(phi), sphi = std::sin(phi);
+    const double dx = (x0 - x) / 2, dy = (y0 - y) / 2;
+    const double x1p = cphi * dx + sphi * dy, y1p = -sphi * dx + cphi * dy;
+    const double lambda = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
     if (lambda > 1) {
         rx *= std::sqrt(lambda);
         ry *= std::sqrt(lambda);
     }
-    const float num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p, den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
-    const float coef = std::sqrt(std::max(0.f, num / den)) * (large == sweep ? -1.f : 1.f);
-    const float cxp = coef * rx * y1p / ry, cyp = -coef * ry * x1p / rx;
-    const float cx = cphi * cxp - sphi * cyp + (x0 + x) / 2, cy = sphi * cxp + cphi * cyp + (y0 + y) / 2;
-    auto angle = [](float ux, float uy, float vx, float vy) { return std::atan2(ux * vy - uy * vx, ux * vx + uy * vy); };
-    const float t1 = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
-    float dt = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+    double num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+    const double den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+    if (num < 1e-9 * rx * rx * ry * ry)
+        num = 0; // the ends lie on the ellipse's widest line: the centre is between them
+    const double coef = (den > 0 ? std::sqrt(num / den) : 0.0) * (large == sweep ? -1.0 : 1.0);
+    const double cxp = coef * rx * y1p / ry, cyp = -coef * ry * x1p / rx;
+    const double cx = cphi * cxp - sphi * cyp + (x0 + x) / 2, cy = sphi * cxp + cphi * cyp + (y0 + y) / 2;
+    auto angle = [](double ux, double uy, double vx, double vy) { return std::atan2(ux * vy - uy * vx, ux * vx + uy * vy); };
+    const double t1 = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+    double dt = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
     if (!sweep && dt > 0)
-        dt -= 2 * kPi;
+        dt -= 2 * pi;
     else if (sweep && dt < 0)
-        dt += 2 * kPi;
-    const int n = std::max(1, int(std::ceil(std::fabs(dt) / (kPi / 2) - 1e-4f)));
-    const float step = dt / n, k = 4.f / 3.f * std::tan(step / 4);
-    auto point = [&](float t) {
-        const float ex = rx * std::cos(t), ey = ry * std::sin(t);
-        return std::array<float, 2>{cphi * ex - sphi * ey + cx, sphi * ex + cphi * ey + cy};
+        dt += 2 * pi;
+    const int n = std::max(1, int(std::ceil(std::fabs(dt) / (pi / 2) - 1e-6)));
+    const double step = dt / n, k = 4.0 / 3.0 * std::tan(step / 4);
+    auto point = [&](double t) {
+        const double ex = rx * std::cos(t), ey = ry * std::sin(t);
+        return std::array<double, 2>{cphi * ex - sphi * ey + cx, sphi * ex + cphi * ey + cy};
     };
-    auto deriv = [&](float t) {
-        const float ex = -rx * std::sin(t), ey = ry * std::cos(t);
-        return std::array<float, 2>{cphi * ex - sphi * ey, sphi * ex + cphi * ey};
+    auto deriv = [&](double t) {
+        const double ex = -rx * std::sin(t), ey = ry * std::cos(t);
+        return std::array<double, 2>{cphi * ex - sphi * ey, sphi * ex + cphi * ey};
     };
-    float t = t1;
+    double t = t1;
     for (int i = 0; i < n; ++i) {
         const auto p0 = point(t), d0 = deriv(t), p1 = point(t + step), d1 = deriv(t + step);
         const bool last = i == n - 1;
-        path.CubicTo(p0[0] + k * d0[0], p0[1] + k * d0[1], p1[0] - k * d1[0], p1[1] - k * d1[1], last ? x : p1[0], last ? y : p1[1]);
+        path.CubicTo(float(p0[0] + k * d0[0]), float(p0[1] + k * d0[1]), float(p1[0] - k * d1[0]), float(p1[1] - k * d1[1]),
+            last ? fx : float(p1[0]), last ? fy : float(p1[1]));
         t += step;
     }
+}
+
+// A whole ellipse as the four standard quarter curves (exact ends and tangents), clockwise from its right end.
+void EllipsePath(Path& path, float cx, float cy, float rx, float ry)
+{
+    constexpr float k = 0.5522847498f; // 4/3 (sqrt 2 - 1)
+    const float kx = rx * k, ky = ry * k;
+    path.MoveTo(cx + rx, cy);
+    path.CubicTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
+    path.CubicTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
+    path.CubicTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
+    path.CubicTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
+    path.Close();
 }
 
 Path ParsePathData(const char* d)
@@ -449,6 +469,9 @@ struct Style {
     std::string fillRule = "nonzero", lineCap = "butt", lineJoin = "miter";
     bool visible = true;
     bool crisp = false; // shape-rendering crispEdges / optimizeSpeed: no antialiasing
+    std::vector<float> dash; // stroke-dasharray (empty: solid)
+    float dashOffset = 0;
+    std::string markerStart, markerEnd; // marker-start / marker-end: the <marker>s' ids
     // Text (inherited, as in SVG).
     std::string fontFamily = "sans-serif";
     float fontSize = 16, letterSpacing = 0;
@@ -464,7 +487,8 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
     std::map<std::string, std::string> props;
     for (const char* name : {"fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "fill-rule", "stroke-linecap",
              "stroke-linejoin", "stroke-miterlimit", "visibility", "display", "shape-rendering", "font-family", "font-size", "font-weight",
-             "font-style", "text-anchor", "letter-spacing", "text-decoration"})
+             "font-style", "text-anchor", "letter-spacing", "text-decoration", "stroke-dasharray", "stroke-dashoffset", "marker", "marker-start",
+             "marker-end"})
         if (pugi::xml_attribute a = el.attribute(name))
             props[name] = a.value();
     // style="name: value; ..." wins over the attributes.
@@ -498,6 +522,24 @@ Style StyleFor(const pugi::xml_node& el, Style inherited, float diag)
             s.lineJoin = Lower(v);
         else if (k == "stroke-miterlimit")
             s.miterLimit = std::strtof(v.c_str(), nullptr);
+        else if (k == "stroke-dasharray") {
+            s.dash.clear();
+            if (Lower(Trim(v)) != "none")
+                for (float d : Numbers(v.c_str()))
+                    s.dash.push_back(std::max(0.f, d));
+        } else if (k == "stroke-dashoffset")
+            s.dashOffset = std::strtof(v.c_str(), nullptr);
+        else if (k == "marker" || k == "marker-start" || k == "marker-end") {
+            // url(#id), or none.
+            std::string id;
+            const std::string t = Trim(v);
+            if (const size_t h = t.find('#'); t.rfind("url(", 0) == 0 && h != std::string::npos)
+                id = t.substr(h + 1, t.find(')', h) == std::string::npos ? std::string::npos : t.find(')', h) - h - 1);
+            if (k != "marker-end")
+                s.markerStart = id;
+            if (k != "marker-start")
+                s.markerEnd = id;
+        }
         else if (k == "visibility")
             s.visible = Lower(v) == "visible" || Lower(v) == "inherit";
         else if (k == "display" && Lower(v) == "none")
@@ -649,7 +691,7 @@ public:
             return;
         const std::string name = Local(el.name());
         if (name == "defs" || name == "linearGradient" || name == "radialGradient" || name == "symbol" || name == "title" || name == "desc" ||
-            name == "metadata" || name == "style" || name == "clipPath" || name == "mask" || name == "pattern")
+            name == "metadata" || name == "style" || name == "clipPath" || name == "mask" || name == "pattern" || name == "marker")
             return;
         const Style style = StyleFor(el, inherited, diag_);
         if (!style.visible && (name == "g" || name == "svg"))
@@ -695,7 +737,7 @@ public:
     }
 
     // SVG <text>: its runs of characters, and <tspan>s (each may start at its own x, y, dx, dy), in the fonts of
-    // the FontLibrary. Glyphs are filled (a colour or gradient); NanoVG has no outlined glyphs.
+    // the FontLibrary. Glyphs are filled (a colour or gradient) by NanoVG, and outlined from the font's glyph shapes.
     void Text(const pugi::xml_node& el, const Style& style)
     {
         float x = FirstNumber(el, "x"), y = FirstNumber(el, "y");
@@ -754,12 +796,32 @@ public:
         const std::string fill = Trim(st.fill);
         bool drawn = false;
         if (Lower(fill).rfind("url(", 0) == 0) {
+            // NanoVG's text takes only a paint's first colour (its glyph texture replaces the paint's image), so a
+            // gradient or pattern goes on afterwards: the text white in a layer of its own, then the paint over it
+            // only where the text is.
             NVGpaint paint;
             Xf px;
             const std::array<float, 4> box{left, y - st.fontSize * 0.8f, left + width, y + st.fontSize * 0.2f};
             if (GradientPaint(fill, st.fillOpacity, box, paint, px)) {
+                nvgBeginLayer(vg_, nullptr);
+                nvgFillColor(vg_, nvgRGB(255, 255, 255));
+                nvgText(vg_, left, y, text.c_str(), nullptr);
+                const float thick = std::max(1.f, st.fontSize / 15);
+                for (const auto& [on, at] : {std::pair{st.underline, y + st.fontSize * 0.12f}, std::pair{st.strike, y - st.fontSize * 0.3f}})
+                    if (on) {
+                        nvgBeginPath(vg_);
+                        nvgRect(vg_, left, at - thick / 2, width, thick);
+                        nvgFill(vg_);
+                    }
+                nvgGlobalCompositeOperation(vg_, NVG_SOURCE_IN);
+                nvgBeginPath(vg_);
+                nvgRect(vg_, left + bounds[0] - st.fontSize, y + bounds[1] - st.fontSize, bounds[2] - bounds[0] + 2 * st.fontSize,
+                    bounds[3] - bounds[1] + 2 * st.fontSize);
                 nvgFillPaint(vg_, Placed(paint, px));
-                drawn = true;
+                nvgFill(vg_);
+                nvgEndLayer(vg_);
+                StrokeRun(text, st, *face, left, y, width);
+                return st.anchor == 0 ? width : 0;
             }
         } else if (auto c = ParseColor(Lower(fill))) {
             c->a *= st.fillOpacity;
@@ -777,7 +839,68 @@ public:
                     nvgFill(vg_);
                 }
         }
+        StrokeRun(text, st, *face, left, y, width);
         return st.anchor == 0 ? width : 0;
+    }
+
+    // A run's outline (a stroke on text): its glyphs' shapes from the font, stroked with the stroke's paint.
+    void StrokeRun(const std::string& text, const Style& st, const FontFace& face, float left, float y, float width)
+    {
+        const std::string stroke = Trim(st.stroke);
+        if (stroke.empty() || Lower(stroke) == "none" || st.strokeWidth <= 0)
+            return;
+        std::vector<FontLibrary::OutlineCmd> cmds;
+        if (!Fonts().TextOutline(face, text, st.fontSize, st.letterSpacing, cmds) || cmds.empty())
+            return;
+        // The glyphs' contours (each closed) as a path; quadratic curves as cubic ones.
+        Path outline;
+        float cx = 0, cy = 0;
+        bool open = false;
+        for (const auto& c : cmds) {
+            const float* p = c.p;
+            switch (c.op) {
+            case 0:
+                if (open)
+                    outline.Close();
+                outline.MoveTo(left + p[0], y + p[1]);
+                open = true;
+                break;
+            case 1: outline.LineTo(left + p[0], y + p[1]); break;
+            case 2: {
+                const float qx = left + p[0], qy = y + p[1], ex = left + p[2], ey = y + p[3];
+                outline.CubicTo(cx + 2.f / 3 * (qx - cx), cy + 2.f / 3 * (qy - cy), ex + 2.f / 3 * (qx - ex), ey + 2.f / 3 * (qy - ey), ex, ey);
+                break;
+            }
+            case 3: outline.CubicTo(left + p[0], y + p[1], left + p[2], y + p[3], left + p[4], y + p[5]); break;
+            }
+            // The current point (for the next quadratic curve).
+            if (c.op == 0 || c.op == 1)
+                cx = left + p[0], cy = y + p[1];
+            else if (c.op == 2)
+                cx = left + p[2], cy = y + p[3];
+            else
+                cx = left + p[4], cy = y + p[5];
+        }
+        if (open)
+            outline.Close();
+        EmitStroke(outline, st);
+        nvgStrokeWidth(vg_, st.strokeWidth);
+        nvgLineJoin(vg_, st.lineJoin == "round" ? NVG_ROUND : st.lineJoin == "bevel" ? NVG_BEVEL : NVG_MITER);
+        nvgMiterLimit(vg_, st.miterLimit);
+        if (Lower(stroke).rfind("url(", 0) == 0) {
+            NVGpaint paint;
+            Xf px;
+            const std::array<float, 4> box{left, y - st.fontSize * 0.8f, left + width, y + st.fontSize * 0.2f};
+            if (!GradientPaint(stroke, st.strokeOpacity, box, paint, px))
+                return;
+            nvgStrokePaint(vg_, Placed(paint, px));
+        } else if (auto c = ParseColor(Lower(stroke))) {
+            c->a *= st.strokeOpacity;
+            nvgStrokeColor(vg_, *c);
+        } else {
+            return;
+        }
+        nvgStroke(vg_);
     }
 
     // A shape element as a path in its own user units; false for what is not a shape.
@@ -847,26 +970,29 @@ private:
             const float ry = name == "circle" ? rx : Attr(el, "ry", vh_);
             if (rx <= 0 || ry <= 0)
                 return false;
-            path.MoveTo(cx + rx, cy);
-            ArcTo(path, cx + rx, cy, rx, ry, 0, false, true, cx - rx, cy);
-            ArcTo(path, cx - rx, cy, rx, ry, 0, false, true, cx + rx, cy);
-            path.Close();
+            EllipsePath(path, cx, cy, rx, ry);
         } else if (name == "line") {
             path.MoveTo(Attr(el, "x1", vw_), Attr(el, "y1", vh_));
             path.LineTo(Attr(el, "x2", vw_), Attr(el, "y2", vh_));
         } else if (name == "text") {
-            // Text's box, estimated without fonts (for picking it out and its bounds): each line about 0.55 em a
-            // character, its lines from the <tspan>s.
+            // Text's box (for picking it out and its bounds): each line as wide as its font makes it (about 0.55 em a
+            // character when the font cannot be read), its lines from the <tspan>s.
             const float size = Length(el.attribute("font-size").value(), diag_, 16);
             const float spacing = Length(el.attribute("letter-spacing").value(), size, 0);
             const std::string anchor = el.attribute("text-anchor").value();
+            const std::string weight = Lower(el.attribute("font-weight").value()), slant = Lower(el.attribute("font-style").value());
+            const bool bold = weight == "bold" || weight == "bolder" || std::atoi(weight.c_str()) >= 600;
+            const bool italic = slant == "italic" || slant == "oblique";
+            const std::string family = el.attribute("font-family") ? el.attribute("font-family").value() : "sans-serif";
+            const FontFace* face = Fonts().Find(family, bold, italic);
             float x = Length(el.attribute("x").value(), vw_), y = Length(el.attribute("y").value(), vh_);
             float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
             auto line = [&](const std::string& t, float lx, float ly) {
                 size_t chars = 0;
                 for (unsigned char ch : t)
                     chars += (ch & 0xC0) != 0x80; // UTF-8 characters
-                const float w = float(chars) * (size * 0.55f + spacing);
+                const float measured = face ? Fonts().TextWidth(*face, t, size, spacing) : -1.f;
+                const float w = measured >= 0 ? measured : float(chars) * (size * 0.55f + spacing);
                 const float l = anchor == "middle" ? lx - w / 2 : anchor == "end" ? lx - w : lx;
                 x0 = std::min(x0, l), x1 = std::max(x1, l + w);
                 y0 = std::min(y0, ly - size * 0.8f), y1 = std::max(y1, ly + size * 0.25f);
@@ -912,8 +1038,8 @@ private:
             case Path::OpMove:
                 nvgMoveTo(vg_, c.p[0], c.p[1]);
                 ++sub;
-                // nonzero: keep the drawn direction (winding 3 is neither solid nor hole); evenodd: holes by nesting.
-                nvgPathWinding(vg_, sub < int(winding.size()) ? winding[size_t(sub)] : 3);
+                // Solid or hole, as worked out for the fill (a stroke's direction does not matter).
+                nvgPathWinding(vg_, sub < int(winding.size()) ? winding[size_t(sub)] : NVG_SOLID);
                 break;
             case Path::OpLine: nvgLineTo(vg_, c.p[0], c.p[1]); break;
             case Path::OpCubic: nvgBezierTo(vg_, c.p[0], c.p[1], c.p[2], c.p[3], c.p[4], c.p[5]); break;
@@ -1057,11 +1183,178 @@ private:
         return paint;
     }
 
-    void Paint(const Path& path, const Style& style, bool openShape)
+    void Paint(const Path& path, const Style& given, bool openShape)
     {
+        // Inside a <marker>: context-stroke and context-fill are the paints of the line it is drawn on.
+        Style style = given;
+        for (std::string* paint : {&style.fill, &style.stroke}) {
+            const std::string v = Lower(Trim(*paint));
+            if (v == "context-stroke")
+                *paint = contextStroke_;
+            else if (v == "context-fill")
+                *paint = contextFill_;
+        }
         nvgShapeAntiAlias(vg_, style.crisp ? 0 : 1);
         PaintShape(path, style, openShape);
+        DrawMarkers(path, style);
         nvgShapeAntiAlias(vg_, 1);
+    }
+
+    // The path's subpaths as points (closed ones back to their start), curves in short straight pieces.
+    static std::vector<std::vector<std::array<float, 2>>> Polylines(const Path& path)
+    {
+        std::vector<std::vector<std::array<float, 2>>> out;
+        float cx = 0, cy = 0, sx = 0, sy = 0;
+        for (const Path::Cmd& c : path.cmds) {
+            switch (c.op) {
+            case Path::OpMove:
+                out.push_back({{c.p[0], c.p[1]}});
+                cx = sx = c.p[0], cy = sy = c.p[1];
+                break;
+            case Path::OpLine:
+                if (out.empty())
+                    out.push_back({{cx, cy}});
+                out.back().push_back({c.p[0], c.p[1]});
+                cx = c.p[0], cy = c.p[1];
+                break;
+            case Path::OpCubic: {
+                if (out.empty())
+                    out.push_back({{cx, cy}});
+                // Pieces by the control polygon's length (about two units each).
+                const float len = std::hypot(c.p[0] - cx, c.p[1] - cy) + std::hypot(c.p[2] - c.p[0], c.p[3] - c.p[1]) +
+                    std::hypot(c.p[4] - c.p[2], c.p[5] - c.p[3]);
+                const int n = std::clamp(int(len / 2), 4, 64);
+                for (int i = 1; i <= n; ++i) {
+                    const float t = float(i) / float(n), u = 1 - t;
+                    out.back().push_back({u * u * u * cx + 3 * u * u * t * c.p[0] + 3 * u * t * t * c.p[2] + t * t * t * c.p[4],
+                        u * u * u * cy + 3 * u * u * t * c.p[1] + 3 * u * t * t * c.p[3] + t * t * t * c.p[5]});
+                }
+                cx = c.p[4], cy = c.p[5];
+                break;
+            }
+            case Path::OpClose:
+                if (!out.empty() && !out.back().empty() && (out.back().back()[0] != sx || out.back().back()[1] != sy))
+                    out.back().push_back({sx, sy});
+                cx = sx, cy = sy;
+                break;
+            }
+        }
+        return out;
+    }
+
+    // The stroke's path: the path itself, or with stroke-dasharray its dashes (each subpath starting the pattern
+    // afresh, as SVG does).
+    void EmitStroke(const Path& path, const Style& style)
+    {
+        std::vector<float> dash = style.dash;
+        if (dash.size() % 2)
+            dash.insert(dash.end(), style.dash.begin(), style.dash.end()); // an odd list is repeated
+        float total = 0;
+        for (float d : dash)
+            total += d;
+        if (dash.empty() || total <= 0) {
+            Emit(path, {});
+            return;
+        }
+        nvgBeginPath(vg_);
+        for (const auto& line : Polylines(path)) {
+            if (line.size() < 2)
+                continue;
+            // Where the pattern starts: the offset into it.
+            size_t at = 0;
+            float left = std::fmod(style.dashOffset, total);
+            if (left < 0)
+                left += total;
+            while (left >= dash[at]) {
+                left -= dash[at];
+                at = (at + 1) % dash.size();
+            }
+            float remaining = dash[at] - left;
+            bool on = at % 2 == 0;
+            if (on)
+                nvgMoveTo(vg_, line[0][0], line[0][1]);
+            for (size_t i = 1; i < line.size(); ++i) {
+                float x = line[i - 1][0], y = line[i - 1][1];
+                const float dx = line[i][0] - x, dy = line[i][1] - y, len = std::hypot(dx, dy);
+                float done = 0;
+                while (len - done > 1e-6f) {
+                    const float step = std::min(remaining, len - done);
+                    done += step;
+                    x = line[i - 1][0] + dx * done / len, y = line[i - 1][1] + dy * done / len;
+                    if (on)
+                        nvgLineTo(vg_, x, y);
+                    remaining -= step;
+                    if (remaining <= 1e-6f) {
+                        at = (at + 1) % dash.size();
+                        remaining = dash[at];
+                        on = at % 2 == 0;
+                        if (on)
+                            nvgMoveTo(vg_, x, y);
+                    }
+                }
+            }
+        }
+    }
+
+    // marker-start and marker-end: the <marker>s drawn at the path's first and last points.
+    void DrawMarkers(const Path& path, const Style& style)
+    {
+        if ((style.markerStart.empty() && style.markerEnd.empty()) || markerDepth_ > 1)
+            return;
+        const auto lines = Polylines(path);
+        if (lines.empty() || lines.front().empty())
+            return;
+        // A direction from a point to the first one apart from it along the line.
+        auto direction = [](const std::vector<std::array<float, 2>>& pts, bool fromEnd) {
+            const auto& p = fromEnd ? pts.back() : pts.front();
+            for (size_t k = 1; k < pts.size(); ++k) {
+                const auto& q = fromEnd ? pts[pts.size() - 1 - k] : pts[k];
+                if (std::hypot(q[0] - p[0], q[1] - p[1]) > 1e-4f)
+                    return fromEnd ? std::atan2(p[1] - q[1], p[0] - q[0]) : std::atan2(q[1] - p[1], q[0] - p[0]);
+            }
+            return 0.f;
+        };
+        if (!style.markerStart.empty())
+            DrawMarker(style.markerStart, lines.front().front(), direction(lines.front(), false), true, style);
+        if (!style.markerEnd.empty() && !lines.back().empty())
+            DrawMarker(style.markerEnd, lines.back().back(), direction(lines.back(), true), false, style);
+    }
+
+    void DrawMarker(const std::string& id, std::array<float, 2> at, float angle, bool start, const Style& line)
+    {
+        const auto it = ids_.find(id);
+        if (it == ids_.end() || Local(it->second.name()) != "marker")
+            return;
+        const pugi::xml_node m = it->second;
+        const std::string orient = Lower(Trim(m.attribute("orient").value()));
+        float turn = 0;
+        if (orient == "auto")
+            turn = angle;
+        else if (orient == "auto-start-reverse")
+            turn = start ? angle + kPi : angle;
+        else
+            turn = std::strtof(orient.c_str(), nullptr) * kPi / 180;
+        const bool strokeUnits = Trim(m.attribute("markerUnits").value()) != "userSpaceOnUse";
+        const float mw = Length(m.attribute("markerWidth").value(), vw_, 3), mh = Length(m.attribute("markerHeight").value(), vh_, 3);
+        const float refX = std::strtof(m.attribute("refX").value(), nullptr), refY = std::strtof(m.attribute("refY").value(), nullptr);
+        nvgSave(vg_);
+        nvgTranslate(vg_, at[0], at[1]);
+        nvgRotate(vg_, turn);
+        if (strokeUnits)
+            nvgScale(vg_, line.strokeWidth, line.strokeWidth);
+        const std::vector<float> box = Numbers(m.attribute("viewBox").value());
+        if (box.size() == 4 && box[2] > 0 && box[3] > 0) {
+            const float k = std::min(mw / box[2], mh / box[3]);
+            nvgScale(vg_, k, k);
+        }
+        nvgTranslate(vg_, -refX, -refY);
+        const std::string savedStroke = contextStroke_, savedFill = contextFill_;
+        contextStroke_ = line.stroke, contextFill_ = line.fill;
+        ++markerDepth_;
+        Children(m, StyleFor(m, Style{}, diag_), 1);
+        --markerDepth_;
+        contextStroke_ = savedStroke, contextFill_ = savedFill;
+        nvgRestore(vg_);
     }
 
     void PaintShape(const Path& path, const Style& style, bool openShape)
@@ -1077,22 +1370,42 @@ private:
             }
         // Fill: evenodd by nesting depth; nonzero keeps each subpath's direction.
         if (!openShape || style.fill != "none") {
-            std::vector<int> winding(flat.size(), 3);
-            if (style.fillRule == "evenodd") {
-                auto inside = [](const std::vector<std::array<float, 2>>& poly, std::array<float, 2> p) {
-                    bool in = false;
-                    for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
-                        if (((poly[i][1] > p[1]) != (poly[j][1] > p[1])) &&
-                            (p[0] < (poly[j][0] - poly[i][0]) * (p[1] - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]))
-                            in = !in;
-                    return in;
-                };
+            // Each subpath marked solid or hole (NanoVG then turns it the way its antialiased edge expects; a solid
+            // left turning clockwise gets its edge drawn on the wrong side, leaving notches where the edge runs
+            // straight up or across). evenodd: by nesting depth. nonzero: a subpath inside another is a hole when
+            // it runs against the one round it, else solid; one inside none is solid.
+            std::vector<int> winding(flat.size(), NVG_SOLID);
+            auto inside = [](const std::vector<std::array<float, 2>>& poly, std::array<float, 2> p) {
+                bool in = false;
+                for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+                    if (((poly[i][1] > p[1]) != (poly[j][1] > p[1])) &&
+                        (p[0] < (poly[j][0] - poly[i][0]) * (p[1] - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]))
+                        in = !in;
+                return in;
+            };
+            auto area = [](const std::vector<std::array<float, 2>>& poly) {
+                double a = 0;
+                for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+                    a += double(poly[j][0]) * poly[i][1] - double(poly[i][0]) * poly[j][1];
+                return a / 2;
+            };
+            if (flat.size() > 1) {
+                std::vector<double> areas(flat.size());
+                for (size_t i = 0; i < flat.size(); ++i)
+                    areas[i] = flat[i].size() >= 3 ? area(flat[i]) : 0.0;
                 for (size_t i = 0; i < flat.size(); ++i) {
                     int depth = 0;
+                    int parent = -1; // the smallest subpath round this one
                     for (size_t j = 0; j < flat.size(); ++j)
-                        if (j != i && flat[j].size() >= 3 && !flat[i].empty() && inside(flat[j], flat[i][0]))
+                        if (j != i && flat[j].size() >= 3 && !flat[i].empty() && inside(flat[j], flat[i][0])) {
                             ++depth;
-                    winding[i] = depth % 2 ? NVG_HOLE : NVG_SOLID;
+                            if (parent < 0 || std::fabs(areas[j]) < std::fabs(areas[size_t(parent)]))
+                                parent = int(j);
+                        }
+                    if (style.fillRule == "evenodd")
+                        winding[i] = depth % 2 ? NVG_HOLE : NVG_SOLID;
+                    else
+                        winding[i] = parent >= 0 && (areas[i] > 0) != (areas[size_t(parent)] > 0) ? NVG_HOLE : NVG_SOLID;
                 }
             }
             // Ids in url(#id) keep their case.
@@ -1116,7 +1429,7 @@ private:
         const std::string stroke = Lower(Trim(style.stroke)).rfind("url(", 0) == 0 ? Trim(style.stroke) : Lower(Trim(style.stroke));
         if (stroke == "none" || style.strokeWidth <= 0)
             return;
-        Emit(path, {});
+        EmitStroke(path, style);
         nvgStrokeWidth(vg_, style.strokeWidth);
         nvgLineCap(vg_, style.lineCap == "round" ? NVG_ROUND : style.lineCap == "square" ? NVG_SQUARE : NVG_BUTT);
         nvgLineJoin(vg_, style.lineJoin == "round" ? NVG_ROUND : style.lineJoin == "bevel" ? NVG_BEVEL : NVG_MITER);
@@ -1139,6 +1452,8 @@ private:
     float vw_, vh_, diag_ = 1;
     float alpha_ = 1;
     std::map<std::string, pugi::xml_node> ids_;
+    std::string contextStroke_ = "none", contextFill_ = "none"; // the line a marker is drawn on: its paints
+    int markerDepth_ = 0;                                       // markers inside markers: not drawn
 };
 
 } // namespace
@@ -1292,7 +1607,7 @@ std::array<float, 2> Apply(const Xf& m, float x, float y)
 bool IsHidden(const std::string& name)
 {
     return name == "defs" || name == "linearGradient" || name == "radialGradient" || name == "symbol" || name == "title" || name == "desc" ||
-           name == "metadata" || name == "style" || name == "clipPath" || name == "mask" || name == "pattern";
+           name == "metadata" || name == "style" || name == "clipPath" || name == "mask" || name == "pattern" || name == "marker";
 }
 
 std::string LocalName(const char* n)

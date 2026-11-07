@@ -10,6 +10,7 @@
 #include "gfx/Painters.hpp"
 #include "gfx/Scheme.hpp"
 #include "gfx/SvgDraw.hpp"
+#include "gfx/LineStyles.hpp"
 #include "gfx/SvgTree.hpp"
 #include "ui/UiUtil.hpp"
 #include "doc/Artistic.hpp"
@@ -43,6 +44,19 @@
 namespace fs = std::filesystem;
 
 namespace pictur::ui {
+
+namespace {
+
+// The element with this id, or the nearest of its ancestors that has it (null when none does).
+Rml::Element* WithId(Rml::Element* e, const char* id)
+{
+    for (; e; e = e->GetParentNode())
+        if (e->GetId() == id)
+            return e;
+    return nullptr;
+}
+
+} // namespace
 
 namespace {
 
@@ -168,6 +182,27 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     };
     host.paint = [this](bool background, doc::Document& d) { return styles_->Source(background, d); };
     host.nullStyle = [this](bool background) { return styles_->Get(background).kind == StylePalette::Kind::None; };
+    host.stylePaints = [this](doc::Document& d, int layer, const std::string& path, bool stroke) {
+        // Only when a style is a gradient or pattern (solid colours are already in the shape).
+        auto special = [](const StylePalette::Style& s) { return s.kind == StylePalette::Kind::Gradient || s.kind == StylePalette::Kind::Pattern; };
+        StylePalette::Style fg = styles_->Get(false);
+        const StylePalette::Style& bg = styles_->Get(true);
+        if (!stroke)
+            fg.kind = StylePalette::Kind::None;
+        if (!special(fg) && !special(bg))
+            return false;
+        return vector_->SetPaints(d, layer, path, fg, bg);
+    };
+    host.styleSvg = [this](std::string& svg, int width, int height, const std::string& path, bool stroke) {
+        auto special = [](const StylePalette::Style& s) { return s.kind == StylePalette::Kind::Gradient || s.kind == StylePalette::Kind::Pattern; };
+        StylePalette::Style fg = styles_->Get(false);
+        const StylePalette::Style& bg = styles_->Get(true);
+        if (!stroke)
+            fg.kind = StylePalette::Kind::None;
+        if (!special(fg) && !special(bg))
+            return false;
+        return vector_->SetPaints(svg, width, height, path, fg, bg);
+    };
     host.texture = [this](bool background) { return styles_->Texture(background); };
     host.tube = [this](const std::string& name) -> const doc::Tube* { return GetTube(name); };
     host.status = [this](const std::string& s) { SetStatus(s); };
@@ -206,7 +241,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
                     Db().Set("gradient.importdir", std::filesystem::path(path).parent_path().string());
                     done(path);
                 },
-                {{"Gradients (*.ggr, *.gradient)", {"ggr", "gradient"}}, {"GIMP Gradient (*.ggr)", {"ggr"}}, {"Pictur Gradient (*.gradient)", {"gradient"}},
+                {{"Gradients (*.ggr, *.jgd, *.grd, *.gradient)", {"ggr", "jgd", "grd", "gradient"}}, {"GIMP Gradient (*.ggr)", {"ggr"}},
+                    {"Paint Shop Pro Gradient (*.jgd)", {"jgd"}}, {"Photoshop 5 Gradient (*.grd)", {"grd"}}, {"Pictur Gradient (*.gradient)", {"gradient"}},
                     {"All Files (*.*)", {}}});
             ShowDialog("dlg-file");
         };
@@ -326,7 +362,19 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     layerHost.changed = [this] { refreshPending_ = true; };
     layerHost.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };
     layerHost.properties = [this](int layer) { ShowLayerDialog(layer, false); };
-    layerHost.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
+    layerHost.objectProperties = [this](int layer, const std::string& path) {
+        // A text object opens Text Entry on it (as Objects > Edit Text); other objects Vector Properties.
+        doc::Document* d = ActiveDocument();
+        if (d && layer >= 0 && layer < d->LayerCount() && d->Layers()[size_t(layer)].kind == doc::LayerKind::Vector &&
+            SvgElementName(d->Layers()[size_t(layer)].markup, path) == "text") {
+            d->SetCurrent(layer);
+            d->Layers()[size_t(layer)].selectedObject = path;
+            RefreshImageState();
+            ShowTextDialog(windows_->Active(), {0, 0}, path);
+            return;
+        }
+        ShowVectorDialog(layer, path);
+    };
     layerHost.skinChosen = [this] {
         // A skin object chosen in the palette: the Skin Object tool, showing it.
         if (tools_->Current().kind != ToolKind::Skin) {
@@ -394,6 +442,16 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
     renderer.SetPainter("color-wheel", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { colors_->DrawWheel(vg, r); });
+    renderer.SetPainter("line-style", [](NVGcontext* vg, Rml::Element* el, const Rect& r) {
+        // A line style's sample, as the list shows it: a line across, dashed or with arrowheads.
+        const int style = el ? el->GetAttribute<int>("ls", 0) : 0;
+        const float y = std::round(r.y + r.h / 2) + 0.5f, x0 = r.x + 6, x1 = r.Right() - 6;
+        const std::string attrs = LineStyleAttributes(style, 2);
+        std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg"><defs>{}</defs><path d="M{} {} L{} {}" fill="none" stroke="{}" stroke-width="2"{}/></svg>)",
+            LineStyleDefs(style, 2), x0 + 4, y, x1 - 4, y, std::format("#{:06x}", scheme::Color("windowtext") & 0xFFFFFF), attrs);
+        std::string error;
+        DrawSvg(vg, svg, 10000, 10000, error);
+    });
     renderer.SetPainter("merge-op", [this](NVGcontext* vg, Rml::Element*, const Rect& r) {
         // Merge With's icon, as Inkscape's: a square (the lower layer) and a circle (the upper), the result filled
         // (white from the lower, purple from the upper), outlined; what is left out shows only as a faint outline.
@@ -1508,6 +1566,29 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         RefreshImageState();
         return;
     }
+    if (cmd == "fd.favclear") {
+        MessageBox("Favorites", "Remove all favorite places?", "question", {"Yes", "No"}, [this](int button) {
+            if (button == 0) {
+                files_->ClearFavorites();
+                SetStatus("All favorite places removed.");
+            }
+        });
+        return;
+    }
+    if (cmd == "fd.favgo" || cmd == "fd.favadd" || cmd == "fd.favremove") {
+        // The file dialog's favourite folders (from the bookmark button's menu).
+        const std::string dir = source ? Attr(source, "folder") : std::string();
+        if (cmd == "fd.favgo" && !dir.empty()) {
+            files_->GoTo(dir);
+        } else if (cmd == "fd.favadd") {
+            files_->AddFavorite(dir);
+            SetStatus("Added to Favorites: " + dir);
+        } else if (cmd == "fd.favremove") {
+            files_->RemoveFavorite(dir);
+            SetStatus("Removed from Favorites: " + dir);
+        }
+        return;
+    }
     if (cmd == "fx.3d.model") {
         doc::Document* d = ActiveDocument();
         if (!d) {
@@ -2139,6 +2220,21 @@ void App::ApplyLayerDialog()
     d->LayersChanged();
     d->modified = true;
     RefreshImageState();
+}
+
+void App::ShowFavoritesMenu(const std::string& dir, bool addOnly, float x, float y)
+{
+    Rml::Element* menu = doc_->GetElementById("m-fd-fav");
+    if (!menu)
+        return;
+    menu->SetInnerRML(files_->FavoritesMenu(dir, addOnly));
+    // Measured again (its items change each time), once they have their styles: opened, laid out, then opened
+    // again with the right width.
+    menu->RemoveAttribute("sized");
+    menus_->Refresh();
+    menus_->OpenPopup("m-fd-fav", x, y);
+    menu->RemoveAttribute("sized");
+    menus_->OpenPopup("m-fd-fav", x, y);
 }
 
 void App::SyncMergeWithInfo()
@@ -3272,6 +3368,18 @@ void App::ShowTextDialog(WindowManager::Image* image, Rml::Vector2f at, const st
         }
     }
     text_->Prepare(at, element, scale, offset, ImageColor(bg_));
+    // Text being changed: its gradients and patterns shown as they are (they live in the layer's <defs>).
+    if (!element.empty() && !textMarkupBefore_.empty())
+        text_->ShowPaints(vector_->StyleOfPaint(text_->OriginalStroke(), textMarkupBefore_), vector_->StyleOfPaint(text_->OriginalFill(), textMarkupBefore_));
+    // New text: its outline as the Text tool's options set it.
+    if (element.empty()) {
+        Rml::Element* width = doc_->GetElementById("opt-width");
+        auto* style = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("opt-linestyle"));
+        if (tools_->Current().kind == ToolKind::Text && width)
+            text_->SetOutline(float(ToolOptions::NumEditValue(width)), style && !style->GetValue().empty() ? std::atoi(style->GetValue().c_str()) : 0);
+        else
+            text_->SetOutline(1, 0);
+    }
     ShowDialog("dlg-text");
     if (Rml::Element* box = doc_->GetElementById("te-text"))
         box->Focus();
@@ -3299,7 +3407,30 @@ void App::UpdateTextPreview()
         return;
     }
     const TextSettings s = text_->Settings();
-    canvas_->SetTextPreview(textImage_, TextDialog::Element(s, text_->At().x, text_->At().y, 1, text_->FillPaint(), text_->StrokePaint(), "preview"));
+    const std::string element = TextDialog::Element(s, text_->At().x, text_->At().y, 1, text_->FillPaint(), text_->StrokePaint(), "preview");
+    // Gradients and patterns as OK will make them: those the text has (in its layer's <defs>), and new ones from the
+    // swatches. Worked out again only when the text or a style changes.
+    using Kind = StylePalette::Kind;
+    const auto& fill = text_->FillStyle();
+    const auto& stroke = text_->StrokeStyle();
+    const bool editing = textLayer_ >= 0;
+    auto special = [](const StylePalette::Style& st) { return st.kind == Kind::Gradient || st.kind == Kind::Pattern; };
+    const bool paints = ((!editing || text_->FillChanged()) && special(fill)) || ((!editing || text_->StrokeChanged()) && special(stroke));
+    auto key = [](const StylePalette::Style& st) {
+        const auto& g = st.gradientSettings;
+        return std::format("{};{:06x};{};{};{};{};{};{};{};{};{};{}|", int(st.kind), st.color, st.gradient, st.pattern, st.scale, st.angle, int(g.style),
+            g.angle, g.repeats, g.centerX, g.centerY, g.invert ? 1 : 0);
+    };
+    const std::string cacheKey = element + "\n" + (paints ? key(fill) + key(stroke) : std::string()) + std::to_string(textMarkupBefore_.size());
+    if (cacheKey != textPreviewKey_) {
+        textPreviewKey_ = cacheKey;
+        std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}{}</svg>)", element, SvgDefsMarkup(textMarkupBefore_));
+        if (paints)
+            vector_->SetPaints(svg, textImage_->doc->Width(), textImage_->doc->Height(), "0", stroke, fill);
+        const size_t open = svg.find('>'), close = svg.rfind("</svg>");
+        textPreviewMarkup_ = open != std::string::npos && close != std::string::npos && close > open ? svg.substr(open + 1, close - open - 1) : element;
+    }
+    canvas_->SetTextPreview(textImage_, textPreviewMarkup_);
 }
 
 void App::CancelTextDialog()
@@ -3362,12 +3493,13 @@ void App::AcceptTextDialog()
         }
         doc::Layer& layer = d.Layers()[size_t(layerIndex)];
         layer.selectedObject = path;
-        // Gradients and patterns, as Vector Properties makes them.
+        // Gradients and patterns, as Vector Properties makes them: new text always takes the styles shown; edited
+        // text only those changed (its own gradients stay as they are otherwise).
         using Kind = StylePalette::Kind;
         const auto& fill = text_->FillStyle();
         const auto& stroke = text_->StrokeStyle();
-        const bool special = (text_->FillChanged() && (fill.kind == Kind::Gradient || fill.kind == Kind::Pattern)) ||
-            (text_->StrokeChanged() && (stroke.kind == Kind::Gradient || stroke.kind == Kind::Pattern));
+        const bool special = ((!editing || text_->FillChanged()) && (fill.kind == Kind::Gradient || fill.kind == Kind::Pattern)) ||
+            ((!editing || text_->StrokeChanged()) && (stroke.kind == Kind::Gradient || stroke.kind == Kind::Pattern));
         if (special)
             vector_->SetPaints(d, layerIndex, path, stroke, fill);
         d.modified = true;
@@ -3506,17 +3638,23 @@ void App::RenderHtmlLayers(NVGcontext* vg)
         for (doc::Layer& layer : d.Layers()) {
             if (layer.kind == doc::LayerKind::Raster || layer.kind == doc::LayerKind::Skin)
                 continue; // skin layers are drawn by doc::RenderSkinLayer when they change
-            const std::string key = std::format("{}x{}\n{}", d.Width(), d.Height(), layer.markup);
+            // A vector object being dragged: the layer drawn once without it (the canvas draws it meanwhile).
+            std::string dragBase, dragPath;
+            const int layerIndex = int(&layer - d.Layers().data());
+            const bool dragging = layer.kind == doc::LayerKind::Vector && canvas_->ObjectDragFor(&d, layerIndex, dragBase, dragPath);
+            const std::string key = dragging ? std::format("{}x{}\ndrag {}\n{}", d.Width(), d.Height(), dragPath, dragBase)
+                                             : std::format("{}x{}\n{}", d.Width(), d.Height(), layer.markup);
             if (layer.markupShown == key)
                 continue;
             layer.markupShown = key;
+            const std::string& source = dragging ? (dragBase = SvgWithoutObject(dragBase, dragPath)) : layer.markup;
             if (!html_)
                 html_ = std::make_unique<HtmlLayerRenderer>(vg, *renderer_);
             std::vector<doc::Rgba> px;
             std::string error;
             const bool ok = layer.kind == doc::LayerKind::Html     ? html_->Render(layer.markup, d.Width(), d.Height(), px, error)
                           : layer.kind == doc::LayerKind::Shader ? html_->RenderShader(layer.markup, d.Width(), d.Height(), px, error)
-                                                                 : html_->RenderSvg(layer.markup, d.Width(), d.Height(), px, error);
+                                                                 : html_->RenderSvg(source, d.Width(), d.Height(), px, error);
             if (!ok) {
                 if (Rml::Element* status = doc_->GetElementById("html-status"))
                     status->SetInnerRML(Escape(error));
@@ -3868,6 +4006,18 @@ void App::OnMouseDown(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // The file dialog: a folder in the list right-clicked: Add to Favorites (the bookmark button itself: nothing).
+    if (TopDialog() == "dlg-file" && event.GetParameter<int>("button", 0) == 1) {
+        if (WithId(target, "fd-fav")) {
+            event.StopPropagation();
+            return;
+        }
+        if (const std::string folder = files_->FolderAt(target); !folder.empty()) {
+            ShowFavoritesMenu(folder, true, mouse_.x, mouse_.y);
+            event.StopPropagation();
+            return;
+        }
+    }
     // A toolbar group's button right-clicked: its row of tools, as from its corner triangle.
     if (event.GetParameter<int>("button", 0) == 1)
         if (Rml::Element* btn = ClosestClass(target, "tool"); btn && btn->HasAttribute("group")) {
@@ -4115,6 +4265,14 @@ void App::OnClick(Rml::Event& event)
             }
         }
     }
+    // The file dialog's bookmark button: the favourite folders.
+    if (TopDialog() == "dlg-file")
+        if (Rml::Element* fav = WithId(target, "fd-fav")) {
+            const Rml::Vector2f at = fav->GetAbsoluteOffset(Rml::BoxArea::Border);
+            ShowFavoritesMenu("", false, at.x, at.y + fav->GetBox().GetSize(Rml::BoxArea::Border).y);
+            event.StopPropagation();
+            return;
+        }
     if (TopDialog() == "dlg-file" && files_->OnClick(event)) {
         event.StopPropagation();
         return;

@@ -4,6 +4,13 @@
 #include "app/Platform.hpp"
 
 #include <nanovgx.h>
+// A private copy of stb_truetype (public domain; NanoVG's fontstash keeps its own static one): glyph widths for
+// measuring text without a NanoVG context.
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#include <stb_truetype.h>
+#include <map>
+#include <mutex>
 
 #include <algorithm>
 #include <cctype>
@@ -250,6 +257,106 @@ bool FontLibrary::HasFamily(const std::string& family)
     std::lock_guard lock(mutex_);
     Scan();
     return byFamily_.contains(Lower(family));
+}
+
+namespace {
+
+// The font files read once each (kept for the program's life, like NanoVG's fonts).
+struct LoadedFont {
+    std::string data;
+    stbtt_fontinfo info{};
+    bool ok = false;
+};
+
+std::mutex g_measureLock;
+
+LoadedFont& LoadFont(const FontFace& face)
+{
+    static std::map<std::string, LoadedFont> loaded;
+    LoadedFont& f = loaded[face.file + "#" + std::to_string(face.index)];
+    if (f.data.empty()) {
+        std::ifstream in(face.file, std::ios::binary);
+        f.data.assign(std::istreambuf_iterator<char>(in), {});
+        const auto* bytes = reinterpret_cast<const unsigned char*>(f.data.data());
+        const int offset = f.data.empty() ? -1 : stbtt_GetFontOffsetForIndex(bytes, face.index);
+        f.ok = offset >= 0 && stbtt_InitFont(&f.info, bytes, offset);
+        if (f.data.empty())
+            f.data = " "; // tried
+    }
+    return f;
+}
+
+// The next UTF-8 character of text at i (i moves past it).
+int NextCodepoint(const std::string& text, size_t& i)
+{
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+    int cp = c, n = 1;
+    if (c >= 0xF0 && i + 3 < text.size())
+        cp = (c & 7) << 18 | (text[i + 1] & 63) << 12 | (text[i + 2] & 63) << 6 | (text[i + 3] & 63), n = 4;
+    else if (c >= 0xE0 && i + 2 < text.size())
+        cp = (c & 15) << 12 | (text[i + 1] & 63) << 6 | (text[i + 2] & 63), n = 3;
+    else if (c >= 0xC0 && i + 1 < text.size())
+        cp = (c & 31) << 6 | (text[i + 1] & 63), n = 2;
+    i += size_t(n);
+    return cp;
+}
+
+} // namespace
+
+float FontLibrary::TextWidth(const FontFace& face, const std::string& text, float size, float letterSpacing)
+{
+    std::lock_guard<std::mutex> guard(g_measureLock);
+    LoadedFont& f = LoadFont(face);
+    if (!f.ok)
+        return -1;
+    const float scale = stbtt_ScaleForMappingEmToPixels(&f.info, size);
+    float width = 0;
+    int previous = 0;
+    for (size_t i = 0; i < text.size();) {
+        const int glyph = stbtt_FindGlyphIndex(&f.info, NextCodepoint(text, i));
+        int advance = 0, bearing = 0;
+        stbtt_GetGlyphHMetrics(&f.info, glyph, &advance, &bearing);
+        if (previous)
+            width += float(stbtt_GetGlyphKernAdvance(&f.info, previous, glyph)) * scale;
+        width += float(advance) * scale + letterSpacing;
+        previous = glyph;
+    }
+    return width;
+}
+
+bool FontLibrary::TextOutline(const FontFace& face, const std::string& text, float size, float letterSpacing, std::vector<OutlineCmd>& out)
+{
+    std::lock_guard<std::mutex> guard(g_measureLock);
+    LoadedFont& f = LoadFont(face);
+    if (!f.ok)
+        return false;
+    const float scale = stbtt_ScaleForMappingEmToPixels(&f.info, size);
+    float pen = 0;
+    int previous = 0;
+    for (size_t i = 0; i < text.size();) {
+        const int glyph = stbtt_FindGlyphIndex(&f.info, NextCodepoint(text, i));
+        if (previous)
+            pen += float(stbtt_GetGlyphKernAdvance(&f.info, previous, glyph)) * scale;
+        stbtt_vertex* v = nullptr;
+        const int n = stbtt_GetGlyphShape(&f.info, glyph, &v);
+        auto X = [&](float fx) { return pen + fx * scale; };
+        auto Y = [&](float fy) { return -fy * scale; };
+        for (int k = 0; k < n; ++k) {
+            const stbtt_vertex& e = v[k];
+            switch (e.type) {
+            case STBTT_vmove: out.push_back({0, {X(e.x), Y(e.y)}}); break;
+            case STBTT_vline: out.push_back({1, {X(e.x), Y(e.y)}}); break;
+            case STBTT_vcurve: out.push_back({2, {X(e.cx), Y(e.cy), X(e.x), Y(e.y)}}); break;
+            case STBTT_vcubic: out.push_back({3, {X(e.cx), Y(e.cy), X(e.cx1), Y(e.cy1), X(e.x), Y(e.y)}}); break;
+            }
+        }
+        stbtt_FreeShape(&f.info, v);
+        int advance = 0, bearing = 0;
+        stbtt_GetGlyphHMetrics(&f.info, glyph, &advance, &bearing);
+        pen += float(advance) * scale + letterSpacing;
+        previous = glyph;
+    }
+    return true;
 }
 
 const FontFace* FontLibrary::Find(const std::string& familyList, bool bold, bool italic)

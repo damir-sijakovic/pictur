@@ -1,6 +1,7 @@
 #include "ui/FileDialog.hpp"
 
 #include "app/Platform.hpp"
+#include "app/SettingsDb.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "doc/ImageFile.hpp"
 #include "doc/JxlFile.hpp"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <ctime>
 #include <format>
+#include <sstream>
 #include <system_error>
 
 namespace fs = std::filesystem;
@@ -558,6 +560,83 @@ bool FileDialog::OnClick(Rml::Event& event)
         }
     }
     return false;
+}
+
+std::vector<std::string> FileDialog::Favorites() const
+{
+    std::vector<std::string> out;
+    std::istringstream in(Db().Get("files.favorites", ""));
+    for (std::string line; std::getline(in, line);)
+        if (!line.empty())
+            out.push_back(line);
+    return out;
+}
+
+void FileDialog::AddFavorite(const std::string& dir)
+{
+    std::vector<std::string> list = Favorites();
+    if (dir.empty() || std::find(list.begin(), list.end(), dir) != list.end())
+        return;
+    list.push_back(dir);
+    std::string text;
+    for (const std::string& d : list)
+        text += d + "\n";
+    Db().Set("files.favorites", text);
+}
+
+void FileDialog::ClearFavorites()
+{
+    Db().Set("files.favorites", "");
+}
+
+void FileDialog::RemoveFavorite(const std::string& dir)
+{
+    std::vector<std::string> list = Favorites();
+    std::erase(list, dir);
+    std::string text;
+    for (const std::string& d : list)
+        text += d + "\n";
+    Db().Set("files.favorites", text);
+}
+
+std::string FileDialog::FavoritesMenu(const std::string& dir, bool addOnly) const
+{
+    const std::string target = dir.empty() ? dir_.string() : dir;
+    const std::vector<std::string> list = Favorites();
+    const bool known = std::find(list.begin(), list.end(), target) != list.end();
+    std::string rml;
+    if (!addOnly) {
+        // Each favourite where it is (home as ~), the shown folder ticked.
+        const std::string home = platform::HomeDir().string();
+        for (const std::string& d : list) {
+            const std::filesystem::path p(d);
+            std::string where = d;
+            if (!home.empty() && where.starts_with(home))
+                where = "~" + where.substr(home.size());
+            rml += std::format(R"(<mi cmd="fd.favgo" folder="{}" icon="folder"{}>{}</mi>)", Escape(d), d == dir_.string() ? R"( checked="1")" : "",
+                Escape(where));
+        }
+        if (list.empty())
+            rml += R"(<mi cmd="fd.favnone" disabled="1">(No favorites yet)</mi>)";
+        rml += std::format(R"(<sep/><mi cmd="fd.favclear" icon="trash"{}>Remove All Places</mi>)", list.empty() ? R"( disabled="1")" : "");
+        return rml;
+    }
+    // A folder in the list right-clicked: Add to Favorites (Remove when it is one).
+    rml += std::format(R"(<mi cmd="fd.favadd" folder="{}" icon="bookmark-plus"{}>Add to Favorites</mi>)", Escape(target), known ? R"( disabled="1")" : "");
+    if (known)
+        rml += std::format(R"(<mi cmd="fd.favremove" folder="{}" icon="bookmark-minus">Remove from Favorites</mi>)", Escape(target));
+    return rml;
+}
+
+std::string FileDialog::FolderAt(Rml::Element* target) const
+{
+    Rml::Element* row = ClosestClass(target, "fd-row");
+    if (!row)
+        return {};
+    const int i = row->GetAttribute<int>("idx", -1);
+    if (i < 0 || i >= int(entries_.size()) || !entries_[size_t(i)].dir)
+        return {};
+    return (dir_ / entries_[size_t(i)].name).string();
 }
 
 bool FileDialog::OnDoubleClick(Rml::Event& event)

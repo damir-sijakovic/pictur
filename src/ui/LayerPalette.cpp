@@ -421,7 +421,7 @@ bool LayerPalette::OnDoubleClick(Rml::Event& event)
     if (Rml::Element* row = ClosestClass(target, "obj-row")) {
         if (row->HasAttribute("skin"))
             return true; // skin objects are set up in Tool Options
-        // Objects open Vector Properties, as in PSP.
+        // Objects open Vector Properties, as in PSP (text objects Text Entry).
         if (const int layer = RowIndex(target); layer >= 0 && host_.objectProperties)
             host_.objectProperties(layer, Attr(row, "obj"));
         return true;

@@ -1,5 +1,7 @@
 #include "ui/TextDialog.hpp"
 
+#include "gfx/LineStyles.hpp"
+
 #include "gfx/FontLibrary.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/SvgDraw.hpp"
@@ -85,6 +87,10 @@ std::string TextDialog::Element(const TextSettings& s, float x, float y, float s
     if (s.kerning)
         el += std::format(R"( letter-spacing="{}")", Num(size * float(s.kerning) / 1000));
     el += std::format(R"( fill="{}" stroke="{}")", fill, stroke);
+    if (stroke != "none") {
+        el += std::format(R"( stroke-width="{}")", Num(s.strokeWidth / scale));
+        el += LineStyleAttributes(s.lineStyle, s.strokeWidth / scale, true);
+    }
     if (!s.antialias)
         el += R"( shape-rendering="crispEdges")";
     // Pictur's settings, to edit the text again as it was made.
@@ -104,10 +110,8 @@ void TextDialog::Prepare(Rml::Vector2f at, const std::string& element, float sca
     originalStroke_.clear();
     TextSettings s = last_;
     s.text.clear();
-    // The palette's styles: the foreground strokes (none, as text has no outlines here), the background fills.
-    StylePalette::Style stroke, fill;
-    stroke.kind = Kind::None;
-    fill = styles_.Get(true);
+    // The palette's styles, as in PSP: the foreground strokes the letters' outlines, the background fills them.
+    StylePalette::Style stroke = styles_.Get(false), fill = styles_.Get(true);
     if (!element.empty()) {
         // The text being changed: its settings, text and paints.
         pugi::xml_document d;
@@ -125,6 +129,14 @@ void TextDialog::Prepare(Rml::Vector2f at, const std::string& element, float sca
         const std::string anchor = el.attribute("text-anchor").value();
         s.align = anchor == "middle" ? 1 : anchor == "end" ? 2 : 0;
         s.antialias = std::string(el.attribute("shape-rendering").value()) != "crispEdges";
+        // Its outline as it is (the line style from its dashes).
+        outlineWidth_ = el.attribute("stroke-width") ? std::max(0.01f, el.attribute("stroke-width").as_float(1) * scale) : 1.f;
+        outlineStyle_ = 0;
+        for (int i = 0; i < kLineStyles; ++i)
+            if (!LineStyleHasArrows(i) && !LineStyleAttributes(i, outlineWidth_ / scale, true).empty() &&
+                LineStyleAttributes(i, outlineWidth_ / scale, true).find(el.attribute("stroke-dasharray").value()) != std::string::npos &&
+                *el.attribute("stroke-dasharray").value())
+                outlineStyle_ = i;
         s.createAs = 0;
         int kerning = 0, leading = 0;
         if (std::sscanf(el.attribute("data-pictur-text").value(), "%d;%d", &kerning, &leading) == 2) {
@@ -220,6 +232,13 @@ void TextDialog::Cancel()
     styles_.EndVector();
 }
 
+void TextDialog::ShowPaints(const StylePalette::Style& stroke, const StylePalette::Style& fill)
+{
+    startStroke_ = stroke;
+    startFill_ = fill;
+    styles_.BeginVector(stroke, fill, "te-stroke", "te-fill");
+}
+
 TextSettings TextDialog::Settings() const
 {
     TextSettings s;
@@ -243,6 +262,8 @@ TextSettings TextDialog::Settings() const
             s.createAs = i;
     if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(doc_->GetElementById("te-text")))
         s.text = box->GetValue();
+    s.strokeWidth = outlineWidth_;
+    s.lineStyle = outlineStyle_;
     return s;
 }
 

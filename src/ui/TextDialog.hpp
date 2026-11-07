@@ -30,6 +30,8 @@ struct TextSettings {
     int align = 0;    // 0 left, 1 centre, 2 right
     bool antialias = true;
     int createAs = 0; // 0 vector, 1 selection, 2 floating
+    float strokeWidth = 1; // the outline's width (image pixels)
+    int lineStyle = 0;     // its line style (gfx/LineStyles.hpp; dashes only)
     std::string text;
 };
 
@@ -48,7 +50,18 @@ public:
     bool OnClick(Rml::Event& event);
     void Cancel();
 
-    TextSettings Settings() const; // as the dialog shows them
+    TextSettings Settings() const;
+    // Text being changed: its paints as they are in the layer, and the swatches showing them (its gradients and
+    // patterns as made, not just "a gradient"; unchanged, they stay as they are).
+    const std::string& OriginalFill() const { return originalFill_; }
+    const std::string& OriginalStroke() const { return originalStroke_; }
+    void ShowPaints(const StylePalette::Style& stroke, const StylePalette::Style& fill);
+    // The outline's width and line style for new text (the Text tool's options); text being changed keeps its own.
+    void SetOutline(float width, int lineStyle)
+    {
+        outlineWidth_ = width;
+        outlineStyle_ = lineStyle;
+    } // as the dialog shows them
     Rml::Vector2f At() const { return at_; }
     bool Editing() const { return !original_.empty(); }
     bool Preview() const { return preview_; }
@@ -77,6 +90,8 @@ private:
     std::string original_, originalId_, originalFill_, originalStroke_;
     StylePalette::Style startFill_, startStroke_;
     TextSettings last_; // remembered for the next new text
+    float outlineWidth_ = 1;
+    int outlineStyle_ = 0;
     int align_ = 0;
     bool preview_ = true;
 };

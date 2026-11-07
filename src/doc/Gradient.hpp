@@ -111,6 +111,12 @@ GradientDef DefFromGradient(const Gradient& gradient);
 //   alpha POSITION MIDPOINT OPACITY
 std::string WriteGradientDef(const std::string& name, const GradientDef& def);
 bool ReadGradientDef(const std::string& text, std::string& name, GradientDef& def);
+// Paint Shop Pro 7 gradients (.jgd) and Photoshop's of the same age (.grd, version 3): "8BGR", a version, the
+// gradient count, then per gradient its name (a length byte and the bytes), its colour stops (each a location
+// 0..4096, a midpoint in percent, a colour model with four 16-bit components, and whether it is its own colour or
+// the foreground or background colour) and its transparency stops (location, midpoint, opacity 0..255). The
+// midpoint stored with a stop is the one between it and the stop before. Empty when the bytes are not one.
+std::vector<std::pair<std::string, GradientDef>> ReadJascGradients(const std::string& bytes);
 // A gradient as a GIMP gradient (.ggr) with these colours: the Gradient Editor's Export.
 std::string WriteGgr(const Gradient& gradient, Rgba foreground, Rgba background);
 

@@ -32,6 +32,16 @@ bool SvgObjectPlace(const std::string& svg, const std::string& path, int& place,
 // Moves an object among its siblings by 'steps' places (positive: up, drawn later, on top; negative: down; a large
 // number goes all the way), writing the SVG back; 'path' becomes its new path. False when it does not move.
 bool MoveSvgObject(std::string& svg, std::string& path, int steps);
+// For a drag drawn as a preview: the SVG without the object at 'path' (the layer drawn once under it), and the SVG with
+// only that object (its groups' transforms and styles, and the <defs>, kept; every other object left out). Unchanged
+// copies when the path is not an object.
+// Definitions (markers, gradients...: elements with ids, as markup) added to the SVG's <defs> when it has none of
+// that id yet; a <defs> is made at the end when there is none (objects' paths stay as they were).
+void AddSvgDefs(std::string& svg, const std::string& defs);
+// The SVG's <defs> (each whole, as markup; "" when it has none).
+std::string SvgDefsMarkup(const std::string& svg);
+std::string SvgWithoutObject(const std::string& svg, const std::string& path);
+std::string SvgOnlyObject(const std::string& svg, const std::string& path);
 
 // Shows or hides an object (display="none"), writing the SVG back. False when the path is not an object.
 bool SetSvgObjectVisible(std::string& svg, const std::string& path, bool visible);
@@ -46,6 +56,7 @@ struct SvgObjectStyle {
     float miterLimit = 4;
     bool visible = true;
     bool antialias = true;          // false: shape-rendering="crispEdges"
+    int lineStyle = 0;              // gfx/LineStyles.hpp: from the stroke's dashes and arrowhead markers
 };
 bool GetSvgObjectStyle(const std::string& svg, const std::string& path, SvgObjectStyle& out);
 
@@ -63,6 +74,7 @@ struct SvgStyleChange {
     SvgObjectStyle style;
     // What to write; the shapes keep the rest.
     bool stroke = false, fill = false, strokeWidth = false, join = false, miterLimit = false;
+    bool lineStyle = false; // dashes and arrowheads for style.lineStyle at each shape's stroke width (text: dashes only)
     // Per shape path, a paint instead of style.stroke / style.fill (patterns placed for each shape's transform),
     // and a stroke width instead of style.strokeWidth (in each shape's own units).
     std::map<std::string, std::string> strokeFor, fillFor;

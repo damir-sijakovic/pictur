@@ -1,4 +1,6 @@
 #include "ui/ToolOptions.hpp"
+
+#include "gfx/LineStyles.hpp"
 #include "doc/ArtBrush.hpp"
 #include "doc/Retouch.hpp"
 
@@ -47,6 +49,18 @@ std::string Row(const std::string& content)
     return R"(<div class="optrow">)" + content + "</div>";
 }
 
+// Width, Line style (Custom..., not yet) and the line style list, as PSP's Draw and Text tools have them: each style
+// drawn ("line-style" painter) with its number and name.
+std::string LineStyleRows(int width)
+{
+    const std::string list =
+        R"(<div class="optcell wide" style="width: 166px;"><select id="opt-linestyle" class="ls-select">)" + LineStyleOptions(0) + "</select></div>";
+    return Row(Num("opt-width", "Width:", width, 1, 255)) +
+        Row(R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Line style:</div>)"
+            R"(<div class="button" disabled="" style="width: 70px;" tip="Custom line styles are not available yet">Custom...</div></div>)") +
+        Row(list);
+}
+
 // Tab strip: one tab per page (id, icon, tooltip); 'selected' is the shown page's id. 'reset': a button that puts
 // the tool's options back to their defaults, beside Help.
 std::string Tabs(const std::vector<std::array<const char*, 3>>& pages, const std::string& selected, bool reset)
@@ -88,19 +102,19 @@ const std::vector<Tool>& ToolOptions::Tools()
         // PSP's Scratch Remover: a box dragged along a flaw, filled from the picture around it.
         {"scratch", "Scratch Remover", "bandage", "Remove scratches and other flaws: drag a box along one.", ToolKind::ScratchRemover},
         {"eraser", "Eraser", "eraser", "Erase an area on the image.", ToolKind::Eraser},
-        {"tube", "Picture Tube", "flower", "Paint with picture tube images.", ToolKind::Tube},
+        {"tube", "Picture Tube", "cylinder", "Paint with picture tube images.", ToolKind::Tube},
         {"airbrush", "Airbrush", "spray", "Spray paint with the foreground or background color.", ToolKind::Brush},
         {"oilbrush", "Oil Brush", "palette", "Paint with wet oil paint: the bristles lay it and push it around, colours mix as paint does.", ToolKind::OilBrush},
         {"artbrush", "Art Brush", "boom", "Paint with generative brushes: sketchy, shaded, fur, web, ribbon, crayon, ink, marker...", ToolKind::ArtBrush},
         // After Atrament (Jakub Fiala, MIT): a smoothed pen whose line swells with speed.
         {"inkbrush", "Ink Brush", "ink-pen", "Draw with a smooth ink pen: the line swells as you move faster. Right button: the background color.", ToolKind::InkBrush},
-        {"fill", "Flood Fill", "bucket", "Fill an area with the current style.", ToolKind::Fill},
+        {"fill", "Flood Fill", "bucket-droplet", "Fill an area with the current style.", ToolKind::Fill},
         {"text", "Text", "letter-a", "Click on the image to add text.", ToolKind::Text},
         {"draw", "Draw", "line", "Draw lines and curves.", ToolKind::Draw},
         {"shapes", "Preset Shapes", "triangle-square-circle", "Draw rectangles, ellipses, stars and other shapes.", ToolKind::Shapes},
         // Nine-slice pictures on Skin Layers (buttons, panels, frames whose border keeps its size).
         {"skin", "Skin Object", "slice", "Click a skin object to choose it; drag it or its handles. Set up a picture in Tool Options and Apply.", ToolKind::Skin},
-        {"object", "Object Selector", "select-all", "Select and edit vector objects.", ToolKind::Object},
+        {"object", "Object Selector", "vector-triangle", "Select and edit vector objects.", ToolKind::Object},
     };
     return tools;
 }
@@ -628,14 +642,15 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
     case ToolKind::Text:
         page = Row(Combo("opt-createas", "Create as:", {"Vector", "Selection", "Floating"}, 0, 166)) + Row(Check("opt-aa", "Antialias", true)) +
             R"(<div style="height: 76px;"/>)";
+        // As in PSP: the outline's width and line style on the second tab (dashes; arrowheads have no place on text).
+        extra = std::string(R"(<div style="height: 8px;"/>)") + LineStyleRows(1);
+        extraIcon = "line";
+        extraTip = "Outline width and line style";
         break;
     case ToolKind::Draw:
         // As in PSP: the line type, width and style, then Join, Miter limit and Curve tracking on the second tab.
         page = Row(Combo("opt-linetype", "Type:", {"Single Line", "Bezier Curve", "Freehand Line", "Point to Point Line"}, 0, 166)) +
-            Row(Num("opt-width", "Width:", 1, 1, 255)) +
-            Row(R"(<div class="optcell wide" style="width: 166px;"><div class="optlabel">Line style:</div>)"
-                R"(<div class="button" disabled="" style="width: 70px;" tip="Custom line styles are not available yet">Custom...</div></div>)") +
-            Row(R"(<div class="optcell wide" style="width: 166px;"><select id="opt-linestyle"><option value="0" selected=""><div class="vp-solid"/></option></select></div>)") +
+            LineStyleRows(1) +
             Row(Check("opt-aa", "Antialias", true) + Check("opt-vector", "Create as vector", true)) + Row(Check("opt-close", "Close path", false));
         extra = std::string(R"(<div style="height: 8px;"/>)") +
             R"(<div class="optrow" style="justify-content: center;">)" + Combo("opt-join", "Join:", {"Miter", "Round", "Bevel"}, 0, 80) + "</div>" +

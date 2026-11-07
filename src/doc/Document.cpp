@@ -633,12 +633,20 @@ void Document::CaptureFloating(int index)
 
 void Document::PlaceFloating(int index, int x, int y)
 {
-    Layer& l = layers_[size_t(index)];
+    const Layer& l = layers_[size_t(index)];
     if (!l.HasFloatContent() || (x == l.floatX && y == l.floatY))
+        return;
+    LiftFloating(index);
+    PutDownFloating(index, x, y);
+}
+
+void Document::LiftFloating(int index)
+{
+    Layer& l = layers_[size_t(index)];
+    if (!l.HasFloatContent())
         return;
     const int w = l.floatW;
     const IRect before = IRect{l.floatX, l.floatY, l.floatX + w, l.floatY + l.floatH}.Intersect(Bounds());
-    const IRect after = IRect{x, y, x + w, y + l.floatH}.Intersect(Bounds());
     if (mask_.size() != size_t(width_) * height_)
         mask_.assign(size_t(width_) * height_, 0);
     // The part on the image as it is now goes back into the whole, then leaves the image.
@@ -652,24 +660,50 @@ void Document::PlaceFloating(int index, int x, int y)
         std::fill_n(&l.px[at], before.W(), Rgba{255, 255, 255, 0});
         std::fill_n(&mask_[at], before.W(), uint8_t(0));
     }
+    Invalidate(before);
+}
+
+void Document::PutDownFloating(int index, int x, int y)
+{
+    Layer& l = layers_[size_t(index)];
+    if (!l.HasFloatContent())
+        return;
+    const int w = l.floatW;
+    if (mask_.size() != size_t(width_) * height_)
+        mask_.assign(size_t(width_) * height_, 0);
+    const IRect after = IRect{x, y, x + w, y + l.floatH}.Intersect(Bounds());
     l.floatX = x;
     l.floatY = y;
-    // Its part inside the image at the new place, and the selection's bounds there.
-    IRect bounds;
+    // Its part inside the image at the new place, and the selection's bounds there (each row's first and last
+    // selected pixel).
+    int bx0 = width_, by0 = height_, bx1 = 0, by1 = 0;
     for (int yy = after.y0; yy < after.y1; ++yy) {
         const size_t from = size_t(yy - y) * w + (after.x0 - x), at = size_t(yy) * width_ + after.x0;
         std::copy_n(&l.floatPx[from], after.W(), &l.px[at]);
         std::copy_n(&l.floatMask[from], after.W(), &mask_[at]);
+        const uint8_t* row = &mask_[at];
+        int first = -1, last = -1;
         for (int xx = 0; xx < after.W(); ++xx)
-            if (mask_[at + size_t(xx)])
-                bounds = bounds.Union({after.x0 + xx, yy, after.x0 + xx + 1, yy + 1});
+            if (row[xx]) {
+                first = xx;
+                break;
+            }
+        if (first < 0)
+            continue;
+        for (int xx = after.W() - 1; xx >= first; --xx)
+            if (row[xx]) {
+                last = xx;
+                break;
+            }
+        bx0 = std::min(bx0, after.x0 + first), bx1 = std::max(bx1, after.x0 + last + 1);
+        by0 = std::min(by0, yy), by1 = std::max(by1, yy + 1);
     }
-    selBounds_ = bounds;
+    selBounds_ = bx1 > bx0 ? IRect{bx0, by0, bx1, by1} : IRect{};
     if (selBounds_.Empty())
         mask_.clear();
     ++changes_;
     outlineDirty_ = true;
-    Invalidate(before.Union(after));
+    Invalidate(after);
     modified = true;
 }
 

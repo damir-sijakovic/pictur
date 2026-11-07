@@ -4,6 +4,7 @@
 
 #include "gfx/ShapeLibrary.hpp"
 #include "gfx/SvgDraw.hpp"
+#include "gfx/LineStyles.hpp"
 #include "gfx/SvgTree.hpp"
 #include "app/Config.hpp"
 #include "doc/Filter.hpp"
@@ -197,7 +198,9 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
     }
     DrawGridGuides(vg, image, r);
     // A floating selection: the ants around all of it, also where it reaches past the image's edges.
-    if (floatAnts && !d.marqueeHidden && !deforming) {
+    if (floatDrag_ == image)
+        DrawFloatDrag(vg, image, r); // the dragged floating selection, with a box instead of its ants
+    else if (floatAnts && !d.marqueeHidden && !deforming) {
         const doc::Layer& f = d.Layers()[size_t(floating)];
         Rect visible{r.x + float(f.floatX) * image->zoom, r.y + float(f.floatY) * image->zoom, float(f.floatW) * image->zoom, float(f.floatH) * image->zoom};
         nvgSave(vg);
@@ -268,9 +271,27 @@ void CanvasController::DrawCanvas(NVGcontext* vg, Rml::Element* el, const Rect& 
         DrawSvg(vg, svg, float(image->doc->Width()), float(image->doc->Height()), error);
         nvgRestore(vg);
     }
+    // A vector object being dragged: drawn alone over the image (its layer is drawn without it meanwhile).
+    if (action_ == Action::Object && object_.undo && target_ == image && object_.layer >= 0 && object_.layer < image->doc->LayerCount()) {
+        const doc::Layer& l = image->doc->Layers()[size_t(object_.layer)];
+        if (l.visible) {
+            const std::string svg = SvgOnlyObject(l.markup, object_.path);
+            std::string error;
+            nvgSave(vg);
+            nvgIntersectScissor(vg, r.x, r.y, image->doc->Width() * image->zoom, image->doc->Height() * image->zoom);
+            nvgTranslate(vg, r.x, r.y);
+            nvgScale(vg, image->zoom, image->zoom);
+            nvgGlobalAlpha(vg, l.opacity);
+            DrawSvg(vg, svg, float(image->doc->Width()), float(image->doc->Height()), error);
+            nvgRestore(vg);
+        }
+    }
     // The preset shape being dragged out, as it will be drawn.
     if (action_ == Action::Shape && target_ == image) {
-        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(true));
+        std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", ShapeMarkup(true));
+        // Gradient and pattern styles as the shape will have them (without Retain style).
+        if (!ReadCheck("opt-retain", true) && host_.styleSvg)
+            host_.styleSvg(svg, image->doc->Width(), image->doc->Height(), "0", ReadCheck("opt-stroke", true));
         std::string error;
         nvgSave(vg);
         nvgIntersectScissor(vg, r.x, r.y, image->doc->Width() * image->zoom, image->doc->Height() * image->zoom);
@@ -533,6 +554,7 @@ void CanvasController::StartPasteFollow(WindowManager::Image* image, Rml::Vector
         pasteCy_ = float(f.floatY) + float(f.floatH) / 2;
         floatStartX_ = f.floatX;
         floatStartY_ = f.floatY;
+        BeginFloatDrag(image, index);
     } else {
         moveFrom_ = d.Layers()[size_t(index)].px;
         moveMaskFrom_ = d.SelectionMask();
@@ -556,7 +578,9 @@ void CanvasController::FollowPaste(Rml::Vector2f mouse)
     const int dx = int(std::lround(ip.x - pasteCx_)), dy = int(std::lround(ip.y - pasteCy_));
     if (dx == pasteDx_ && dy == pasteDy_)
         return;
-    if (d.Layers()[size_t(moveLayer_)].HasFloatContent()) {
+    if (floatDrag_ == pasteImage_ && !dragLayerContent_ && floatDragLayer_ == moveLayer_) {
+        floatDragX_ = floatStartX_ + dx, floatDragY_ = floatStartY_ + dy; // drawn there; put down when placed
+    } else if (d.Layers()[size_t(moveLayer_)].HasFloatContent()) {
         d.PlaceFloating(moveLayer_, floatStartX_ + dx, floatStartY_ + dy);
     } else {
         d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, pasteDx_, pasteDy_);
@@ -566,10 +590,103 @@ void CanvasController::FollowPaste(Rml::Vector2f mouse)
     pasteDy_ = dy;
 }
 
+void CanvasController::BeginFloatDrag(WindowManager::Image* image, int layer)
+{
+    doc::Document& d = *image->doc;
+    if (layer < 0 || layer >= d.LayerCount() || !d.Layers()[size_t(layer)].HasFloatContent())
+        return;
+    const doc::Layer& f = d.Layers()[size_t(layer)];
+    d.LiftFloating(layer);
+    floatDrag_ = image;
+    floatDragLayer_ = layer;
+    floatDragX_ = f.floatX, floatDragY_ = f.floatY;
+    floatTextureMade_ = false; // made at the next draw (with the GL context)
+}
+
+// Far enough to be off any image: content moved there has left it.
+constexpr int kAway = 1 << 24;
+
+void CanvasController::BeginLayerDrag(WindowManager::Image* image, int layer)
+{
+    doc::Document& d = *image->doc;
+    if (layer < 0 || layer >= d.LayerCount() || moveContent_.Empty() || moveFrom_.size() != size_t(d.Width()) * d.Height())
+        return;
+    d.MoveLayerContent(layer, moveFrom_, moveContent_, kAway, kAway, 0, 0); // lifted off: its box empty
+    floatDrag_ = image;
+    floatDragLayer_ = layer;
+    dragLayerContent_ = true;
+    floatDragX_ = moveContent_.x0, floatDragY_ = moveContent_.y0;
+    floatTextureMade_ = false;
+}
+
+void CanvasController::EndFloatDrag()
+{
+    if (!floatDrag_)
+        return;
+    doc::Document& d = *floatDrag_->doc;
+    if (dragLayerContent_) {
+        if (floatDragLayer_ >= 0 && floatDragLayer_ < d.LayerCount())
+            d.MoveLayerContent(floatDragLayer_, moveFrom_, moveContent_, floatDragX_ - moveContent_.x0, floatDragY_ - moveContent_.y0, kAway, kAway);
+        dragLayerContent_ = false;
+    } else if (floatDragLayer_ >= 0 && floatDragLayer_ < d.LayerCount()) {
+        d.PutDownFloating(floatDragLayer_, floatDragX_, floatDragY_);
+    }
+    floatDrag_ = nullptr;
+    floatDragLayer_ = -1;
+    host_.documentChanged();
+}
+
+void CanvasController::DrawFloatDrag(NVGcontext* vg, WindowManager::Image* image, const Rect& r)
+{
+    doc::Document& d = *image->doc;
+    if (floatDragLayer_ < 0 || floatDragLayer_ >= d.LayerCount())
+        return;
+    const doc::Layer& f = d.Layers()[size_t(floatDragLayer_)];
+    if (!dragLayerContent_ && !f.HasFloatContent())
+        return;
+    // The size of what is dragged: a floating selection's whole, or the layer content's box.
+    const int pw = dragLayerContent_ ? moveContent_.W() : f.floatW, ph = dragLayerContent_ ? moveContent_.H() : f.floatH;
+    // Its pixels (outside the selection clear), once a drag.
+    if (!floatTextureMade_) {
+        floatTextureMade_ = true;
+        if (floatTexture_ >= 0)
+            nvgDeleteImage(vg, floatTexture_);
+        floatTexture_ = -1;
+        if (pw > 0 && ph > 0 && pw <= 16384 && ph <= 16384) {
+            std::vector<doc::Rgba> px;
+            if (dragLayerContent_) {
+                px.resize(size_t(pw) * ph);
+                for (int yy = 0; yy < ph; ++yy)
+                    std::copy_n(&moveFrom_[size_t(moveContent_.y0 + yy) * d.Width() + moveContent_.x0], pw, &px[size_t(yy) * pw]);
+            } else {
+                px = f.floatPx;
+                for (size_t i = 0; i < px.size() && i < f.floatMask.size(); ++i)
+                    px[i].a = uint8_t(px[i].a * f.floatMask[i] / 255);
+            }
+            const int tex = nvgCreateImageRGBA(vg, pw, ph, image->zoom >= 1 ? NVG_IMAGE_NEAREST : 0, reinterpret_cast<const unsigned char*>(px.data()));
+            floatTexture_ = tex > 0 ? tex : -1;
+        }
+    }
+    const float z = image->zoom;
+    const float x = r.x + float(floatDragX_) * z, y = r.y + float(floatDragY_) * z, w = float(pw) * z, h = float(ph) * z;
+    if (floatTexture_ >= 0 && f.visible) {
+        nvgBeginPath(vg);
+        nvgRect(vg, x, y, w, h);
+        nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0, floatTexture_, f.opacity));
+        nvgFill(vg);
+    }
+    // Its box, dashed black and white (the marching ants come back when it is put down).
+    const std::vector<doc::PointF> box{{float(floatDragX_), float(floatDragY_)}, {float(floatDragX_ + pw), float(floatDragY_)},
+        {float(floatDragX_ + pw), float(floatDragY_ + ph)}, {float(floatDragX_), float(floatDragY_ + ph)}};
+    DrawAntsPolygon(vg, r, z, box, true);
+}
+
 void CanvasController::EndPasteFollow()
 {
     if (!pasteImage_)
         return;
+    if (floatDrag_ == pasteImage_)
+        EndFloatDrag();
     pasteImage_->doc->FinishMove();
     pasteImage_ = nullptr;
     moveFrom_.clear();
@@ -596,6 +713,8 @@ bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const ch
         floatStartX_ = f.floatX;
         floatStartY_ = f.floatY;
         action_ = Action::Move;
+        if (target_ && target_->doc.get() == &d)
+            BeginFloatDrag(target_, layer);
         host_.documentChanged();
         return true;
     }
@@ -605,6 +724,9 @@ bool CanvasController::StartMove(doc::Document& d, bool floatSelection, const ch
     // Only the part of the layer with pixels moves (a floating selection's box), so dragging stays quick.
     moveContent_ = d.Layers()[size_t(layer)].background ? d.Bounds() : doc::ContentBounds(moveFrom_, d.Width(), d.Height());
     action_ = Action::Move;
+    // A layer moved whole: drawn as a preview while dragging (with a moving selection, as before).
+    if (moveMaskFrom_.empty() && target_ && target_->doc.get() == &d)
+        BeginLayerDrag(target_, layer);
     host_.documentChanged();
     return true;
 }
@@ -1270,7 +1392,11 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         const int dx = int(std::lround(ip.x - startImage_.x)), dy = int(std::lround(ip.y - startImage_.y));
         const int ldx = int(std::lround(lastImage_.x - startImage_.x)), ldy = int(std::lround(lastImage_.y - startImage_.y));
         if (dx != ldx || dy != ldy) {
-            if (moveLayer_ >= 0 && moveLayer_ < d.LayerCount() && d.Layers()[size_t(moveLayer_)].HasFloatContent()) {
+            if (floatDrag_ == target_ && !dragLayerContent_ && floatDragLayer_ == moveLayer_) {
+                floatDragX_ = floatStartX_ + dx, floatDragY_ = floatStartY_ + dy; // drawn there; put down when let go
+            } else if (floatDrag_ == target_ && dragLayerContent_) {
+                floatDragX_ = moveContent_.x0 + dx, floatDragY_ = moveContent_.y0 + dy; // drawn there; put down when let go
+            } else if (moveLayer_ >= 0 && moveLayer_ < d.LayerCount() && d.Layers()[size_t(moveLayer_)].HasFloatContent()) {
                 d.PlaceFloating(moveLayer_, floatStartX_ + dx, floatStartY_ + dy);
             } else {
                 d.MoveLayerContent(moveLayer_, moveFrom_, moveContent_, dx, dy, ldx, ldy);
@@ -1434,6 +1560,8 @@ void CanvasController::OnMouseUp()
     if (action_ == Action::Object)
         object_ = {};
     if (action_ == Action::Move) {
+        if (floatDrag_ && floatDrag_ == target_)
+            EndFloatDrag();
         if (target_)
             target_->doc->FinishMove();
         moveFrom_.clear();
@@ -1705,8 +1833,10 @@ std::string CanvasController::DrawElement(const std::string& data, const std::st
     const std::string fill = host_.nullStyle(true) || draw_.type == 0 ? "none" : std::format("#{:06x}", host_.background() & 0xFFFFFF);
     static const char* const joins[] = {"miter", "round", "bevel"};
     const char* join = joins[std::clamp(ReadSelect("opt-join", 0), 0, 2)];
+    const float width = float(ReadNum("opt-width", 1)) / unitScale;
     std::string el = std::format(R"(<path id="{}" d="{}" fill="{}" stroke="{}" stroke-width="{}" stroke-linejoin="{}")", id, data, fill, stroke,
-        Coord(float(ReadNum("opt-width", 1)) / unitScale), join);
+        Coord(width), join);
+    el += LineStyleAttributes(ReadSelect("opt-linestyle", 0), width); // dashes, arrowheads
     if (std::string(join) == "miter")
         el += std::format(R"( stroke-miterlimit="{}")", ReadNum("opt-miter", 10));
     if (!ReadCheck("opt-aa", true))
@@ -1736,10 +1866,14 @@ void CanvasController::FinishDraw()
             return;
         }
         doc::Layer& layer = VectorLayerForObject(d, "Draw");
-        const std::string element = DrawElement(data, UniqueSvgId(layer.markup, names[draw_.type]), std::max(0.001f, (sx + sy) / 2));
+        const float unitScale = std::max(0.001f, (sx + sy) / 2);
+        const std::string element = DrawElement(data, UniqueSvgId(layer.markup, names[draw_.type]), unitScale);
         std::string path;
-        if (AppendSvgObject(layer.markup, element, path))
+        if (AppendSvgObject(layer.markup, element, path)) {
             layer.selectedObject = path;
+            // The arrowheads it names, in the layer's <defs> (added after it: its path stays).
+            AddSvgDefs(layer.markup, LineStyleDefs(ReadSelect("opt-linestyle", 0), float(ReadNum("opt-width", 1)) / unitScale));
+        }
         d.modified = true;
         draw_ = {};
         host_.documentChanged();
@@ -1751,7 +1885,8 @@ void CanvasController::FinishDraw()
         return;
     }
     const std::string data = DrawPathData(1, 1, 0, 0, false);
-    const std::string element = data.empty() ? std::string() : DrawElement(data, "line", 1);
+    const std::string element =
+        data.empty() ? std::string() : "<defs>" + LineStyleDefs(ReadSelect("opt-linestyle", 0), float(ReadNum("opt-width", 1))) + "</defs>" + DrawElement(data, "line", 1);
     const bool aa = ReadCheck("opt-aa", true);
     draw_ = {};
     if (!element.empty())
@@ -1764,7 +1899,8 @@ void CanvasController::DrawLinePreview(NVGcontext* vg, WindowManager::Image* ima
     const float zoom = image->zoom;
     nvgSave(vg);
     if (!data.empty()) {
-        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", DrawElement(data, "preview", 1));
+        const std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg"><defs>{}</defs>{}</svg>)",
+            LineStyleDefs(ReadSelect("opt-linestyle", 0), float(ReadNum("opt-width", 1))), DrawElement(data, "preview", 1));
         std::string error;
         nvgSave(vg);
         nvgIntersectScissor(vg, r.x, r.y, image->doc->Width() * zoom, image->doc->Height() * zoom);
@@ -2641,8 +2777,12 @@ void CanvasController::CommitShape()
         const std::string element = ShapeElement(*shape, (startImage_.x - ox) / sx, (startImage_.y - oy) / sy, (shapeEnd_.x - ox) / sx,
             (shapeEnd_.y - oy) / sy, style, id);
         std::string path;
-        if (AppendSvgObject(layer.markup, element, path))
+        if (AppendSvgObject(layer.markup, element, path)) {
             layer.selectedObject = path;
+            // Without Retain style, gradient and pattern styles too (as paint servers in the layer's <defs>).
+            if (!style.retain && host_.stylePaints)
+                host_.stylePaints(d, d.CurrentIndex(), path, style.stroke);
+        }
         d.modified = true;
         host_.documentChanged();
         return;
@@ -2652,7 +2792,17 @@ void CanvasController::CommitShape()
         host_.status("Shapes drawn as pixels need a raster layer (or tick Create as vector).");
         return;
     }
-    PaintSvgOnLayer(d, ShapeMarkup(false), ReadCheck("opt-aa", true), "Preset Shapes");
+    std::string markup = ShapeMarkup(false);
+    if (!ReadCheck("opt-retain", true) && host_.styleSvg) {
+        // Gradient and pattern styles: given to the shape (as Create as vector would), then drawn.
+        std::string svg = std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", markup);
+        if (host_.styleSvg(svg, w, h, "0", ReadCheck("opt-stroke", true))) {
+            const size_t open = svg.find('>'), close = svg.rfind("</svg>");
+            if (open != std::string::npos && close != std::string::npos && close > open)
+                markup = svg.substr(open + 1, close - open - 1);
+        }
+    }
+    PaintSvgOnLayer(d, markup, ReadCheck("opt-aa", true), "Preset Shapes");
 }
 
 doc::Layer& CanvasController::VectorLayerForObject(doc::Document& d, const char* undoName)

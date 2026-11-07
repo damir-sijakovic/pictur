@@ -168,6 +168,7 @@ add_executable(pictur
     src/gfx/Syntax.cpp
     src/gfx/Scheme.cpp
     src/gfx/SvgTree.cpp
+    src/gfx/LineStyles.cpp
     src/gfx/GpuEffects.cpp
     src/gfx/GpuOilPaint.cpp
     src/gfx/FontLibrary.cpp

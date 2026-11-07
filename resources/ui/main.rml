@@ -329,6 +329,7 @@
             <btn cmd="fd.up" icon="folder-up" tip="Up One Level" status="Go to the parent folder."/>
             <btn cmd="fd.home" icon="home" tip="Home Folder" status="Go to your home folder."/>
             <btn cmd="fd.newfolder" icon="folder-plus" tip="Create New Folder" status="Create a new folder here."/>
+            <btn cmd="fd.favorites" id="fd-fav" icon="bookmark" tip="Favorites" status="Your favorite folders: click for the list; right-click to add this folder."/>
         </div>
         <div class="fd-main">
             <div class="fd-listbox">
@@ -563,8 +564,8 @@
         <div id="vp-miter-label" style="left: 376px; top: 66px;"><u>M</u>iter limit:</div>
         <div style="left: 376px; top: 82px;"><div class="numedit plain" id="vp-miter" value="10" min="1" max="100" style="width: 60px;"/></div>
         <div style="left: 179px; top: 162px;"><u>L</u>ine style:</div>
-        <select id="vp-linestyle" style="left: 178px; top: 179px; width: 168px; height: 24px;">
-            <option value="solid" selected=""><div class="vp-solid"/></option>
+        <select id="vp-linestyle" class="ls-select" style="left: 178px; top: 179px; width: 168px; height: 24px;" status="Solid, arrowheads or dashes (text: dashes only).">
+            <option value="0" selected=""><div class="ls-opt"><div class="ls-sample" paint="line-style" ls="0"/><div class="ls-name">#1 Solid</div></div></option>
         </select>
         <div class="button" disabled="" style="left: 178px; top: 217px; width: 100px; height: 24px;" tip="Custom line styles (not available yet)">Custom...</div>
         <div class="checkrow" style="left: 376px; top: 185px;"><input type="checkbox" class="checkbox" id="vp-visible" checked=""/><span><u>V</u>isible</span></div>

@@ -223,6 +223,10 @@ public:
     // Moves it so its top-left corner is at (x, y). What was done to its part inside the image since it was
     // placed (painted, the selection changed) goes with it.
     void PlaceFloating(int index, int x, int y);
+    // The same in two steps, for a drag drawn as a preview: LiftFloating takes its part inside the image back into
+    // its own pixels (the image shows it no more); PutDownFloating then places it with its top-left corner at (x, y).
+    void LiftFloating(int index);
+    void PutDownFloating(int index, int x, int y);
     // The marching ants around all of it, relative to its top-left corner (empty without one).
     const std::vector<OutlineRun>& FloatingOutline();
     // Replaces a layer's pixels with 'from' moved by (dx, dy); uncovered pixels become transparent.

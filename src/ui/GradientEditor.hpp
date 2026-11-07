@@ -85,6 +85,7 @@ private:
     void Rename();
     void Delete();
     void Import();
+    void ImportJasc(const std::string& path); // a .jgd or .grd file: each gradient in it as a .gradient
     void Export();
 
     Rml::ElementDocument* doc_;

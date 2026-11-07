@@ -76,7 +76,11 @@ StylePalette::StylePalette(Rml::ElementDocument* doc, std::vector<std::string> p
 
 void StylePalette::ReloadGradients()
 {
-    fileGradients_ = doc::LoadGradients(gradientDirs_);
+    // The user's folder too, even if it did not exist at startup (the first gradient saved or imported makes it).
+    std::vector<std::string> dirs = gradientDirs_;
+    if (!userGradientDir_.empty() && std::find(dirs.begin(), dirs.end(), userGradientDir_) == dirs.end())
+        dirs.insert(dirs.begin(), userGradientDir_);
+    fileGradients_ = doc::LoadGradients(dirs);
     std::string name;
     if (!doc::ReadGradientDef(Db().Get("gradient.current", ""), name, currentGradient_))
         currentGradient_ = doc::ColorGradient(0, {0, 0, 0, 255}, {255, 255, 255, 255}).def;

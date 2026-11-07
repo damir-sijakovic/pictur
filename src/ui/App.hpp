@@ -156,6 +156,8 @@ private:
     void ApplyLayerDialog();
     void LayerCommand(const std::string& cmd, Rml::Element* source);
     void SyncMergeWithInfo(); // Merge With: what the chosen merge type does
+    // The file dialog's favourite folders as a menu at (x, y): every favourite and Add/Remove, or only Add for 'dir'.
+    void ShowFavoritesMenu(const std::string& dir, bool addOnly, float x, float y);
     void RebuildLayerMenu(doc::Document* d);
 
     // Selections menu, Edit clipboard commands, Crop.
@@ -195,6 +197,7 @@ private:
     void AcceptTextDialog();
     void CancelTextDialog();
     void UpdateTextPreview();
+    std::string textPreviewKey_, textPreviewMarkup_; // the Text Entry preview as last worked out
     std::unique_ptr<TextDialog> text_;
     WindowManager::Image* textImage_ = nullptr;
     int textLayer_ = -1;              // the layer of the text being changed (-1: new text)

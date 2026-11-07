@@ -419,6 +419,8 @@ mi[disabled]:hover .mi-icon, mi[disabled].hot .mi-icon { text-emboss: disabled; 
 #modal-shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1500; display: none; }
 .dialog.under { z-index: 1400; }
 #modal-shade.shown { display: block; }
+/* The file dialog's favourites menu opens over the dialog (menus are otherwise below dialogs). */
+#m-fd-fav { z-index: 1900; }
 .dialog {
     position: absolute;
     z-index: 1600;
@@ -748,6 +750,13 @@ textarea.text { bevel: sunken; background-color: $window; color: $windowtext; pa
 #vp-body .cp-style.off .fill { opacity: 0.5; }
 #vp-body .numedit.off { opacity: 1; }
 .vp-solid { width: 128px; height: 2px; margin-top: 7px; background-color: $windowtext; }
+/* Line styles (Draw and Text tools): each a drawn sample and its name; the closed list shows the sample alone. */
+.ls-opt { display: block; width: 140px; }
+.ls-sample { display: block; width: 140px; height: 16px; }
+.ls-name { display: block; text-align: center; font-size: 12px; line-height: 14px; padding-bottom: 3px; }
+selectvalue .ls-name { display: none; }
+select.ls-select selectbox option { height: 36px; padding: 2px 3px; }
+select.ls-select selectbox { width: 160px; }
 #vp-linestyle selectvalue { height: 20px; }
 #opt-nodeedit.on { bevel: pressed; pattern: dither; }
 /* Node Edit menus: the current node type (and curves already there) marked with a bullet, as in PSP */

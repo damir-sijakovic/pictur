@@ -1,5 +1,7 @@
 #include "ui/VectorDialog.hpp"
 
+#include "gfx/LineStyles.hpp"
+
 #include "doc/Document.hpp"
 #include "doc/ImageFile.hpp"
 #include "gfx/SvgDraw.hpp"
@@ -71,10 +73,10 @@ struct Geometry {
     float scale = 1; // pixels per unit (for stroke widths)
 };
 
-Geometry ShapeGeometry(const std::string& svg, const doc::Document& d, const std::string& path)
+Geometry ShapeGeometry(const std::string& svg, int width, int height, const std::string& path)
 {
     Geometry g;
-    if (!SvgObjectGeometry(svg, float(d.Width()), float(d.Height()), path, g.bbox, g.toImage))
+    if (!SvgObjectGeometry(svg, float(width), float(height), path, g.bbox, g.toImage))
         return g;
     const Affine& m = g.toImage;
     g.widthPx = std::max(1e-3f, (g.bbox[2] - g.bbox[0]) * std::hypot(m[0], m[1]));
@@ -136,7 +138,7 @@ void SetChecked(Rml::Element* el, bool on)
 
 // The SVG paints of a stroke and a fill style (null: left as they are) for an object's shapes: a colour or none,
 // or gradients and patterns added to ch.defs.
-void BuildPaints(StylePalette& styles, const std::string& svg, doc::Document& d, const std::vector<std::string>& shapes,
+void BuildPaints(StylePalette& styles, const std::string& svg, int width, int height, const std::vector<std::string>& shapes,
     std::map<std::string, Geometry>& geometry, const StylePalette::Style* stroke, const StylePalette::Style* fill, SvgStyleChange& ch)
 {
     using Style = StylePalette::Style;
@@ -223,7 +225,7 @@ void BuildPaints(StylePalette& styles, const std::string& svg, doc::Document& d,
             image = opaque ? doc::JpegDataUri(tile.px, tile.width, tile.height, 92) : doc::PngDataUri(tile.px, tile.width, tile.height);
         }
         const double a = s.angle * std::numbers::pi / 180;
-        const float cs = float(std::cos(a)), sn = float(std::sin(a)), cx = d.Width() / 2.f, cy = d.Height() / 2.f;
+        const float cs = float(std::cos(a)), sn = float(std::sin(a)), cx = width / 2.f, cy = height / 2.f;
         const Affine turn = Mul(Affine{1, 0, 0, 1, cx, cy}, Mul(Affine{cs, sn, -sn, cs, 0, 0}, Affine{1, 0, 0, 1, -cx, -cy}));
         const std::string marker = XmlEscape(std::format("pattern;{};{};{}", s.scale, s.angle, s.pattern));
         // One pattern per placement of the shapes (shapes in one group share theirs).
@@ -350,7 +352,7 @@ bool VectorDialog::Prepare(doc::Document& d, int layer, const std::string& path)
     fillPaint_ = st.fill;
     // The stroke width in image pixels, from the first shape.
     const std::vector<std::string> shapes = SvgShapePaths(svg, path);
-    const float scale = shapes.empty() ? 1.f : ShapeGeometry(svg, d, shapes.front()).scale;
+    const float scale = shapes.empty() ? 1.f : ShapeGeometry(svg, d.Width(), d.Height(), shapes.front()).scale;
     width_ = std::clamp(int(std::lround(st.strokeWidth * scale)), 1, 500);
     join_ = st.join;
     miter_ = std::clamp(int(std::lround(st.miterLimit)), 1, 100);
@@ -364,6 +366,18 @@ bool VectorDialog::Prepare(doc::Document& d, int layer, const std::string& path)
         ToolOptions::SetNumEditValue(el, miter_);
     if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("vp-join")))
         sel->SetValue(join_);
+    // The line styles (the list made once), the object's chosen.
+    lineStyle_ = st.lineStyle;
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("vp-linestyle"))) {
+        if (sel->GetNumOptions() != kLineStyles) {
+            sel->RemoveAll();
+            for (int i = 0; i < kLineStyles; ++i)
+                sel->Add(std::format(R"(<div class="ls-opt"><div class="ls-sample" paint="line-style" ls="{}"/><div class="ls-name">#{} {}</div></div>)", i,
+                             i + 1, LineStyleName(i)),
+                    std::to_string(i));
+        }
+        sel->SetValue(std::to_string(lineStyle_));
+    }
     SetChecked(doc_->GetElementById("vp-visible"), st.visible);
     SetChecked(doc_->GetElementById("vp-antialias"), st.antialias);
     Update();
@@ -424,18 +438,24 @@ bool VectorDialog::Apply(doc::Document& d)
     ch.join = st.join != join_;
     ch.miterLimit = miter != miter_;
     ch.strokeWidth = width != width_;
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("vp-linestyle")); sel && !sel->GetValue().empty())
+        st.lineStyle = std::clamp(std::atoi(sel->GetValue().c_str()), 0, kLineStyles - 1);
+    else
+        st.lineStyle = lineStyle_;
+    // A new style, or a new width for dashes and arrowheads (they are sized from it).
+    ch.lineStyle = st.lineStyle != lineStyle_ || (ch.strokeWidth && st.lineStyle != 0);
 
     const std::vector<std::string> shapes = SvgShapePaths(svg, path_);
     std::map<std::string, Geometry> geometry;
     for (const std::string& p : shapes)
-        geometry[p] = ShapeGeometry(svg, d, p);
+        geometry[p] = ShapeGeometry(svg, d.Width(), d.Height(), p);
     if (ch.strokeWidth)
         for (const std::string& p : shapes)
             ch.strokeWidthFor[p] = float(width) / geometry[p].scale;
 
-    BuildPaints(styles_, svg, d, shapes, geometry, ch.stroke ? &stroke : nullptr, ch.fill ? &fill : nullptr, ch);
+    BuildPaints(styles_, svg, d.Width(), d.Height(), shapes, geometry, ch.stroke ? &stroke : nullptr, ch.fill ? &fill : nullptr, ch);
 
-    const bool changed = ch.stroke || ch.fill || ch.join || ch.miterLimit || ch.strokeWidth || st.name != before.name ||
+    const bool changed = ch.stroke || ch.fill || ch.join || ch.miterLimit || ch.strokeWidth || ch.lineStyle || st.name != before.name ||
                          st.visible != before.visible || st.antialias != before.antialias;
     if (!changed)
         return false;
@@ -452,20 +472,24 @@ bool VectorDialog::SetPaints(doc::Document& d, int layer, const std::string& pat
 {
     if (layer < 0 || layer >= d.LayerCount())
         return false;
-    doc::Layer& l = d.Layers()[size_t(layer)];
+    return SetPaints(d.Layers()[size_t(layer)].markup, d.Width(), d.Height(), path, stroke, fill);
+}
+
+bool VectorDialog::SetPaints(std::string& svg, int width, int height, const std::string& path, const Style& stroke, const Style& fill)
+{
     SvgStyleChange ch;
-    if (!GetSvgObjectStyle(l.markup, path, ch.style))
+    if (!GetSvgObjectStyle(svg, path, ch.style))
         return false;
     ch.stroke = ch.fill = true;
-    const std::vector<std::string> shapes = SvgShapePaths(l.markup, path);
+    const std::vector<std::string> shapes = SvgShapePaths(svg, path);
     std::map<std::string, Geometry> geometry;
     for (const std::string& p : shapes)
-        geometry[p] = ShapeGeometry(l.markup, d, p);
-    BuildPaints(styles_, l.markup, d, shapes, geometry, &stroke, &fill, ch);
-    std::string out = l.markup;
+        geometry[p] = ShapeGeometry(svg, width, height, p);
+    BuildPaints(styles_, svg, width, height, shapes, geometry, &stroke, &fill, ch);
+    std::string out = svg;
     if (!SetSvgObjectStyle(out, path, ch))
         return false;
-    l.markup = std::move(out);
+    svg = std::move(out);
     return true;
 }
 

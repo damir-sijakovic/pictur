@@ -370,9 +370,12 @@ int main(int argc, char** argv)
     // `pictur --mcp`: the MCP server for Claude, no window of its own (it talks to a `pictur --remote`).
     if (argc > 1 && std::strcmp(argv[1], "--mcp") == 0)
         return pictur::mcp::Run();
-    bool remote = false;
-    for (int i = 1; i < argc; ++i)
+    bool remote = false, hideSplash = false;
+    for (int i = 1; i < argc; ++i) {
         remote |= std::strcmp(argv[i], "--remote") == 0;
+        // -hide-splash (or --hide-splash): no splash screen at startup.
+        hideSplash |= std::strcmp(argv[i], "-hide-splash") == 0 || std::strcmp(argv[i], "--hide-splash") == 0;
+    }
 
     const std::string resources = ResourceDir().string();
     const std::string screenshot = argc > 2 && std::strcmp(argv[1], "--screenshot") == 0 ? ArgumentPath(argv[2]) : "";
@@ -502,7 +505,7 @@ int main(int argc, char** argv)
             app->SetSystemInfo(std::format("Renderer: {}<br/>Vendor: {}<br/>OpenGL: {}<br/>GLFW: {}.{}.{}<br/>Window: {} x {} pixels",
                 gl(GL_RENDERER), gl(GL_VENDOR), gl(GL_VERSION), major, minor, rev, fw, fh));
         }
-        if (!automated && !remote)
+        if (!automated && !remote && !hideSplash)
             app->ShowSplash();
         // Image files named on the command line.
         for (int i = 1; i < argc; ++i) {

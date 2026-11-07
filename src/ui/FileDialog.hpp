@@ -53,6 +53,19 @@ public:
     void DrawPreview(NVGcontext* vg, const Rect& content);
     const std::filesystem::path& Directory() const { return dir_; }
 
+    // Favourite folders (kept in pictur.db). The bookmark button's menu lists them, and Remove All Places; a right
+    // click on a folder in the list offers Add to Favorites for it (Remove when it is one).
+    std::vector<std::string> Favorites() const;
+    void AddFavorite(const std::string& dir);
+    void RemoveFavorite(const std::string& dir);
+    void ClearFavorites();
+    // The favourites menu's items (m-fd-fav): every favourite and Remove All Places; or, with 'addOnly', Add (and
+    // Remove) for the folder 'dir'.
+    std::string FavoritesMenu(const std::string& dir, bool addOnly) const;
+    void GoTo(const std::string& dir) { Navigate(dir); }
+    // The folder a right click on the list was over ("" when not a folder).
+    std::string FolderAt(Rml::Element* target) const;
+
 private:
     struct Entry {
         std::string name;
