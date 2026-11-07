@@ -52,6 +52,8 @@ public:
         std::function<std::shared_ptr<const doc::TextureMask>(bool background)> texture;
         std::function<const doc::Tube*(const std::string& name)> tube; // a picture tube, loaded on first use
         std::function<void(const std::string&)> status;
+        // Shift and Ctrl as they are now (while dragging, not only at the press).
+        std::function<bool()> shiftHeld, ctrlHeld;
         std::function<void()> documentChanged; // pixels, undo state, layers or selection changed
         std::function<const PresetShape*(const std::string& name)> shape; // a preset shape (resources/shapes)
         // An SVG drawn into w x h pixels (off-screen); false when it cannot be.

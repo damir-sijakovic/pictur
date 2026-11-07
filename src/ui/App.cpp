@@ -145,6 +145,8 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     ToolOptions::BuildNumEdits(doc_);
 
     CanvasController::Host host;
+    host.shiftHeld = [this] { return glfwGetKey(window_, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window_, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS; };
+    host.ctrlHeld = [this] { return glfwGetKey(window_, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(window_, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS; };
     host.shape = [this](const std::string& name) { return shapes_ ? shapes_->Find(name) : nullptr; };
     host.objectProperties = [this](int layer, const std::string& path) { ShowVectorDialog(layer, path); };
     host.popup = [this](const std::string& menu, float x, float y) { menus_->OpenPopup(menu, x, y); };

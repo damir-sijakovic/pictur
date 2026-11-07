@@ -1314,7 +1314,8 @@ void CanvasController::OnMouseMove(Rml::Vector2f mouse)
         break;
     case Action::Shape: {
         shapeEnd_ = {ip.x, ip.y};
-        if (shapeSquare_) {
+        // Shift or Ctrl (at the press, or held now): a square box.
+        if (shapeSquare_ || (host_.shiftHeld && host_.shiftHeld()) || (host_.ctrlHeld && host_.ctrlHeld())) {
             const float side = std::max(std::fabs(ip.x - startImage_.x), std::fabs(ip.y - startImage_.y));
             shapeEnd_ = {startImage_.x + (ip.x < startImage_.x ? -side : side), startImage_.y + (ip.y < startImage_.y ? -side : side)};
         }
@@ -2432,6 +2433,9 @@ void CanvasController::DragObject(Rml::Vector2f ip)
     }
     const float dx = ip.x - startImage_.x, dy = ip.y - startImage_.y;
     const std::array<float, 4>& b = object_.box;
+    // Shift or Ctrl, at the press or held now (pressed or let go during the drag).
+    const bool shift = object_.shift || (host_.shiftHeld && host_.shiftHeld());
+    const bool keep = shift || (host_.ctrlHeld && host_.ctrlHeld());
     std::array<float, 6> a{1, 0, 0, 1, dx, dy};
     if (object_.handle == 8 && (grid_.snapGrid || grid_.snapGuides)) {
         // The chosen point of the object's box snaps (Grid and Guide Properties: Snap).
@@ -2445,7 +2449,7 @@ void CanvasController::DragObject(Rml::Vector2f ip)
         // Rotate about the box's centre by the angle the mouse turned (Shift: in steps of 15 degrees).
         const float cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
         float angle = std::atan2(ip.y - cy, ip.x - cx) - std::atan2(startImage_.y - cy, startImage_.x - cx);
-        if (object_.shift) {
+        if (shift) {
             const float step = std::numbers::pi_v<float> / 12;
             angle = std::round(angle / step) * step;
         }
@@ -2465,17 +2469,24 @@ void CanvasController::DragObject(Rml::Vector2f ip)
             n[3] += dy;
         const float bw = std::max(1e-3f, b[2] - b[0]), bh = std::max(1e-3f, b[3] - b[1]);
         float kx = std::max(1.f, n[2] - n[0]) / bw, ky = std::max(1.f, n[3] - n[1]) / bh;
-        if (hd < 4 && object_.shift) {
-            // Shift on a corner: keep the proportions.
-            kx = ky = std::max(kx, ky);
-        }
-        if (hd == 4 || hd == 6)
-            kx = 1;
-        if (hd == 5 || hd == 7)
-            ky = 1;
         // The fixed point: the corner or edge opposite the handle.
-        const float fx = (hd == 0 || hd == 3 || hd == 7) ? b[2] : b[0];
-        const float fy = (hd == 0 || hd == 1 || hd == 4) ? b[3] : b[1];
+        float fx = (hd == 0 || hd == 3 || hd == 7) ? b[2] : b[0];
+        float fy = (hd == 0 || hd == 1 || hd == 4) ? b[3] : b[1];
+        if (keep && hd < 4) {
+            // Shift or Ctrl on a corner: the proportions kept.
+            kx = ky = std::max(kx, ky);
+        } else if (keep) {
+            // On an edge: the other way grows as much, about the middle.
+            if (hd == 4 || hd == 6)
+                kx = ky, fx = (b[0] + b[2]) / 2;
+            else
+                ky = kx, fy = (b[1] + b[3]) / 2;
+        } else {
+            if (hd == 4 || hd == 6)
+                kx = 1;
+            if (hd == 5 || hd == 7)
+                ky = 1;
+        }
         a = {kx, 0, 0, ky, fx - kx * fx, fy - ky * fy};
     }
     if (a == std::array<float, 6>{1, 0, 0, 1, 0, 0} && !object_.undo)
