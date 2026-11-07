@@ -153,8 +153,6 @@
 
 <!-- ============ Effects ============ -->
 <div class="menu" id="m-effects">
-    <mi cmd="fx.browser" icon="wand">Effect <u>B</u>rowser...</mi>
-    <sep/>
     <mi sub="m-fx-blur"><u>B</u>lur</mi>
     <mi sub="m-fx-sharpen"><u>S</u>harpen</mi>
     <mi sub="m-fx-edge"><u>E</u>dge</mi>
