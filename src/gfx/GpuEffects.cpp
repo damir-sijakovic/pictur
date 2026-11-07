@@ -231,6 +231,9 @@ struct State {
     GLsizeiptr packBytes = 0;
 } g;
 
+// Effects > User Defined: compiled sources (a few kept: the previews' and the image's are the same), and why each failed.
+std::map<std::string, std::pair<GLuint, std::string>> g_user;
+
 GLuint Program(const std::string& name, const char* body)
 {
     if (const auto it = g.programs.find(name); it != g.programs.end())
@@ -524,6 +527,10 @@ void Release()
         if (program)
             glDeleteProgram(program);
     g.programs.clear();
+    for (auto& [text, entry] : g_user)
+        if (entry.first)
+            glDeleteProgram(entry.first);
+    g_user.clear();
     if (g.vao)
         glDeleteVertexArrays(1, &g.vao);
     g.vao = 0;
@@ -798,6 +805,136 @@ bool TextureSmooth(std::vector<doc::Rgba>& px, int width, int height, int amount
     glUniform1f(glGetUniformLocation(program, "inv"), 1.f / (h * h));
     Draw();
     return Finish(px);
+}
+
+// ---- User Defined -------------------------------------------------------------
+
+namespace {
+
+constexpr const char* kUserHeader = "#version 300 es\n"
+                                    "precision highp float;\nprecision highp int;\n"
+                                    "uniform sampler2D uImage;\n"
+                                    "uniform vec2 uResolution;\n"
+                                    "uniform float uParam1, uParam2, uParam3, uParam4;\n"
+                                    "uniform vec4 uForeground, uBackground;\n"
+                                    "uniform float pictur_scale;\n"
+                                    "uniform vec2 pictur_origin, pictur_size;\n"
+                                    "out vec4 pictur_color;\n"
+                                    "vec2 pictur_pos;\n"
+                                    "vec4 pixelAt(vec2 p) { return texture(uImage, (p - pictur_origin) * pictur_scale / pictur_size); }\n"
+                                    "vec4 pixelAt(float x, float y) { return pixelAt(vec2(x, y)); }\n"
+                                    "vec4 around(float dx, float dy) { return pixelAt(pictur_pos + vec2(dx, dy)); }\n"
+                                    "#line 1\n";
+constexpr const char* kUserMain = "\nvoid main() {\n"
+                                  "    pictur_pos = pictur_origin + gl_FragCoord.xy / pictur_scale;\n"
+                                  "    vec4 c = texelFetch(uImage, ivec2(gl_FragCoord.xy), 0);\n"
+                                  "    pictur_color = clamp(effect(c, pictur_pos, pictur_pos / uResolution), 0.0, 1.0);\n"
+                                  "}\n";
+
+
+GLuint UserProgram(const std::string& source, std::string& error)
+{
+    if (const auto it = g_user.find(source); it != g_user.end()) {
+        error = it->second.second;
+        return it->second.first;
+    }
+    if (g_user.size() > 8) {
+        for (auto& [text, entry] : g_user)
+            if (entry.first)
+                glDeleteProgram(entry.first);
+        g_user.clear();
+    }
+    auto compile = [](GLenum type, const std::string& text, std::string& log) {
+        const GLuint shader = glCreateShader(type);
+        const char* p = text.c_str();
+        glShaderSource(shader, 1, &p, nullptr);
+        glCompileShader(shader);
+        GLint ok = 0;
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            char buf[4096] = {};
+            glGetShaderInfoLog(shader, sizeof buf - 1, nullptr, buf);
+            log = buf;
+            glDeleteShader(shader);
+            return GLuint(0);
+        }
+        return shader;
+    };
+    std::string log;
+    GLuint program = 0;
+    const GLuint vs = compile(GL_VERTEX_SHADER, kVertex, log);
+    const GLuint fs = vs ? compile(GL_FRAGMENT_SHADER, std::string(kUserHeader) + source + kUserMain, log) : 0;
+    if (vs && fs) {
+        program = glCreateProgram();
+        glAttachShader(program, vs);
+        glAttachShader(program, fs);
+        glLinkProgram(program);
+        GLint linked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (!linked) {
+            char buf[4096] = {};
+            glGetProgramInfoLog(program, sizeof buf - 1, nullptr, buf);
+            log = buf;
+            glDeleteProgram(program);
+            program = 0;
+        }
+    }
+    if (vs)
+        glDeleteShader(vs);
+    if (fs)
+        glDeleteShader(fs);
+    // The messages tidied: no trailing blank lines.
+    while (!log.empty() && (log.back() == '\n' || log.back() == '\0' || log.back() == ' '))
+        log.pop_back();
+    if (!program && log.empty())
+        log = "The shader could not be compiled.";
+    g_user[source] = {program, log};
+    error = log;
+    return program;
+}
+
+} // namespace
+
+bool UserShader(std::vector<doc::Rgba>& px, int width, int height, const std::string& source, const UserShaderInputs& in, std::string& error)
+{
+    error.clear();
+    if (!g_installed || std::this_thread::get_id() != g_thread || width <= 0 || height <= 0 || px.size() != size_t(width) * height) {
+        error = "The GPU is not available for this.";
+        return false;
+    }
+    GLint max = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max);
+    if (width > max || height > max) {
+        error = "The image is too big for the GPU.";
+        return false;
+    }
+    SavedState saved;
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    const GLuint program = UserProgram(source, error);
+    if (!program || !Upload(px, width, height))
+        return false;
+    Pass(program, g.input, g.fbo[2]);
+    glUniform1i(glGetUniformLocation(program, "uImage"), 0);
+    glUniform2f(glGetUniformLocation(program, "uResolution"), float(std::max(in.imageWidth, 1)), float(std::max(in.imageHeight, 1)));
+    glUniform1f(glGetUniformLocation(program, "uParam1"), in.params[0]);
+    glUniform1f(glGetUniformLocation(program, "uParam2"), in.params[1]);
+    glUniform1f(glGetUniformLocation(program, "uParam3"), in.params[2]);
+    glUniform1f(glGetUniformLocation(program, "uParam4"), in.params[3]);
+    glUniform4fv(glGetUniformLocation(program, "uForeground"), 1, in.foreground);
+    glUniform4fv(glGetUniformLocation(program, "uBackground"), 1, in.background);
+    glUniform1f(glGetUniformLocation(program, "pictur_scale"), in.scale > 0 ? in.scale : 1.f);
+    glUniform2f(glGetUniformLocation(program, "pictur_origin"), in.originX, in.originY);
+    glUniform2f(glGetUniformLocation(program, "pictur_size"), float(width), float(height));
+    Draw();
+    std::vector<doc::Rgba> out(px.size());
+    ReadBack(out);
+    if (glGetError() != GL_NO_ERROR) {
+        error = "The GPU could not run the shader.";
+        return false;
+    }
+    px = std::move(out);
+    return true;
 }
 
 } // namespace pictur::gpu

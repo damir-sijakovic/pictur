@@ -6,6 +6,7 @@
 
 #include "app/SettingsDb.hpp"
 
+#include "gfx/GpuEffects.hpp"
 #include "gfx/NvgRenderer.hpp"
 #include "gfx/Painters.hpp"
 #include "gfx/Scheme.hpp"
@@ -16,6 +17,7 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
+#include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 #include <nanovgx.h>
 
 #include <algorithm>
@@ -188,7 +190,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.tex.tiles", "dlg-fx-tiles"}, {"fx.tex.weave", "dlg-fx-weave"},
         {"fx.refl.feedback", "dlg-fx-feedback"}, {"fx.refl.kaleido", "dlg-fx-kaleido"}, {"fx.refl.pattern", "dlg-fx-reflpattern"}, {"fx.refl.mirror", "dlg-fx-rotmirror"},
         {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.gglow", "dlg-fx-gglow"}, {"fx.illum.smoke", "dlg-fx-smoke"}, {"fx.illum.clouds", "dlg-fx-clouds"}, {"fx.illum.landscape", "dlg-fx-landscape"}, {"fx.tex.wood", "dlg-fx-wood"}, {"fx.illum.lights", "dlg-fx-lights"},
-        {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.glass", "dlg-fx-glass"}, {"fx.3d.pshadow", "dlg-fx-pshadow"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
+        {"fx.user", "dlg-fx-user"}, {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.glass", "dlg-fx-glass"}, {"fx.3d.pshadow", "dlg-fx-pshadow"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -210,6 +212,18 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     previewSelection_.clear();
     if (dialog == "dlg-adj-dither")
         LoadPalettes("dt-palette");
+    if (dialog == "dlg-fx-user") {
+        // The code as it was left (it is the user's work); the first time, the Template.
+        if (UserShaderCode().empty()) {
+            LoadUserShaderList("Template");
+        } else {
+            const std::string shown = userShaderShown_;
+            LoadUserShaderList("");
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("us-preset")))
+                list->SetValue(shown);
+            userShaderShown_ = shown;
+        }
+    }
     if (dialog == "dlg-fx-bevel") {
         // Opens on the settings last used.
         const std::string last = Db().Get(BevelLastKey(), "");
@@ -240,7 +254,7 @@ void AdjustDialogs::Prepare(const std::string& dialog, doc::Document& d)
     if (dialog == "dlg-fx-buttonize" || dialog == "dlg-fx-chisel" || dialog == "dlg-fx-cutout" || dialog == "dlg-fx-bevel" || dialog == "dlg-fx-extrude" ||
         dialog == "dlg-fx-bevadv" || dialog == "dlg-fx-gglow" || dialog == "dlg-fx-glass" || dialog == "dlg-fx-pshadow" || dialog == "dlg-fx-smoke" || dialog == "dlg-fx-clouds" || dialog == "dlg-fx-landscape" || dialog == "dlg-fx-wood" || dialog == "dlg-fx-sunburst" ||
         dialog == "dlg-fx-lights" || dialog == "dlg-fx-feedback" || dialog == "dlg-fx-kaleido" || dialog == "dlg-fx-reflpattern" || dialog == "dlg-fx-rotmirror" ||
-        dialog == "dlg-fx-autobalance" || dialog == "dlg-fx-autocontrast" || dialog == "dlg-fx-autosat" || dialog == "dlg-fx-fade") {
+        dialog == "dlg-fx-autobalance" || dialog == "dlg-fx-autocontrast" || dialog == "dlg-fx-autosat" || dialog == "dlg-fx-fade" || dialog == "dlg-fx-user") {
         whole_ = true;
         // The whole area (Chisel: the whole image, its ring reaching outside the selection), scaled to fit the
         // preview (each preview pixel the average of the pixels it covers).
@@ -1825,6 +1839,32 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         };
         return true;
     }
+    if (dialog == "dlg-fx-user") {
+        // The user's shader on the GPU. The previews show the area (the selection's box) scaled down: the shader is
+        // told where that is, so its positions and offsets stay in image pixels.
+        gpu::UserShaderInputs in;
+        in.imageWidth = imageW_, in.imageHeight = imageH_;
+        const char* ids[] = {"us-p1", "us-p2", "us-p3", "us-p4"};
+        for (int i = 0; i < 4; ++i)
+            if (Rml::Element* el = doc_->GetElementById(ids[i]))
+                in.params[i] = float(ToolOptions::NumEditValue(el)) / 100.f;
+        auto rgba = [](unsigned rgb, float* out) {
+            out[0] = float((rgb >> 16) & 255) / 255.f, out[1] = float((rgb >> 8) & 255) / 255.f, out[2] = float(rgb & 255) / 255.f, out[3] = 1;
+        };
+        rgba(foreground_, in.foreground);
+        rgba(background_, in.background);
+        const doc::IRect area = area_;
+        const int iw = imageW_, ih = imageH_;
+        fn = [this, code = UserShaderCode(), in, area, iw, ih](std::vector<doc::Rgba>& px, int w, int h) {
+            gpu::UserShaderInputs k = in;
+            if (w != iw || h != ih) {
+                k.scale = float(w) / float(std::max(1, area.W()));
+                k.originX = float(area.x0), k.originY = float(area.y0);
+            }
+            gpu::UserShader(px, w, h, code, k, userError_);
+        };
+        return true;
+    }
     if (dialog == "dlg-fx-wood") {
         // The previews show the area it goes over (the selection's box), scaled down: the sizes with it.
         const doc::WoodSettings s = WoodSettings();
@@ -2665,6 +2705,8 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
         for (const doc::ProfilePoint& p : bevadvProfile_)
             out += std::format("{:.3f},{:.3f}{};", p.x, p.y, p.sharp ? "s" : "");
     }
+    if (dialog == "dlg-fx-user")
+        out += UserShaderCode() + "\n;";
     Rml::Element* root = doc_->GetElementById(dialog);
     if (!root)
         return out;
@@ -2678,7 +2720,7 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
             out += input->GetValue() + (el->HasAttribute("checked") ? "*" : "") + ";";
     root->GetElementsByTagName(list, "select");
     for (Rml::Element* el : list)
-        if (el->GetId() == "ib-preset" || el->GetId() == "sb-preset" || el->GetId() == "li-preset") // the preset chooses the values; it is not one
+        if (el->GetId() == "ib-preset" || el->GetId() == "sb-preset" || el->GetId() == "li-preset" || el->GetId() == "us-preset") // the preset chooses the values; it is not one
             continue;
         else if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(el))
             out += select->GetValue() + ";";
@@ -2878,6 +2920,8 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             for (int i = 0; i < count; ++i)
                 check((name + "-" + std::to_string(i)).c_str(), i == on);
         };
+        if (dialog == "dlg-fx-user")
+            LoadUserShaderList("Template");
         if (dialog == "dlg-fx-wood") {
             check("wd-tile", false);
             ApplyWoodPreset(0);
@@ -3044,7 +3088,8 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
 std::string AdjustDialogs::Apply(const std::string& dialog)
 {
     doc::AreaFn fn;
-    if (!target_ || !Effect(dialog, fn)) {
+    // User Defined with code that does not compile: nothing to do.
+    if (!target_ || !Effect(dialog, fn) || (dialog == "dlg-fx-user" && !userError_.empty())) {
         RestoreImage();
         return {};
     }
@@ -3865,6 +3910,18 @@ void AdjustDialogs::Update(const std::string& dialog)
             }
         }
     }
+    // User Defined: a shader chosen in the list replaces the code; the code changed makes the choice Custom.
+    if (dialog == "dlg-fx-user")
+        if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("us-preset"))) {
+            if (list->GetValue() != userShaderShown_) {
+                userShaderShown_ = list->GetValue();
+                if (userShaderShown_ != "custom")
+                    LoadUserShader(userShaderShown_);
+            } else if (userShaderShown_ != "custom" && UserShaderCode() != userShaderLoaded_) {
+                list->SetValue("custom");
+                userShaderShown_ = "custom";
+            }
+        }
     // Wood: a preset chosen sets every value.
     if (dialog == "dlg-fx-wood")
         if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("wd-preset")); list && list->GetValue() != woodPreset_) {
@@ -3990,8 +4047,14 @@ void AdjustDialogs::Update(const std::string& dialog)
         doc::AreaFn fn;
         if (Effect(dialog, fn)) {
             result_ = preview_;
+            userError_.clear();
             fn(result_, previewW_, previewH_);
             resultDirty_ = true;
+            if (dialog == "dlg-fx-user")
+                if (Rml::Element* status = doc_->GetElementById("us-status")) {
+                    status->SetClass("error", !userError_.empty());
+                    status->SetInnerRML(Escape(userError_.empty() ? std::string("Compiled.") : userError_));
+                }
             // The image itself only when the settings changed (moving the preview's view does not change it).
             if (autoProof_ && settingsChanged)
                 ShowProof(dialog);
@@ -4002,6 +4065,133 @@ void AdjustDialogs::Update(const std::string& dialog)
         if (Rml::Element* graph = doc_->GetElementById("gm-graph"))
             if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("gm-r-v")))
                 graph->SetAttribute("gamma", box->GetValue());
+}
+
+// ---- Effects > User Defined -------------------------------------------------------
+
+namespace {
+
+// "Chromatic_Shift.glsl" -> "Chromatic Shift"
+std::string ShaderLabel(const std::filesystem::path& p)
+{
+    std::string s = p.stem().string();
+    std::replace(s.begin(), s.end(), '_', ' ');
+    return s;
+}
+
+} // namespace
+
+std::string AdjustDialogs::UserShaderCode() const
+{
+    auto* box = rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(doc_->GetElementById("us-code"));
+    return box ? box->GetValue() : std::string();
+}
+
+void AdjustDialogs::SetUserShaderCode(const std::string& code)
+{
+    if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(doc_->GetElementById("us-code")))
+        box->SetValue(code);
+}
+
+void AdjustDialogs::LoadUserShaderList(const std::string& choose)
+{
+    auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("us-preset"));
+    if (!list)
+        return;
+    // Each name once: the user's (first folder) wins.
+    std::map<std::string, std::string> byLabel;
+    for (const std::string& dir : userShaderDirs_) {
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+            if (e.is_regular_file(ec) && e.path().extension() == ".glsl")
+                byLabel.emplace(ShaderLabel(e.path()), e.path().string());
+    }
+    list->RemoveAll();
+    list->Add("Custom", "custom");
+    std::string chosen;
+    for (const auto& [label, path] : byLabel) {
+        list->Add(Escape(label), path);
+        if (label == choose)
+            chosen = path;
+    }
+    if (choose.empty())
+        return;
+    if (chosen.empty() && !byLabel.empty())
+        chosen = byLabel.begin()->second;
+    if (!chosen.empty()) {
+        list->SetValue(chosen);
+        userShaderShown_ = chosen;
+        LoadUserShader(chosen);
+    }
+}
+
+void AdjustDialogs::LoadUserShader(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return;
+    std::string code{std::istreambuf_iterator<char>(in), {}};
+    code.erase(std::remove(code.begin(), code.end(), '\r'), code.end());
+    userShaderLoaded_ = code;
+    SetUserShaderCode(code);
+    // "// uParam1: Strength" names a slider (and "= 30" after it sets its value); the others are Parameter N.
+    for (int i = 1; i <= 4; ++i) {
+        std::string label = std::format("Parameter {}:", i);
+        int value = 50;
+        const std::string key = std::format("uParam{}:", i);
+        std::istringstream lines(code);
+        for (std::string line; std::getline(lines, line);) {
+            // Only a comment line that starts with it.
+            const size_t c = line.find_first_not_of(" \t");
+            if (c == std::string::npos || line.compare(c, 2, "//") != 0)
+                continue;
+            const size_t k = line.find_first_not_of(" \t", c + 2);
+            if (k == std::string::npos || line.compare(k, key.size(), key) != 0)
+                continue;
+            std::string rest = line.substr(k + key.size());
+            if (const size_t eq = rest.find('='); eq != std::string::npos) {
+                value = std::clamp(std::atoi(rest.c_str() + eq + 1), 0, 100);
+                rest = rest.substr(0, eq);
+            }
+            const size_t a = rest.find_first_not_of(" \t"), z = rest.find_last_not_of(" \t");
+            if (a != std::string::npos)
+                label = rest.substr(a, z - a + 1) + ":";
+            break;
+        }
+        if (Rml::Element* l = doc_->GetElementById(std::format("us-l{}", i)))
+            l->SetInnerRML(Escape(label));
+        if (Rml::Element* n = doc_->GetElementById(std::format("us-p{}", i))) {
+            ToolOptions::SetNumEditValue(n, value);
+            n->SetAttribute("default", std::to_string(value));
+        }
+    }
+}
+
+std::string AdjustDialogs::UserShaderName() const
+{
+    return userShaderShown_ == "custom" || userShaderShown_.empty() ? std::string() : ShaderLabel(userShaderShown_);
+}
+
+bool AdjustDialogs::SaveUserShader(const std::string& name, std::string& error)
+{
+    if (name.empty() || name.find_first_of("/\\:*?\"<>|") != std::string::npos) {
+        error = "A name may not be empty or have any of / \\ : * ? \" < > |.";
+        return false;
+    }
+    std::string file = name;
+    std::replace(file.begin(), file.end(), ' ', '_');
+    std::error_code ec;
+    std::filesystem::create_directories(userShaderSaveDir_, ec);
+    const std::filesystem::path path = std::filesystem::path(userShaderSaveDir_) / (file + ".glsl");
+    std::ofstream out(path, std::ios::binary);
+    const std::string code = UserShaderCode();
+    if (!out || !out.write(code.data(), std::streamsize(code.size()))) {
+        error = "Could not write " + path.string();
+        return false;
+    }
+    out.close();
+    LoadUserShaderList(ShaderLabel(path));
+    return true;
 }
 
 } // namespace pictur::ui

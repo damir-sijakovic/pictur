@@ -4284,6 +4284,33 @@
     </div>
 </div>
 
+<div class="dialog active adj-dialog" id="dlg-fx-user" style="width: 660px;">
+    <div class="caption"><div class="ctitle">User Defined</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 584px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 30px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 30px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 160px; top: 92px;"><u>S</u>hader:</div>
+        <select id="us-preset" style="left: 214px; top: 88px; width: 200px;" status="Pictur's shaders and yours (the filters folder); choosing one replaces the code."></select>
+        <div class="button" cmd="adj.ussave" style="left: 422px; top: 87px; width: 88px; height: 22px;" status="Save the code as a shader of your own (in your filters folder).">Save As...</div>
+        <div style="left: 10px; top: 152px; width: 640px; height: 268px;"><textarea id="us-code" class="text" syntax="glsl" status="GLSL ES 3.00: vec4 effect(vec4 color, vec2 pos, vec2 uv) returns each pixel's new colour. See the Template."></textarea></div>
+        <div id="us-status" style="left: 10px; top: 424px; width: 640px; height: 34px; overflow: hidden;"></div>
+        <div id="us-l1" style="left: 18px; top: 470px; width: 120px;">Parameter 1:</div>
+        <div style="left: 142px; top: 464px;"><div class="numedit" id="us-p1" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam1 in the shader (0..1)."/></div>
+        <div id="us-l2" style="left: 18px; top: 502px; width: 120px;">Parameter 2:</div>
+        <div style="left: 142px; top: 496px;"><div class="numedit" id="us-p2" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam2 in the shader (0..1)."/></div>
+        <div id="us-l3" style="left: 344px; top: 470px; width: 120px;">Parameter 3:</div>
+        <div style="left: 468px; top: 464px;"><div class="numedit" id="us-p3" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam3 in the shader (0..1)."/></div>
+        <div id="us-l4" style="left: 344px; top: 502px; width: 120px;">Parameter 4:</div>
+        <div style="left: 468px; top: 496px;"><div class="numedit" id="us-p4" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam4 in the shader (0..1)."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 548px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 548px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 548px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 547px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <div class="dialog active adj-dialog" id="dlg-fx-wood" style="width: 660px;">
     <div class="caption"><div class="ctitle">Wood</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody adj-body" style="position: relative; height: 480px; padding: 0;">

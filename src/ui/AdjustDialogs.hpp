@@ -108,6 +108,15 @@ public:
         cloudDirs_ = std::move(clouds);
         reflectionDirs_ = std::move(reflections);
     }
+    // Effects > User Defined: the folders its shaders (.glsl) are read from (the user's first), and the one saved to.
+    void SetUserShaderDirs(std::vector<std::string> dirs, std::string saveDir)
+    {
+        userShaderDirs_ = std::move(dirs);
+        userShaderSaveDir_ = std::move(saveDir);
+    }
+    // User Defined's Save As: the code saved under 'name' in the user's folder, and chosen in the list.
+    bool SaveUserShader(const std::string& name, std::string& error);
+    std::string UserShaderName() const; // the one chosen ("" when the code was changed)
     void SetPresetDirs(std::string builtin, std::string user)
     {
         presetDir_ = std::move(builtin);
@@ -222,6 +231,16 @@ private:
     // The image's size and its edit area when the dialog opened; whole="1" previews show the area scaled down.
     int imageW_ = 0, imageH_ = 0;
     doc::IRect area_;
+    // Effects > User Defined.
+    std::vector<std::string> userShaderDirs_;
+    std::string userShaderSaveDir_;
+    std::string userShaderShown_;   // the list's value last seen (a file, or "custom")
+    std::string userShaderLoaded_;  // that file's text as loaded (the code differs: Custom)
+    mutable std::string userError_; // the compiler's messages from the last run
+    void LoadUserShaderList(const std::string& choose);
+    void LoadUserShader(const std::string& path);
+    std::string UserShaderCode() const;
+    void SetUserShaderCode(const std::string& code);
     doc::ButtonizeSettings ButtonizeSettings() const;
     doc::ChiselSettings ChiselSettings() const;
     doc::CutoutSettings CutoutSettings() const;
