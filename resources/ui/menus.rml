@@ -508,6 +508,7 @@
     <mi cmd="lview.invert"><u>I</u>nvert</mi>
 </div>
 <div class="menu" id="m-layer-merge">
+    <mi cmd="merge.with" status="Merge the current layer with another as shapes: Union, Difference, Intersection, Exclusion or Division.">Merge <u>W</u>ith...</mi>
     <mi cmd="merge.visible">Merge <u>V</u>isible</mi>
     <mi cmd="merge.all">Merge <u>A</u>ll (Flatten)</mi>
 </div>

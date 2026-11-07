@@ -394,6 +394,79 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
     renderer.SetPainter("color-wheel", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { colors_->DrawWheel(vg, r); });
+    renderer.SetPainter("merge-op", [this](NVGcontext* vg, Rml::Element*, const Rect& r) {
+        // Merge With's icon, as Inkscape's: a square (the lower layer) and a circle (the upper), the result filled
+        // (white from the lower, purple from the upper), outlined; what is left out shows only as a faint outline.
+        int op = 0;
+        if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mw-op")))
+            op = std::clamp(std::atoi(sel->GetValue().c_str()), 0, 4);
+        static int images[5] = {0, 0, 0, 0, 0};
+        constexpr int W = 48, H = 32;
+        if (!images[op]) {
+            std::vector<unsigned char> px(size_t(W) * H * 4, 0);
+            auto inSquare = [](float x, float y) { return x >= 8 && x < 28 && y >= 10 && y < 30; };
+            auto inCircle = [](float x, float y) { return std::hypot(x - 30, y - 12) < 11; };
+            for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) {
+                    // 4x4 samples: how much is the lower's result, the upper's, and each shape's edge.
+                    float fromLower = 0, fromUpper = 0, shapes = 0;
+                    for (int sy = 0; sy < 4; ++sy)
+                        for (int sx = 0; sx < 4; ++sx) {
+                            const float fx = x + (sx + 0.5f) / 4, fy = y + (sy + 0.5f) / 4;
+                            const bool s = inSquare(fx, fy), c = inCircle(fx, fy);
+                            const bool keep = op == 0 ? (s || c) : op == 1 ? (s && !c) : op == 2 ? (s && c) : op == 3 ? (s != c) : s;
+                            if (keep)
+                                (c && op != 1 && op != 4 ? fromUpper : fromLower) += 1.f / 16;
+                            shapes += (s || c) ? 1.f / 16 : 0;
+                        }
+                    unsigned char* p = &px[(size_t(y) * W + x) * 4];
+                    const float a = fromLower + fromUpper;
+                    if (a > 0) {
+                        const float r = (fromLower * 250 + fromUpper * 140) / a, g = (fromLower * 250 + fromUpper * 30) / a,
+                                    b = (fromLower * 250 + fromUpper * 90) / a;
+                        p[0] = uint8_t(r), p[1] = uint8_t(g), p[2] = uint8_t(b), p[3] = uint8_t(a * 255);
+                    } else if (shapes > 0) {
+                        p[0] = p[1] = p[2] = 128, p[3] = uint8_t(shapes * 50); // left out: faint
+                    }
+                }
+            // The result outlined: its pixels next to one it does not cover darkened.
+            {
+                std::vector<unsigned char> alpha(size_t(W) * H);
+                for (size_t i = 0; i < alpha.size(); ++i)
+                    alpha[i] = px[i * 4 + 3] > 120 && !(px[i * 4] == 128 && px[i * 4 + 1] == 128) ? 1 : 0;
+                for (int y = 0; y < H; ++y)
+                    for (int x = 0; x < W; ++x) {
+                        if (!alpha[size_t(y) * W + x])
+                            continue;
+                        bool edge = false;
+                        for (auto [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                            const int nx = x + dx, ny = y + dy;
+                            edge |= nx < 0 || ny < 0 || nx >= W || ny >= H || !alpha[size_t(ny) * W + nx];
+                        }
+                        if (edge) {
+                            unsigned char* p = &px[(size_t(y) * W + x) * 4];
+                            p[0] = p[1] = p[2] = 40, p[3] = 255;
+                        }
+                    }
+            }
+            // Division: the square cut along the circle's edge.
+            if (op == 4)
+                for (int y = 0; y < H; ++y)
+                    for (int x = 0; x < W; ++x) {
+                        const float d = std::fabs(std::hypot(x + 0.5f - 30, y + 0.5f - 12) - 11);
+                        if (d < 0.8f && inSquare(x + 0.5f, y + 0.5f)) {
+                            unsigned char* p = &px[(size_t(y) * W + x) * 4];
+                            p[0] = 40, p[1] = 40, p[2] = 40, p[3] = 255;
+                        }
+                    }
+            images[op] = nvgCreateImageRGBA(vg, W, H, 0, px.data());
+        }
+        const float x = std::round(r.x + (r.w - W) / 2), y = std::round(r.y + (r.h - H) / 2);
+        nvgBeginPath(vg);
+        nvgRect(vg, x, y, W, H);
+        nvgFillPaint(vg, nvgImagePattern(vg, x, y, W, H, 0, images[op], 1));
+        nvgFill(vg);
+    });
 
     // Capture phase: menus and window dragging see clicks before the target does.
     for (auto id : {Rml::EventId::Mousedown, Rml::EventId::Click, Rml::EventId::Dblclick, Rml::EventId::Mousemove, Rml::EventId::Mouseover})
@@ -560,6 +633,7 @@ void App::RefreshImageState()
     SetEnabled("layer.delete", d && d->LayerCount() > 1);
     SetEnabled("layer.promote", d && d->Current().background);
     SetEnabled("merge.visible", d && d->LayerCount() > 1);
+    SetEnabled("merge.with", d && d->LayerCount() > 1);
     SetEnabled("merge.all", d && d->LayerCount() > 1);
     // Masks: of the current layer.
     const bool masked = d && d->Current().HasMask();
@@ -1299,6 +1373,22 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
                 return;
             }
             CloseDialog();
+            RefreshImageState();
+        } else if (cmd == "dialog.ok" && top == "dlg-mergewith") {
+            doc::Document* d = ActiveDocument();
+            int other = -1, op = 0;
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mw-layer")); list && !list->GetValue().empty())
+                other = std::atoi(list->GetValue().c_str());
+            if (auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mw-op")))
+                op = std::clamp(std::atoi(list->GetValue().c_str()), 0, 4);
+            CloseDialog();
+            if (!d || other < 0 || other >= d->LayerCount() || other == d->CurrentIndex())
+                return;
+            static const char* const names[] = {"Merge With (Union)", "Merge With (Difference)", "Merge With (Intersection)", "Merge With (Exclusion)",
+                "Merge With (Division)"};
+            d->PushStructureUndo(names[op]);
+            if (d->MergeWith(other, doc::Document::MergeOp(op)))
+                d->modified = true;
             RefreshImageState();
         } else if (cmd == "dialog.ok" && top == "dlg-name") {
             auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("name-value"));
@@ -2051,6 +2141,23 @@ void App::ApplyLayerDialog()
     RefreshImageState();
 }
 
+void App::SyncMergeWithInfo()
+{
+    // What the chosen merge type does (the lower layer is the bottom shape, the upper the top one).
+    static const char* const info[] = {
+        "Union: both layers, the upper over the lower.",
+        "Difference: the lower layer, without where the upper one is.",
+        "Intersection: only where both layers are.",
+        "Exclusion: where either layer is, but not both.",
+        "Division: the lower layer cut along the upper one's outline, into two layers (inside and outside).",
+    };
+    int op = 0;
+    if (auto* sel = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mw-op")))
+        op = std::clamp(std::atoi(sel->GetValue().c_str()), 0, 4);
+    if (Rml::Element* el = doc_->GetElementById("mw-info"))
+        el->SetInnerRML(std::string(info[op]) + " Any kind of layer becomes a raster layer.");
+}
+
 void App::LayerCommand(const std::string& cmd, Rml::Element* source)
 {
     doc::Document* d = ActiveDocument();
@@ -2191,6 +2298,21 @@ void App::LayerCommand(const std::string& cmd, Rml::Element* source)
             l.visible = cmd == "lview.all" ? true : cmd == "lview.none" ? false : cmd == "lview.current" ? i == cur : !l.visible;
         }
         d->LayersChanged();
+    } else if (cmd == "merge.with") {
+        // Merge With: the other layers to choose from (numbered from 1 at the bottom), the one below the current first.
+        if (d->LayerCount() < 2)
+            return;
+        auto* list = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("mw-layer"));
+        if (!list)
+            return;
+        list->RemoveAll();
+        for (int i = d->LayerCount() - 1; i >= 0; --i)
+            if (i != cur)
+                list->Add(Escape(std::format("{}. {}", i + 1, d->Layers()[size_t(i)].name)), std::to_string(i)); // as the Layers menu counts
+        list->SetValue(std::to_string(cur > 0 ? cur - 1 : cur + 1));
+        SyncMergeWithInfo();
+        ShowDialog("dlg-mergewith");
+        return;
     } else if (cmd == "merge.visible") {
         d->PushStructureUndo("Merge Visible");
         d->MergeVisible();
@@ -4107,6 +4229,10 @@ void App::OnChange(Rml::Event& event)
         return;
     if (TopDialog() == "dlg-colorscheme" && colorScheme_->OnChange(target))
         return;
+    if (TopDialog() == "dlg-mergewith" && target->GetId() == "mw-op") {
+        SyncMergeWithInfo();
+        return;
+    }
     if (TopDialog() == "dlg-depth2" && target->GetAttribute<Rml::String>("name", "") == "dd2-method") {
         SyncDepth2Dialog();
         return;

@@ -631,6 +631,31 @@
     </div>
 </div>
 
+<div class="dialog active" id="dlg-mergewith" style="width: 340px;">
+    <div class="caption"><div class="ctitle">Merge With</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div class="form-row"><div class="lbl" style="width: 80px;"><u>L</u>ayer:</div>
+            <select id="mw-layer" style="flex: 1;" status="The layer to merge the current one with (numbered as in the Layers menu, from the bottom)."></select>
+        </div>
+        <div class="form-row" style="margin-top: 8px;"><div class="lbl" style="width: 80px;">Merge <u>t</u>ype:</div>
+            <select id="mw-op" style="flex: 1;" status="How the two layers' shapes are combined, as Inkscape's path operations.">
+                <option value="0" selected="">Union</option>
+                <option value="1">Difference</option>
+                <option value="2">Intersection</option>
+                <option value="3">Exclusion</option>
+                <option value="4">Division</option>
+            </select>
+            <div style="width: 8px;"/>
+            <div id="mw-icon" paint="merge-op" style="width: 48px; height: 32px;"/>
+        </div>
+        <div id="mw-info" style="margin-top: 8px; height: 32px; white-space: normal;"></div>
+        <div class="buttons">
+            <div class="button default" cmd="dialog.ok">OK</div>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+        </div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-name" style="width: 300px;">
     <div class="caption"><div class="ctitle" id="name-title">Save Scheme As</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody">

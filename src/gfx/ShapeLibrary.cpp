@@ -10,6 +10,7 @@
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 
 namespace pictur {
 
@@ -64,6 +65,35 @@ void StripPaint(pugi::xml_node node)
             StripPaint(c);
 }
 
+// Every outline taken out: the stroke attributes and style properties (stroke, stroke-width, stroke-dasharray...).
+void StripStroke(pugi::xml_node node)
+{
+    for (pugi::xml_attribute a = node.first_attribute(); a;) {
+        pugi::xml_attribute next = a.next_attribute();
+        if (std::string_view(a.name()).starts_with("stroke"))
+            node.remove_attribute(a);
+        a = next;
+    }
+    if (pugi::xml_attribute style = node.attribute("style")) {
+        std::istringstream in(style.value());
+        std::string kept;
+        for (std::string decl; std::getline(in, decl, ';');) {
+            const size_t colon = decl.find(':');
+            std::string key = colon == std::string::npos ? decl : decl.substr(0, colon);
+            key.erase(std::remove_if(key.begin(), key.end(), [](char c) { return std::isspace(static_cast<unsigned char>(c)); }), key.end());
+            if (!key.starts_with("stroke") && !decl.empty())
+                kept += (kept.empty() ? "" : ";") + decl;
+        }
+        if (kept.empty())
+            node.remove_attribute(style);
+        else
+            style.set_value(kept.c_str());
+    }
+    for (pugi::xml_node c : node.children())
+        if (c.type() == pugi::node_element)
+            StripStroke(c);
+}
+
 } // namespace
 
 void ShapeLibrary::Load()
@@ -77,7 +107,12 @@ void ShapeLibrary::Load()
             if (entry.is_regular_file() && entry.path().extension() == ".svg" &&
                 std::none_of(files.begin(), files.end(), [&](const auto& f) { return f.filename() == entry.path().filename(); }))
                 files.push_back(entry.path());
-    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.filename() < b.filename(); });
+    // By file name, those starting with "_" first (a way to put favourites at the top of the list).
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) {
+        const std::string x = a.filename().string(), y = b.filename().string();
+        const bool ux = !x.empty() && x[0] == '_', uy = !y.empty() && y[0] == '_';
+        return ux != uy ? ux : x < y;
+    });
     for (const auto& f : files) {
         std::ifstream in(f, std::ios::binary);
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -94,8 +129,9 @@ void ShapeLibrary::Load()
             if (Local(c.name()) == "title")
                 shape.name = c.child_value();
         if (shape.name.empty()) {
-            // "09-star-1.svg" -> "Star 1"
+            // "09-star-1.svg" -> "Star 1" (and "_09-star-1.svg": the leading "_" only orders the list)
             std::string stem = f.stem().string();
+            stem.erase(0, stem.find_first_not_of('_'));
             const size_t dash = stem.find('-');
             if (dash != std::string::npos && dash > 0 && std::all_of(stem.begin(), stem.begin() + long(dash), ::isdigit))
                 stem = stem.substr(dash + 1);
@@ -167,8 +203,15 @@ std::string ShapeElement(const PresetShape& shape, float x0, float y0, float x1,
         StripPaint(el);
         // The outline width is given in the box's units; the shape's units are scaled by the transform.
         el.append_attribute("fill").set_value(style.fill.c_str());
-        el.append_attribute("stroke").set_value(style.stroke.c_str());
-        el.append_attribute("stroke-width").set_value(std::format("{:.6g}", style.strokeWidth / std::max(0.001f, (sx + sy) / 2)).c_str());
+        if (style.stroke) {
+            el.append_attribute("stroke").set_value(style.strokeColor.c_str());
+            el.append_attribute("stroke-width").set_value(std::format("{:.6g}", style.strokeWidth / std::max(0.001f, (sx + sy) / 2)).c_str());
+        }
+    }
+    if (!style.stroke) {
+        // No outlines: none of the shape's own either.
+        StripStroke(el);
+        el.append_attribute("stroke").set_value("none");
     }
     if (!style.antialias)
         el.append_attribute("shape-rendering").set_value("crispEdges");

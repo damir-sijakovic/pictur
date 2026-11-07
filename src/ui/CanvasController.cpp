@@ -1473,7 +1473,8 @@ std::string CanvasController::ShapeMarkup(bool forPreview) const
     style.retain = ReadCheck("opt-retain", true);
     style.antialias = ReadCheck("opt-aa", true);
     style.strokeWidth = float(ReadNum("opt-width", 1));
-    style.stroke = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+    style.strokeColor = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+    style.stroke = ReadCheck("opt-stroke", true);
     style.fill = host_.nullStyle(true) ? "none" : std::format("#{:06x}", host_.background() & 0xFFFFFF);
     (void)forPreview;
     return ShapeElement(*shape, startImage_.x, startImage_.y, shapeEnd_.x, shapeEnd_.y, style, "shape");
@@ -2631,7 +2632,8 @@ void CanvasController::CommitShape()
         style.retain = ReadCheck("opt-retain", true);
         style.antialias = ReadCheck("opt-aa", true);
         style.strokeWidth = float(ReadNum("opt-width", 1)) / std::max(0.001f, (sx + sy) / 2);
-        style.stroke = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+        style.strokeColor = host_.nullStyle(false) ? "none" : std::format("#{:06x}", host_.foreground() & 0xFFFFFF);
+        style.stroke = ReadCheck("opt-stroke", true);
         style.fill = host_.nullStyle(true) ? "none" : std::format("#{:06x}", host_.background() & 0xFFFFFF);
         std::string id = shape->name;
         std::replace(id.begin(), id.end(), ' ', '_');

@@ -1039,6 +1039,91 @@ void Document::MergeVisible()
     modified = true;
 }
 
+bool Document::MergeWith(int other, MergeOp op)
+{
+    if (other < 0 || other >= LayerCount() || other == current_)
+        return false;
+    SetEditMask(false);
+    const int lo = std::min(current_, other), hi = std::max(current_, other);
+    // Each layer's pixels as they show: its mask and opacity in their alpha (alpha 0..1 as floats).
+    auto shown = [this](const Layer& l) {
+        std::vector<Rgba> px = l.Colors();
+        for (size_t i = 0; i < px.size(); ++i)
+            px[i].a = uint8_t(std::lround(px[i].a * l.MaskAt(i) / 255.0 * std::clamp(l.opacity, 0.f, 1.f)));
+        return px;
+    };
+    const std::vector<Rgba> L = shown(layers_[size_t(lo)]), U = shown(layers_[size_t(hi)]);
+    const size_t n = L.size();
+    if (U.size() != n)
+        return false;
+    // Colours weighted by their coverage: the upper's share 'wu' and the lower's 'wl' of 'alpha'.
+    auto mix = [](Rgba l, Rgba u, float wl, float wu, float alpha) {
+        const float sum = wl + wu;
+        if (alpha <= 0 || sum <= 0)
+            return Rgba{0, 0, 0, 0};
+        auto c = [&](uint8_t a, uint8_t b) { return uint8_t(std::clamp(std::lround((a * wl + b * wu) / sum), 0L, 255L)); };
+        return Rgba{c(l.r, u.r), c(l.g, u.g), c(l.b, u.b), uint8_t(std::clamp(std::lround(alpha * 255), 0L, 255L))};
+    };
+    std::vector<Rgba> out(n), outside;
+    if (op == MergeOp::Division)
+        outside.resize(n);
+    for (size_t i = 0; i < n; ++i) {
+        const float al = L[i].a / 255.f, au = U[i].a / 255.f;
+        switch (op) {
+        case MergeOp::Union: // the upper over the lower
+            out[i] = mix(L[i], U[i], al * (1 - au), au, au + al * (1 - au));
+            break;
+        case MergeOp::Difference:
+            out[i] = mix(L[i], U[i], 1, 0, al * (1 - au));
+            break;
+        case MergeOp::Intersection: // where both are, coloured as the upper over the lower
+            out[i] = mix(L[i], U[i], al * (1 - au), au, al * au);
+            break;
+        case MergeOp::Exclusion:
+            out[i] = mix(L[i], U[i], al * (1 - au), au * (1 - al), al * (1 - au) + au * (1 - al));
+            break;
+        case MergeOp::Division: // the lower, inside and outside the upper
+            out[i] = mix(L[i], U[i], 1, 0, al * au);
+            outside[i] = mix(L[i], U[i], 1, 0, al * (1 - au));
+            break;
+        }
+    }
+    // The result as a plain raster layer in the lower one's place.
+    auto plain = [](Layer l, std::vector<Rgba> px) {
+        l.px = std::move(px);
+        l.kind = LayerKind::Raster;
+        l.markup.clear(), l.markupShown.clear(), l.selectedObject.clear();
+        l.skins.clear(), l.selectedSkin = -1;
+        l.mask.clear(), l.maskSwapped = false, l.maskEnabled = true, l.maskInverted = false;
+        l.opacity = 1.f, l.blend = BlendMode::Normal, l.visible = true;
+        l.floating = false, l.floatPx.clear(), l.floatMask.clear(), l.floatW = l.floatH = 0;
+        // A Background layer that now has transparency is an ordinary layer.
+        if (l.background && std::any_of(l.px.begin(), l.px.end(), [](const Rgba& c) { return c.a < 255; }))
+            l.background = false;
+        return l;
+    };
+    const Layer lower = layers_[size_t(lo)];
+    layers_.erase(layers_.begin() + hi);
+    Layer result = plain(lower, std::move(out));
+    if (op == MergeOp::Division) {
+        Layer outer = plain(lower, std::move(outside));
+        outer.background = false;
+        result.background = false;
+        const std::string base = lower.background ? std::string("Background") : lower.name;
+        result.name = base + " inside";
+        outer.name = base + " outside";
+        layers_[size_t(lo)] = std::move(outer);
+        layers_.insert(layers_.begin() + lo + 1, std::move(result));
+        current_ = lo + 1;
+    } else {
+        layers_[size_t(lo)] = std::move(result);
+        current_ = lo;
+    }
+    Invalidate(Bounds());
+    modified = true;
+    return true;
+}
+
 void Document::MergeAll(unsigned background)
 {
     SetEditMask(false);

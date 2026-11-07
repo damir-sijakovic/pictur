@@ -652,7 +652,8 @@ std::string ToolOptions::OptionsRml(const Tool& t) const
                                R"(<div id="opt-shape-drop" icon="filled/caret-down" tip="Choose a shape"/></div>)",
                        Escape(first)) +
                    R"(<div style="display: flex; flex-direction: column; margin-left: 8px;">)" + Check("opt-retain", "Retain style", true) +
-                   Check("opt-aa", "Antialias", true) + Check("opt-vector", "Create as vector", true) + "</div>") +
+                   Check("opt-aa", "Antialias", true) + Check("opt-vector", "Create as vector", true) +
+                   Check("opt-stroke", "Enable stroke", true) + "</div>") +
             Row(Num("opt-width", "Line width:", 1, 1, 255));
         break;
     }

@@ -155,6 +155,7 @@ private:
     void ShowLayerDialog(int layer, bool create);
     void ApplyLayerDialog();
     void LayerCommand(const std::string& cmd, Rml::Element* source);
+    void SyncMergeWithInfo(); // Merge With: what the chosen merge type does
     void RebuildLayerMenu(doc::Document* d);
 
     // Selections menu, Edit clipboard commands, Crop.

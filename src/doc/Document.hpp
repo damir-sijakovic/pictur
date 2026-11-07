@@ -158,6 +158,18 @@ public:
     void MoveLayer(int from, int to);
     void MergeVisible();
     void MergeAll(unsigned background); // flatten into an opaque Background layer
+    // Layers > Merge > Merge With: the current layer and 'other' as shapes, as Inkscape's path operations on their
+    // pixels (each taken as it shows: its mask and opacity in its transparency; any kind of layer). Of the two, the
+    // lower is the bottom shape and the upper the top one:
+    //   Union         both, the upper over the lower
+    //   Difference    the lower without where the upper is
+    //   Intersection  only where both are (the upper over the lower there)
+    //   Exclusion     where one is but not both
+    //   Division      the lower cut by the upper's outline: two layers, inside and outside it
+    // The result is a raster layer in the lower one's place (and name); the upper is gone. Returns false when it
+    // cannot be (the same layer, or one out of range).
+    enum class MergeOp { Union, Difference, Intersection, Exclusion, Division };
+    bool MergeWith(int other, MergeOp op);
     std::string NextLayerName();        // "Layer2", "Layer3", ...
     // Call after changing a layer's visibility, opacity or blend mode.
     void LayersChanged() { Invalidate(Bounds()); }

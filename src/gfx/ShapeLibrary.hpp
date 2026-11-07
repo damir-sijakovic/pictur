@@ -31,9 +31,10 @@ private:
 
 struct ShapeStyle {
     bool retain = true;        // the shape's own colours; otherwise these:
-    std::string stroke = "#000000", fill = "#ffffff"; // "none" for no outline / no fill
+    std::string strokeColor = "#000000", fill = "#ffffff"; // "none" for no outline / no fill
     float strokeWidth = 1;     // in the units of the box
     bool antialias = true;     // false: shape-rendering="crispEdges"
+    bool stroke = true;        // false: no outlines at all (the shape's own ones taken out too)
 };
 
 // The shape stretched over the box (x0, y0) - (x1, y1), as one SVG element (or a group when the shape has several
