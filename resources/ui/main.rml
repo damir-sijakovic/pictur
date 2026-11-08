@@ -1732,6 +1732,42 @@
     </div>
 </div>
 
+<!-- Effects > QR Code: a QR code of some text (Project Nayuki's QR Code generator library, MIT) -->
+<div class="dialog active adj-dialog" id="dlg-fx-qr" style="width: 342px;">
+    <div class="caption"><div class="ctitle">QR Code</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 448px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 152px;"><u>T</u>ext:</div>
+        <div style="left: 18px; top: 170px; width: 306px; height: 62px;"><textarea id="qr-text" class="text" status="What the code says: a web address, text, a phone number...">https://</textarea></div>
+        <div style="left: 18px; top: 248px;"><u>E</u>rror correction:</div>
+        <select id="qr-ecc" style="left: 140px; top: 244px; width: 184px;" status="More correction: a bigger code that still reads when partly damaged or covered.">
+            <option value="0">Low (7%)</option>
+            <option value="1" selected="">Medium (15%)</option>
+            <option value="2">Quartile (25%)</option>
+            <option value="3">High (30%)</option>
+        </select>
+        <div class="checkrow" style="left: 16px; top: 280px;" status="The code as big as the image or selection allows."><input type="checkbox" class="checkbox" id="qr-fit" checked=""/><span><u>F</u>it to area</span></div>
+        <div style="left: 140px; top: 282px;"><u>M</u>odule (px):</div>
+        <div style="left: 238px; top: 278px;"><div class="numedit" id="qr-module" value="8" default="8" min="1" max="200" style="width: 70px;" status="Without Fit to area: each square's size in pixels."/></div>
+        <div style="left: 18px; top: 316px;"><u>B</u>order (modules):</div>
+        <div style="left: 140px; top: 312px;"><div class="numedit" id="qr-border" value="4" default="4" min="0" max="20" style="width: 70px;" status="The light margin round the code (4 is the standard quiet zone)."/></div>
+        <div style="left: 18px; top: 352px;"><u>D</u>ark:</div>
+        <div class="gg-swatch" id="qr-dark" style="left: 60px; top: 348px; width: 44px; height: 22px; background-color: #000000;" tip="Click to choose the dark color"/>
+        <div style="left: 118px; top: 352px;"><u>L</u>ight:</div>
+        <div class="gg-swatch" id="qr-light" style="left: 160px; top: 348px; width: 44px; height: 22px; background-color: #ffffff;" tip="Click to choose the light color"/>
+        <div class="checkrow" style="left: 218px; top: 350px;" status="Leave the light squares and the border as the picture was."><input type="checkbox" class="checkbox" id="qr-transparent"/><span>T<u>r</u>ansparent</span></div>
+        <div id="qr-status" style="left: 18px; top: 384px; width: 306px; color: #a00000;"></div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 412px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 412px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 412px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-reset adj-btn" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 411px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > Texture Effects > Plaid Generator: a tartan of up to six colours (after &amp;Toc's and Niall's CodePens, MIT) -->
 <div class="dialog active adj-dialog" id="dlg-fx-plaid" style="width: 342px;">
     <div class="caption"><div class="ctitle">Plaid Generator</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
@@ -4415,28 +4451,26 @@
 
 <div class="dialog active adj-dialog" id="dlg-fx-user" style="width: 660px;">
     <div class="caption"><div class="ctitle">User Defined</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
-    <div class="dbody adj-body" style="position: relative; height: 584px; padding: 0;">
-        <div class="adj-preview" paint="adj-preview" style="left: 10px; top: 10px; width: 130px; height: 132px;"/>
-        <div class="adj-preview" paint="adj-preview" side="result" style="left: 520px; top: 10px; width: 130px; height: 132px;"/>
-        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 304px; top: 30px; height: 18px;"/>
-        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 324px; top: 30px; width: 32px; height: 18px; icon-size: 16;"/>
-        <div style="left: 160px; top: 92px;"><u>S</u>hader:</div>
-        <select id="us-preset" style="left: 214px; top: 88px; width: 200px;" status="Pictur's shaders and yours (the filters folder); choosing one replaces the code."></select>
-        <div class="button" cmd="adj.ussave" style="left: 422px; top: 87px; width: 88px; height: 22px;" status="Save the code as a shader of your own (in your filters folder).">Save As...</div>
-        <div style="left: 10px; top: 152px; width: 640px; height: 268px;"><textarea id="us-code" class="text" syntax="glsl" status="GLSL ES 3.00: vec4 effect(vec4 color, vec2 pos, vec2 uv) returns each pixel's new colour. See the Template."></textarea></div>
-        <div id="us-status" style="left: 10px; top: 424px; width: 640px; height: 34px; overflow: hidden;"></div>
-        <div id="us-l1" style="left: 18px; top: 470px; width: 120px;">Parameter 1:</div>
-        <div style="left: 142px; top: 464px;"><div class="numedit" id="us-p1" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam1 in the shader (0..1)."/></div>
-        <div id="us-l2" style="left: 18px; top: 502px; width: 120px;">Parameter 2:</div>
-        <div style="left: 142px; top: 496px;"><div class="numedit" id="us-p2" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam2 in the shader (0..1)."/></div>
-        <div id="us-l3" style="left: 344px; top: 470px; width: 120px;">Parameter 3:</div>
-        <div style="left: 468px; top: 464px;"><div class="numedit" id="us-p3" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam3 in the shader (0..1)."/></div>
-        <div id="us-l4" style="left: 344px; top: 502px; width: 120px;">Parameter 4:</div>
-        <div style="left: 468px; top: 496px;"><div class="numedit" id="us-p4" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam4 in the shader (0..1)."/></div>
-        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 548px; width: 75px; height: 21px;">OK</div>
-        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 548px; width: 75px; height: 21px;">Cancel</div>
-        <div class="button" cmd="dialog.help" style="left: 357px; top: 548px; width: 75px; height: 21px;">Help</div>
-        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 547px; width: 22px; height: 22px; icon-size: 16;"/>
+    <div class="dbody adj-body" style="position: relative; height: 476px; padding: 0;">
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 560px; top: 14px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 580px; top: 14px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 12px; top: 16px;"><u>S</u>hader:</div>
+        <select id="us-preset" style="left: 66px; top: 12px; width: 280px;" status="Pictur's shaders and yours (the filters folder); choosing one replaces the code."></select>
+        <div class="button" cmd="adj.ussave" style="left: 354px; top: 11px; width: 88px; height: 22px;" status="Save the code as a shader of your own (in your filters folder).">Save As...</div>
+        <div style="left: 10px; top: 44px; width: 640px; height: 268px;"><textarea id="us-code" class="text" syntax="glsl" status="GLSL ES 3.00: vec4 effect(vec4 color, vec2 pos, vec2 uv) returns each pixel's new colour. See the Template."></textarea></div>
+        <div id="us-status" style="left: 10px; top: 316px; width: 640px; height: 34px; overflow: hidden;"></div>
+        <div id="us-l1" style="left: 18px; top: 362px; width: 120px;">Parameter 1:</div>
+        <div style="left: 142px; top: 356px;"><div class="numedit" id="us-p1" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam1 in the shader (0..1)."/></div>
+        <div id="us-l2" style="left: 18px; top: 394px; width: 120px;">Parameter 2:</div>
+        <div style="left: 142px; top: 388px;"><div class="numedit" id="us-p2" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam2 in the shader (0..1)."/></div>
+        <div id="us-l3" style="left: 344px; top: 362px; width: 120px;">Parameter 3:</div>
+        <div style="left: 468px; top: 356px;"><div class="numedit" id="us-p3" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam3 in the shader (0..1)."/></div>
+        <div id="us-l4" style="left: 344px; top: 394px; width: 120px;">Parameter 4:</div>
+        <div style="left: 468px; top: 388px;"><div class="numedit" id="us-p4" value="50" default="50" min="0" max="100" style="width: 66px;" status="uParam4 in the shader (0..1)."/></div>
+        <div class="button default" cmd="dialog.ok" style="left: 189px; top: 440px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 273px; top: 440px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 357px; top: 440px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-btn adj-reset" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 443px; top: 439px; width: 22px; height: 22px; icon-size: 16;"/>
     </div>
 </div>
 

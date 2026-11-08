@@ -64,6 +64,8 @@ add_library(pictur_doc STATIC
     src/doc/Palette.cpp
     src/doc/GifAnimation.cpp
     src/doc/Plaid.cpp
+    src/doc/QrCode.cpp
+    vendor/QR-Code-generator-master/cpp/qrcodegen.cpp
     src/doc/Filter.cpp
     src/doc/Artistic.cpp
     src/doc/Illumination.cpp
@@ -103,6 +105,9 @@ pkg_check_modules(PNG REQUIRED IMPORTED_TARGET libpng)
 # Paint Shop Pro picture tubes (.tub) keep their layers deflated.
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 target_include_directories(pictur_doc SYSTEM PRIVATE vendor/iffliction-main)
+# QR codes (Effects > QR Code): Project Nayuki's QR Code generator library, MIT licence.
+target_include_directories(pictur_doc SYSTEM PRIVATE vendor/QR-Code-generator-master/cpp)
+set_source_files_properties(vendor/QR-Code-generator-master/cpp/qrcodegen.cpp PROPERTIES COMPILE_OPTIONS -w)
 set_source_files_properties(vendor/iffliction-main/iffliction.c PROPERTIES COMPILE_OPTIONS -w)
 target_link_libraries(pictur_doc PUBLIC nanovgx2 PkgConfig::WEBP PkgConfig::JXL PkgConfig::LIBZIP PkgConfig::PNG PkgConfig::ZLIB)
 target_compile_options(pictur_doc PRIVATE -Wall -Wextra -Wno-unused-parameter)

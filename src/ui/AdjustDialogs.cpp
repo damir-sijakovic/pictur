@@ -1,6 +1,7 @@
 #include "ui/AdjustDialogs.hpp"
 
 #include "doc/Plaid.hpp"
+#include "doc/QrCode.hpp"
 #include "doc/Artistic.hpp"
 #include "doc/Reflection.hpp"
 #include "doc/PhotoFix.hpp"
@@ -192,7 +193,7 @@ std::string AdjustDialogs::DialogFor(const std::string& cmd)
         {"fx.tex.tiles", "dlg-fx-tiles"}, {"fx.tex.weave", "dlg-fx-weave"},
         {"fx.refl.feedback", "dlg-fx-feedback"}, {"fx.refl.kaleido", "dlg-fx-kaleido"}, {"fx.refl.pattern", "dlg-fx-reflpattern"}, {"fx.refl.mirror", "dlg-fx-rotmirror"},
         {"fx.illum.sunburst", "dlg-fx-sunburst"}, {"fx.illum.gglow", "dlg-fx-gglow"}, {"fx.illum.smoke", "dlg-fx-smoke"}, {"fx.illum.clouds", "dlg-fx-clouds"}, {"fx.illum.landscape", "dlg-fx-landscape"}, {"fx.tex.wood", "dlg-fx-wood"}, {"fx.illum.lights", "dlg-fx-lights"},
-        {"fx.user", "dlg-fx-user"}, {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.glass", "dlg-fx-glass"}, {"fx.3d.pshadow", "dlg-fx-pshadow"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"fx.tex.plaid", "dlg-fx-plaid"}, {"col.dither", "dlg-adj-dither"}};
+        {"fx.user", "dlg-fx-user"}, {"fx.3d.extrude", "dlg-fx-extrude"}, {"fx.3d.bevadv", "dlg-fx-bevadv"}, {"fx.3d.glass", "dlg-fx-glass"}, {"fx.3d.pshadow", "dlg-fx-pshadow"}, {"fx.3d.buttonize", "dlg-fx-buttonize"}, {"fx.3d.chisel", "dlg-fx-chisel"}, {"fx.3d.cutout", "dlg-fx-cutout"}, {"fx.3d.inner", "dlg-fx-bevel"}, {"fx.3d.outer", "dlg-fx-bevel"}, {"fx.tex.pattern", "dlg-fx-pattern"}, {"fx.tex.plaid", "dlg-fx-plaid"}, {"fx.qr", "dlg-fx-qr"}, {"col.dither", "dlg-adj-dither"}};
     const auto it = dialogs.find(cmd);
     return it == dialogs.end() ? std::string() : it->second;
 }
@@ -1306,7 +1307,7 @@ const std::map<std::string, unsigned>& AdjustDialogs::ArtColorDefaults()
         {"rl-light", 0xFFFFFF}, {"sw-color", 0x555555}, {"sc-color", 0xFFFFFF}, {"tx-color", 0xFFFFFF}, {"ti-color", 0xFFFFFF}, {"we-color", 0x000000},
         {"we-gapcolor", 0x000000}, {"ex-color", 0xB03030}, {"ex-shine-color", 0xFFFFFF}, {"ba-hicolor", 0xFFFFFF}, {"ba-shcolor", 0x000000}, {"gl-stopcolor", 0xFFF0A0}, {"gs-color", 0x5EE6F0}, {"gs-hicolor", 0xFFFFFF}, {"ps-color", 0x000000}, {"sk-color", 0xD8D8DC}, {"sk-lcolor", 0xFFFFFF}, {"wd-pulp", 0xF0CD96},
         {"wd-bark", 0xCD874B}, {"pd-c1", 0x000000}, {"pd-c2", 0xD3D3D3}, {"pd-c3", 0x5F9EA0}, {"pd-c4", 0x000080},
-        {"pd-c5", 0x008080}, {"pd-c6", 0x6495ED}};
+        {"pd-c5", 0x008080}, {"pd-c6", 0x6495ED}, {"qr-dark", 0x000000}, {"qr-light", 0xFFFFFF}};
     return defaults;
 }
 
@@ -2029,6 +2030,32 @@ bool AdjustDialogs::Effect(const std::string& dialog, doc::AreaFn& fn) const
         fn = [=](std::vector<doc::Rgba>& px, int w, int h) { doc::DitherToPalette(px, w, h, palette, dither, strength, serpentine); };
         return true;
     }
+    if (dialog == "dlg-fx-qr") {
+        doc::QrCodeSettings s;
+        if (auto* box = rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(doc_->GetElementById("qr-text")))
+            s.text = box->GetValue();
+        s.ecc = std::clamp(Selected("qr-ecc"), 0, 3);
+        s.fit = Checked("qr-fit");
+        s.module = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("qr-module")), 1, 200);
+        s.border = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("qr-border")), 0, 20);
+        s.dark = doc::Rgba::FromRgb(artColors_.at("qr-dark"));
+        s.light = doc::Rgba::FromRgb(artColors_.at("qr-light"));
+        s.transparentLight = Checked("qr-transparent");
+        // Too long or too small: said under the settings, the picture left as it was.
+        std::string error;
+        std::vector<doc::Rgba> probe(1);
+        if (s.text.empty())
+            error = "Type the text the code should say.";
+        if (Rml::Element* status = doc_->GetElementById("qr-status"))
+            status->SetInnerRML(Escape(error));
+        fn = [s, this](std::vector<doc::Rgba>& px, int w, int h) {
+            std::string why;
+            if (!s.text.empty() && !doc::DrawQrCode(px, w, h, s, &why))
+                if (Rml::Element* status = doc_->GetElementById("qr-status"))
+                    status->SetInnerRML(Escape(why));
+        };
+        return true;
+    }
     if (dialog == "dlg-fx-plaid") {
         doc::PlaidSettings s;
         const int count = std::clamp(ToolOptions::NumEditValue(doc_->GetElementById("pd-count")), 1, 6);
@@ -2735,6 +2762,11 @@ std::string AdjustDialogs::Values(const std::string& dialog) const
     for (Rml::Element* el : list)
         if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(el))
             out += input->GetValue() + (el->HasAttribute("checked") ? "*" : "") + ";";
+    // Text boxes (the User Defined code is above).
+    root->GetElementsByTagName(list, "textarea");
+    for (Rml::Element* el : list)
+        if (auto* area = rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(el); area && el->GetId() != "us-code")
+            out += area->GetValue() + "\n;";
     root->GetElementsByTagName(list, "select");
     for (Rml::Element* el : list)
         if (el->GetId() == "ib-preset" || el->GetId() == "sb-preset" || el->GetId() == "li-preset" || el->GetId() == "us-preset") // the preset chooses the values; it is not one
@@ -2919,6 +2951,12 @@ void AdjustDialogs::Command(const std::string& dialog, const std::string& cmd)
             check("gm-link", true);
         if (dialog == "dlg-fx-plaid")
             check("pd-twill", true);
+        if (dialog == "dlg-fx-qr") {
+            check("qr-fit", true);
+            check("qr-transparent", false);
+            if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(doc_->GetElementById("qr-ecc")))
+                select->SetSelection(1);
+        }
         // Boxes that say their default (angles beside a dial), and the Artistic colours in this dialog.
         root->GetElementsByTagName(list, "input");
         for (Rml::Element* el : list)
@@ -3146,7 +3184,7 @@ std::string AdjustDialogs::Apply(const std::string& dialog)
         {"dlg-adj-hms", "Highlight/Midtone/Shadow"}, {"dlg-adj-hsl", "Hue/Saturation/Lightness"}, {"dlg-adj-huemap", "Hue Map"},
         {"dlg-adj-levels", "Levels"}, {"dlg-adj-rgb", "Red/Green/Blue"}, {"dlg-adj-threshold", "Threshold"},
         {"dlg-adj-colorize", "Colorize"}, {"dlg-adj-posterize", "Posterize"}, {"dlg-adj-solarize", "Solarize"},
-        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-bevadv", "Bevel Advanced"}, {"dlg-fx-gglow", "Gradient Glow"}, {"dlg-fx-glass", "Glass"}, {"dlg-fx-pshadow", "Perspective Shadow"}, {"dlg-fx-smoke", "Smoke"}, {"dlg-fx-clouds", "Cloud Generator"}, {"dlg-fx-landscape", "Landscape Generator"}, {"dlg-fx-wood", "Wood"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-fx-plaid", "Plaid Generator"}, {"dlg-adj-dither", "Dither to Palette"}};
+        {"dlg-fx-gaussian", "Gaussian Blur"}, {"dlg-fx-motion", "Motion Blur"}, {"dlg-fx-average", "Average"}, {"dlg-fx-addnoise", "Add Noise"}, {"dlg-fx-cylh", "Cylinder - Horizontal"}, {"dlg-fx-cylv", "Cylinder - Vertical"}, {"dlg-fx-persph", "Perspective - Horizontal"}, {"dlg-fx-perspv", "Perspective - Vertical"}, {"dlg-fx-pinch", "Pinch"}, {"dlg-fx-punch", "Punch"}, {"dlg-fx-curlyqs", "CurlyQs"}, {"dlg-fx-pixelate", "Pixelate"}, {"dlg-fx-ripple", "Ripple"}, {"dlg-fx-skew", "Skew"}, {"dlg-fx-halo", "Spiky Halo"}, {"dlg-fx-twirl", "Twirl"}, {"dlg-fx-warp", "Warp"}, {"dlg-fx-wave", "Wave"}, {"dlg-fx-wind", "Wind"},  {"dlg-fx-pagecurl", "Page Curl"},  {"dlg-fx-edgesmooth", "Edge Preserving Smooth"}, {"dlg-fx-median", "Median Filter"}, {"dlg-fx-colornoise", "Reduce Color Noise"}, {"dlg-fx-filmgrain", "Film Grain"}, {"dlg-fx-saltpepper", "Salt and Pepper Filter"}, {"dlg-fx-texturesmooth", "Texture Preserving Smooth"}, {"dlg-fx-unsharp", "Unsharp Mask"}, {"dlg-fx-smart", "Smart Sharpen"}, {"dlg-fx-deblur", "Deblur"}, {"dlg-fx-aged", "Aged Newspaper"}, {"dlg-fx-sepia", "Sepia Toning"}, {"dlg-fx-blackpencil", "Black Pencil"}, {"dlg-fx-charcoal", "Charcoal"}, {"dlg-fx-chalk", "Colored Chalk"}, {"dlg-fx-cpencil", "Colored Pencil"}, {"dlg-fx-neon", "Neon Glow"}, {"dlg-fx-glowing", "Glowing Edges"}, {"dlg-fx-chrome", "Chrome"}, {"dlg-fx-colorededges", "Colored Edges"}, {"dlg-fx-pencil", "Pencil"}, {"dlg-fx-foil", "Colored Foil"}, {"dlg-fx-contours", "Contours"}, {"dlg-fx-enamel", "Enamel"}, {"dlg-fx-topography", "Topography"}, {"dlg-fx-brush", "Brush Strokes"}, {"dlg-fx-autobalance", "Automatic Color Balance"}, {"dlg-fx-autocontrast", "Automatic Contrast Enhancement"}, {"dlg-fx-autosat", "Automatic Saturation Enhancement"}, {"dlg-fx-deinterlace", "Deinterlace"}, {"dlg-fx-jpeg", "JPEG Artifact Removal"}, {"dlg-fx-moire", "Moire Pattern Removal"}, {"dlg-fx-scratches", "Automatic Small Scratch Removal"}, {"dlg-fx-clarify", "Clarify"}, {"dlg-fx-fade", "Fade Correction"}, {"dlg-fx-blinds", "Blinds"}, {"dlg-fx-leather", "Fine Leather"}, {"dlg-fx-fur", "Fur"}, {"dlg-fx-mosaica", "Mosaic - Antique"}, {"dlg-fx-mosaicg", "Mosaic - Glass"}, {"dlg-fx-stone", "Polished Stone"}, {"dlg-fx-rough", "Rough Leather"}, {"dlg-fx-sand", "Sandstone"}, {"dlg-fx-sculpture", "Sculpture"}, {"dlg-fx-plastic", "Soft Plastic"}, {"dlg-fx-straw", "Straw-wall"}, {"dlg-fx-texture", "Texture"}, {"dlg-fx-tiles", "Tiles"}, {"dlg-fx-weave", "Weave"}, {"dlg-fx-feedback", "Feedback"}, {"dlg-fx-kaleido", "Kaleidoscope"}, {"dlg-fx-reflpattern", "Pattern"}, {"dlg-fx-rotmirror", "Rotating Mirror"}, {"dlg-fx-sunburst", "Sunburst"}, {"dlg-fx-lights", "Lights"}, {"dlg-fx-shadow", "Drop Shadow"}, {"dlg-fx-extrude", "Extrude"}, {"dlg-fx-bevadv", "Bevel Advanced"}, {"dlg-fx-gglow", "Gradient Glow"}, {"dlg-fx-glass", "Glass"}, {"dlg-fx-pshadow", "Perspective Shadow"}, {"dlg-fx-smoke", "Smoke"}, {"dlg-fx-clouds", "Cloud Generator"}, {"dlg-fx-landscape", "Landscape Generator"}, {"dlg-fx-wood", "Wood"}, {"dlg-fx-buttonize", "Buttonize"}, {"dlg-fx-chisel", "Chisel"}, {"dlg-fx-cutout", "Cutout"}, {"dlg-fx-bevel", "Inner Bevel"}, {"dlg-fx-pattern", "Pattern Generator"}, {"dlg-fx-plaid", "Plaid Generator"}, {"dlg-fx-qr", "QR Code"}, {"dlg-adj-dither", "Dither to Palette"}};
     const auto it = names.find(dialog);
     const std::string name = dialog == "dlg-fx-bevel" && bevelOuter_ ? "Outer Bevel" : it == names.end() ? "Adjust" : it->second;
     target_->EndEdit(name, changed);

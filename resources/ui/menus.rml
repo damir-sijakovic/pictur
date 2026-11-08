@@ -168,6 +168,7 @@
     <mi sub="m-fx-reflect"><u>R</u>eflection Effects</mi>
     <mi sub="m-fx-texture"><u>T</u>exture Effects</mi>
     <sep/>
+    <mi cmd="fx.qr" icon="scan" status="Draw a QR code of some text into the image or selection.">Q<u>R</u> Code...</mi>
     <mi cmd="fx.user" icon="adjustments-cog"><u>U</u>ser Defined...</mi>
 </div>
 <div class="menu" id="m-fx-blur">
