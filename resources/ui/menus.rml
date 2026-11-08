@@ -293,6 +293,7 @@
 </div>
 <div class="menu" id="m-fx-texture">
     <mi cmd="fx.tex.pattern" status="Fill the image or selection with checkers, stripes, waves, dots, grids, hexagons, bricks, rings and more in the foreground and background colors.">Pattern <u>G</u>enerator...</mi>
+    <mi cmd="fx.tex.plaid" status="Fill the image or selection with a woven tartan plaid of up to six colors.">P<u>l</u>aid Generator...</mi>
     <mi cmd="fx.tex.blinds" status="Shade the picture in slats, as seen through blinds."><u>B</u>linds...</mi>
     <mi cmd="fx.tex.emboss" status="Turn the picture into grey relief."><u>E</u>mboss</mi>
     <mi cmd="fx.tex.leather" status="Turn the picture into fine-grained leather."><u>F</u>ine Leather...</mi>

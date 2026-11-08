@@ -1732,6 +1732,35 @@
     </div>
 </div>
 
+<!-- Effects > Texture Effects > Plaid Generator: a tartan of up to six colours (after &amp;Toc's and Niall's CodePens, MIT) -->
+<div class="dialog active adj-dialog" id="dlg-fx-plaid" style="width: 342px;">
+    <div class="caption"><div class="ctitle">Plaid Generator</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody adj-body" style="position: relative; height: 410px; padding: 0;">
+        <div class="adj-preview" paint="adj-preview" style="left: 16px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-preview" paint="adj-preview" side="result" style="left: 208px; top: 14px; width: 118px; height: 126px;"/>
+        <div class="adj-zoom" style="left: 131px; top: 47px; width: 80px; text-align: center;">Zoom 1:1</div>
+        <div class="adj-btn" cmd="adj.proof" icon="arrow-down" tip="Proof: show the change on the image" style="left: 145px; top: 93px; height: 18px;"/>
+        <div class="adj-btn adj-eye" cmd="adj.autoproof" icon="eye" tip="Auto proof: keep the image showing the change" style="left: 165px; top: 93px; width: 32px; height: 18px; icon-size: 16;"/>
+        <div style="left: 18px; top: 162px;"><u>T</u>hread (px):</div>
+        <div style="left: 106px; top: 158px;"><div class="numedit" id="pd-thread" value="6" default="6" min="1" max="64" style="width: 70px;" status="One band's width; the pattern repeats every 50 bands."/></div>
+        <div style="left: 18px; top: 196px;"><u>D</u>ensity:</div>
+        <div style="left: 106px; top: 192px;"><div class="numedit" id="pd-density" value="5" default="5" min="1" max="10" style="width: 70px;" status="How many stripes the plaid has."/></div>
+        <div style="left: 18px; top: 231px;"><u>C</u>olors:</div>
+        <div class="gg-swatch" id="pd-c1" style="left: 106px; top: 228px; width: 30px; height: 22px; background-color: #000000;" tip="Click to choose this color"/><div class="gg-swatch" id="pd-c2" style="left: 142px; top: 228px; width: 30px; height: 22px; background-color: #d3d3d3;" tip="Click to choose this color"/><div class="gg-swatch" id="pd-c3" style="left: 178px; top: 228px; width: 30px; height: 22px; background-color: #5f9ea0;" tip="Click to choose this color"/><div class="gg-swatch" id="pd-c4" style="left: 214px; top: 228px; width: 30px; height: 22px; background-color: #000080;" tip="Click to choose this color"/><div class="gg-swatch" id="pd-c5" style="left: 250px; top: 228px; width: 30px; height: 22px; background-color: #008080;" tip="Click to choose this color"/><div class="gg-swatch" id="pd-c6" style="left: 286px; top: 228px; width: 30px; height: 22px; background-color: #6495ed;" tip="Click to choose this color"/>
+        <div style="left: 18px; top: 266px;">U<u>s</u>e:</div>
+        <div style="left: 106px; top: 262px;"><div class="numedit" id="pd-count" value="6" default="6" min="1" max="6" style="width: 70px;" status="How many of the colors (from the left) the plaid is woven of."/></div>
+        <div class="button" cmd="adj.pdcolors" style="left: 196px; top: 261px; width: 120px; height: 21px;" status="Six different colors from a tartan palette.">Random c<u>o</u>lors</div>
+        <div class="checkrow" style="left: 104px; top: 332px;" status="The bands in diagonal steps, as woven twill (else plain stripes)."><input type="checkbox" class="checkbox" id="pd-twill" checked=""/><span>T<u>w</u>ill</span></div>
+        <div style="left: 18px; top: 302px;">S<u>e</u>ed:</div>
+        <input type="text" class="text" id="pd-seed" value="1" default="1" style="left: 106px; top: 298px; width: 80px; height: 20px;" status="Each number weaves another plaid."/>
+        <div class="button" cmd="adj.pdseed" style="left: 196px; top: 297px; width: 96px; height: 21px;" status="Another plaid of the same colors.">Ra<u>n</u>dom</div>
+        <div class="button default" cmd="dialog.ok" style="left: 30px; top: 372px; width: 75px; height: 21px;">OK</div>
+        <div class="button" cmd="dialog.cancel" style="left: 114px; top: 372px; width: 75px; height: 21px;">Cancel</div>
+        <div class="button" cmd="dialog.help" style="left: 198px; top: 372px; width: 75px; height: 21px;">Help</div>
+        <div class="adj-reset adj-btn" cmd="adj.reset" icon="arrow-back-up" tip="Reset to default" style="left: 284px; top: 371px; width: 22px; height: 22px; icon-size: 16;"/>
+    </div>
+</div>
+
 <!-- Effects > 3D Effects > Inner Bevel and Outer Bevel: before and after of the whole image, presets, the bevel, the image's
      material, the light -->
 <div class="dialog active adj-dialog" id="dlg-fx-bevel" style="width: 500px;">

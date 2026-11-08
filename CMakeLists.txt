@@ -63,6 +63,7 @@ add_library(pictur_doc STATIC
     src/doc/Adjust.cpp
     src/doc/Palette.cpp
     src/doc/GifAnimation.cpp
+    src/doc/Plaid.cpp
     src/doc/Filter.cpp
     src/doc/Artistic.cpp
     src/doc/Illumination.cpp
