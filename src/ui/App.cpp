@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <pugixml.hpp>
 #include <functional>
 #include <sstream>
 
@@ -145,6 +146,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     // Preset Shapes: the SVG files in resources/shapes (and the user's shapes folder).
     shapes_ = std::make_unique<ShapeLibrary>(platform::ResourceDirs(resourceDir, "shapes"));
     modelDialog_ = std::make_unique<ModelDialog>(doc_, platform::ResourceDirs(resourceDir, "objs"));
+    gifDialog_ = std::make_unique<GifDialog>(doc_, platform::ResourceDirs(resourceDir, "palettes"));
     shapes_->Load();
     {
         std::vector<std::string> names;
@@ -186,7 +188,9 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
         // Only when a style is a gradient or pattern (solid colours are already in the shape).
         auto special = [](const StylePalette::Style& s) { return s.kind == StylePalette::Kind::Gradient || s.kind == StylePalette::Kind::Pattern; };
         StylePalette::Style fg = styles_->Get(false);
-        const StylePalette::Style& bg = styles_->Get(true);
+        StylePalette::Style bg = styles_->Get(true);
+        // The palette's solid styles take their colours from the foreground and background colours.
+        fg.color = ImageColor(fg_), bg.color = ImageColor(bg_);
         if (!stroke)
             fg.kind = StylePalette::Kind::None;
         if (!special(fg) && !special(bg))
@@ -196,7 +200,9 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     host.styleSvg = [this](std::string& svg, int width, int height, const std::string& path, bool stroke) {
         auto special = [](const StylePalette::Style& s) { return s.kind == StylePalette::Kind::Gradient || s.kind == StylePalette::Kind::Pattern; };
         StylePalette::Style fg = styles_->Get(false);
-        const StylePalette::Style& bg = styles_->Get(true);
+        StylePalette::Style bg = styles_->Get(true);
+        // The palette's solid styles take their colours from the foreground and background colours.
+        fg.color = ImageColor(fg_), bg.color = ImageColor(bg_);
         if (!stroke)
             fg.kind = StylePalette::Kind::None;
         if (!special(fg) && !special(bg))
@@ -438,6 +444,7 @@ bool App::Load(const std::string& resourceDir, NvgRenderer& renderer)
     renderer.SetPainter("tube-preview", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "value")); });
     renderer.SetPainter("skin-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawSkinPreview(vg, r); });
     renderer.SetPainter("model-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { modelDialog_->DrawPreview(vg, r); });
+    renderer.SetPainter("gif-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { gifDialog_->DrawPreview(vg, r); });
     renderer.SetPainter("tube-thumb", [tubeThumb](NVGcontext* vg, Rml::Element* el, const Rect& r) { tubeThumb(vg, el, r, Attr(el, "tube")); });
     renderer.SetPainter("overview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { canvas_->DrawOverview(vg, r); });
     renderer.SetPainter("file-preview", [this](NVGcontext* vg, Rml::Element*, const Rect& r) { files_->DrawPreview(vg, r); });
@@ -1212,6 +1219,86 @@ void App::ShowOpenDialog()
     ShowDialog("dlg-file");
 }
 
+namespace {
+
+// An SVG length in pixels (96 per inch); 0 when missing, a percentage or unreadable.
+float SvgLength(const char* text)
+{
+    std::string v = text ? text : "";
+    char* end = nullptr;
+    const float n = std::strtof(v.c_str(), &end);
+    if (end == v.c_str() || n <= 0)
+        return 0;
+    std::string unit = end;
+    unit.erase(std::remove_if(unit.begin(), unit.end(), [](unsigned char c) { return std::isspace(c); }), unit.end());
+    if (unit.empty() || unit == "px")
+        return n;
+    if (unit == "in")
+        return n * 96;
+    if (unit == "cm")
+        return n * 96 / 2.54f;
+    if (unit == "mm")
+        return n * 96 / 25.4f;
+    if (unit == "pt")
+        return n * 96 / 72;
+    if (unit == "pc")
+        return n * 16;
+    if (unit == "em")
+        return n * 16;
+    return 0;
+}
+
+} // namespace
+
+void App::ImportSvg(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    const std::string svg = text.str();
+    pugi::xml_document xml;
+    pugi::xml_node root;
+    if (in && xml.load_string(svg.c_str()))
+        root = xml.document_element();
+    std::string name = root ? std::string(root.name()) : "";
+    if (const size_t colon = name.find(':'); colon != std::string::npos)
+        name = name.substr(colon + 1);
+    if (name != "svg") {
+        MessageBox("Import SVG", std::format("{} is not an SVG drawing.", Escape(FileName(path))), "warning", {"OK"}, {});
+        return;
+    }
+    // The size: width and height, else the viewBox's, else 512.
+    float w = SvgLength(root.attribute("width").value()), h = SvgLength(root.attribute("height").value());
+    float vb[4]{};
+    std::string box = root.attribute("viewBox").value();
+    std::replace(box.begin(), box.end(), ',', ' ');
+    std::istringstream boxIn(box);
+    const bool hasBox = bool(boxIn >> vb[0] >> vb[1] >> vb[2] >> vb[3]) && vb[2] > 0 && vb[3] > 0;
+    if (hasBox) {
+        if (w <= 0 && h <= 0)
+            w = vb[2], h = vb[3];
+        else if (w <= 0)
+            w = h * vb[2] / vb[3];
+        else if (h <= 0)
+            h = w * vb[3] / vb[2];
+    }
+    if (w <= 0)
+        w = 512;
+    if (h <= 0)
+        h = 512;
+    const int iw = std::clamp(int(std::lround(w)), 1, 20000), ih = std::clamp(int(std::lround(h)), 1, 20000);
+    auto doc = std::make_unique<doc::Document>(iw, ih, true, 0xFFFFFF);
+    doc->AddLayer("Vector1");
+    doc->Current().kind = doc::LayerKind::Vector;
+    doc->Current().markup = svg;
+    doc->modified = false;
+    if (WindowManager::Image* image = windows_->CreateImage(std::move(doc))) {
+        image->name = std::filesystem::path(path).stem().string();
+        windows_->UpdateTitle(image);
+    }
+    RefreshImageState();
+}
+
 bool App::WriteImage(WindowManager::Image* image, const std::string& path, bool copy)
 {
     doc::Document& d = *image->doc;
@@ -1421,6 +1508,36 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         } else if (cmd == "dialog.ok" && top == "dlg-colorscheme") {
             ApplyColorScheme();
             CloseDialog();
+        } else if (cmd == "dialog.ok" && top == "dlg-gifanim") {
+            // Save...: where the animation goes, then written.
+            const doc::GifAnimationOptions options = gifDialog_->Options();
+            doc::Document* target = gifDialog_->Target();
+            CloseDialog();
+            std::string name = "animation";
+            for (const auto& im : windows_->Images())
+                if (im->doc.get() == target)
+                    name = std::filesystem::path(im->name).stem().string();
+            std::string dir = Db().Get("gifanim.dir", "");
+            if (dir.empty())
+                dir = lastDir_.empty() ? platform::HomeDir().string() : lastDir_;
+            files_->Prepare(FileDialog::Mode::Save, "Export GIF Animation", dir, name + ".gif",
+                [this, target, options](const std::string& path) {
+                    Db().Set("gifanim.dir", std::filesystem::path(path).parent_path().string());
+                    const auto& images = windows_->Images();
+                    if (std::none_of(images.begin(), images.end(), [&](const auto& im) { return im->doc.get() == target; })) {
+                        SetStatus("The image was closed.");
+                        return;
+                    }
+                    std::string error;
+                    if (!doc::SaveGifAnimation(*target, path, options, error)) {
+                        MessageBox("Export GIF Animation", Escape(error), "warning", {"OK"}, {});
+                        return;
+                    }
+                    std::error_code ec;
+                    SetStatus(std::format("Saved {} ({})", path, std::format("{:.1f} KB", std::filesystem::file_size(path, ec) / 1024.0)));
+                },
+                {{"GIF - CompuServe Graphics Interchange (*.gif)", {"gif"}}});
+            ShowDialog("dlg-file");
         } else if (cmd == "dialog.ok" && top == "dlg-model3d") {
             // The model painted onto the layer, as the preview shows it.
             if (!models_)
@@ -1566,6 +1683,27 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         RefreshImageState();
         return;
     }
+    if (cmd == "edit.clear") {
+        // Delete (Edit > Clear) on a vector layer: the chosen object, or with none chosen every object in the layer.
+        if (doc::Document* d = ActiveDocument(); d && d->Current().kind == doc::LayerKind::Vector) {
+            if (!d->Current().selectedObject.empty()) {
+                Execute("objctx.clear");
+                return;
+            }
+            std::string markup = d->Current().markup;
+            const std::vector<SvgObject> objects = SvgObjects(markup);
+            for (auto it = objects.rbegin(); it != objects.rend(); ++it)
+                if (it->depth == 0)
+                    markup = SvgWithoutObject(markup, it->path);
+            if (markup == d->Current().markup)
+                return;
+            d->PushStructureUndo("Clear");
+            d->Current().markup = markup;
+            d->modified = true;
+            RefreshImageState();
+            return;
+        }
+    }
     if (cmd == "objctx.clear") {
         // The Layer palette's object menu, Clear: the chosen object deleted from its layer.
         doc::Document* d = ActiveDocument();
@@ -1619,6 +1757,20 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
             files_->RemoveFavorite(dir);
             SetStatus("Removed from Favorites: " + dir);
         }
+        return;
+    }
+    if (cmd == "export.gifanim") {
+        doc::Document* d = ActiveDocument();
+        if (!d) {
+            SetStatus("Open or make an image first.");
+            return;
+        }
+        gifDialog_->Open(d);
+        ShowDialog("dlg-gifanim");
+        return;
+    }
+    if (cmd == "ga.reset") {
+        gifDialog_->Command(cmd);
         return;
     }
     if (cmd == "fx.3d.model") {
@@ -1708,6 +1860,17 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         ShowDialog("dlg-new");
     } else if (cmd == "file.open") {
         ShowOpenDialog();
+    } else if (cmd == "file.importsvg") {
+        std::string dir = Db().Get("svg.importdir", "");
+        if (dir.empty())
+            dir = lastDir_.empty() ? platform::HomeDir().string() : lastDir_;
+        files_->Prepare(FileDialog::Mode::Open, "Import SVG", dir, "",
+            [this](const std::string& path) {
+                Db().Set("svg.importdir", std::filesystem::path(path).parent_path().string());
+                ImportSvg(path);
+            },
+            {{"SVG drawings (*.svg)", {"svg"}}});
+        ShowDialog("dlg-file");
     } else if (cmd == "file.recent") {
         const int index = source ? source->GetAttribute<int>("index", -1) : -1;
         if (index >= 0 && index < int(recent_.size()))
@@ -3735,6 +3898,8 @@ void App::ShowSplash()
 void App::RenderHtmlLayers(NVGcontext* vg)
 {
     vg_ = vg;
+    if (TopDialog() == "dlg-gifanim")
+        gifDialog_->Update();
     if (TopDialog() == "dlg-model3d") {
         if (!models_)
             models_ = std::make_unique<ModelRenderer>();
@@ -4281,6 +4446,13 @@ void App::OnClick(Rml::Event& event)
         event.StopPropagation();
         return;
     }
+    // Export GIF Animation's background colour.
+    if (TopDialog() == "dlg-gifanim" && target->GetId() == "ga-bg") {
+        colors_->Prepare("Color", gifDialog_->Background(), [this](unsigned rgb) { gifDialog_->SetBackground(rgb); });
+        ShowDialog("dlg-color");
+        event.StopPropagation();
+        return;
+    }
     // Drop Shadow's colour box.
     if (TopDialog() == "dlg-fx-shadow" && target->GetId() == "sh-color") {
         colors_->Prepare("Color", adjust_->ShadowColor(), [this](unsigned rgb) { adjust_->SetShadowColor(rgb); });
@@ -4703,6 +4875,9 @@ double App::FrameDue(double now, double lastFrame) const
     if (refreshPending_ || restoreFrames_ > 0 || (remote_ && remote_->Busy()))
         return 0;
     double due = canvas_->FrameDue(now, lastFrame);
+    // Export GIF Animation's preview plays.
+    if (TopDialog() == "dlg-gifanim")
+        due = std::min(due, gifDialog_->FrameDue(now));
     // The tooltip shows after its delay and goes after its time.
     // (Past those times, nothing is waited for.)
     if (const double at = tipSince_ + (tipShown_ ? TooltipDuration() : TooltipDelay()); tipTarget_ && at > now)

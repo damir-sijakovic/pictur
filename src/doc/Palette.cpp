@@ -452,6 +452,30 @@ std::vector<Rgba> DepthPaletteFor(Document& doc, const DepthOptions& o)
     return palette;
 }
 
+std::vector<Rgba> OptimizedPalette(const std::vector<const std::vector<Rgba>*>& images, int colors, bool octree)
+{
+    std::unordered_map<uint32_t, uint64_t> counts;
+    for (const std::vector<Rgba>* px : images)
+        for (const Rgba& c : *px)
+            if (c.a != 0)
+                ++counts[c.Rgb()];
+    std::vector<ColorCount> found;
+    found.reserve(counts.size());
+    for (const auto& [rgb, n] : counts)
+        found.push_back({Rgba::FromRgb(rgb), n});
+    colors = std::clamp(colors, 1, 256);
+    std::vector<Rgba> palette;
+    if (int(found.size()) <= colors) {
+        for (const ColorCount& c : found)
+            palette.push_back(c.color);
+    } else {
+        palette = octree ? Octree(found, colors) : MedianCut(std::move(found), colors);
+    }
+    if (palette.empty())
+        palette.push_back({0, 0, 0, 255});
+    return palette;
+}
+
 void DecreaseColors(Document& doc, const DepthOptions& o)
 {
     const std::vector<Rgba> palette = DepthPaletteFor(doc, o);

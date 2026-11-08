@@ -632,6 +632,80 @@
     </div>
 </div>
 
+<!-- File > Export > GIF Animation: the layers as the frames of an animated GIF -->
+<div class="dialog active" id="dlg-gifanim" style="width: 540px;">
+    <div class="caption"><div class="ctitle">Export GIF Animation</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
+    <div class="dbody">
+        <div id="ga-preview" paint="gif-preview" style="display: block; width: 516px; height: 180px; bevel: sunken;" status="The animation as it will be saved (smaller), playing."></div>
+        <div class="form-row" style="margin-top: 2px;">
+            <div id="ga-info" style="flex: 1;"></div>
+            <div class="adj-btn adj-reset" cmd="ga.reset" icon="arrow-back-up" tip="Reset to default" style="width: 22px; height: 22px; icon-size: 16;"/>
+        </div>
+        <div style="display: flex; flex-direction: row;">
+            <div style="width: 254px;">
+                <fieldset>
+                    <div class="legend">Frames</div>
+                    <div class="form-row"><div class="lbl" style="width: 64px;"><u>O</u>rder:</div>
+                        <select id="ga-order" style="flex: 1;" status="Which layer is the first frame.">
+                            <option value="0" selected="">Bottom layer first</option>
+                            <option value="1">Top layer first</option>
+                        </select></div>
+                    <div class="form-row"><div class="lbl" style="width: 64px;"><u>F</u>rames:</div>
+                        <select id="ga-mode" style="flex: 1;" status="One layer in each frame, or each frame the layers so far, one over another.">
+                            <option value="0" selected="">One layer each</option>
+                            <option value="1">Layers build up</option>
+                        </select></div>
+                    <div class="checkrow" status="Hidden layers make no frame."><input type="checkbox" class="checkbox" id="ga-skiphidden" checked=""/><span><u>S</u>kip hidden layers</span></div>
+                    <div class="checkrow" status="Played forwards, then backwards."><input type="checkbox" class="checkbox" id="ga-pingpong"/><span><u>P</u>ing-pong</span></div>
+                </fieldset>
+                <fieldset style="margin-top: 12px;">
+                    <div class="legend">Timing</div>
+                    <div class="form-row"><div class="lbl" style="width: 120px;"><u>D</u>elay (ms):</div><div class="numedit" id="ga-delay" value="100" min="20" max="60000" style="width: 80px;"/></div>
+                    <div class="form-row" status="How long the last frame stays (0: as long as the others)."><div class="lbl" style="width: 120px;">L<u>a</u>st frame (ms):</div><div class="numedit" id="ga-lastdelay" value="0" min="0" max="60000" style="width: 80px;"/></div>
+                    <div class="checkrow" status="A layer named like &quot;Walk 2 (250ms)&quot; shows for 250 ms."><input type="checkbox" class="checkbox" id="ga-names" checked=""/><span>Delays from layer <u>n</u>ames</span></div>
+                    <div class="checkrow" status="Play the animation again and again."><input type="checkbox" class="checkbox" id="ga-loop" checked=""/><span><u>L</u>oop forever</span></div>
+                    <div class="form-row" status="Without Loop forever: how many times it plays."><div class="lbl" style="width: 120px;"><u>P</u>lay times:</div><div class="numedit" id="ga-plays" value="1" min="1" max="1000" style="width: 80px;"/></div>
+                </fieldset>
+            </div>
+            <div style="width: 8px;"/>
+            <div style="width: 254px;">
+                <fieldset>
+                    <div class="legend">Background</div>
+                    <div class="checkrow" status="Where no layer covers, see-through (else the background color)."><input type="checkbox" class="checkbox" id="ga-transparent" checked=""/><span><u>T</u>ransparent</span></div>
+                    <div class="form-row"><div class="lbl" style="width: 120px;"><u>B</u>ackground color:</div>
+                        <div class="gg-swatch" id="ga-bg" style="width: 56px; height: 20px; background-color: #ffffff;" tip="Click to choose the background color" status="Fills what is not covered (without Transparent), and soft edges are blended onto it."/></div>
+                    <div class="form-row" status="Pixels less opaque than this are see-through."><div class="lbl" style="width: 120px;">Alpha t<u>h</u>reshold:</div><div class="numedit" id="ga-threshold" value="128" min="1" max="255" style="width: 80px;"/></div>
+                </fieldset>
+                <fieldset style="margin-top: 12px;">
+                    <div class="legend">Colors</div>
+                    <div class="form-row"><div class="lbl" style="width: 64px;">Pa<u>l</u>ette:</div>
+                        <select id="ga-palette" style="flex: 1;" status="Colors made from the frames, or a palette of resources/palettes."></select></div>
+                    <div class="form-row" status="Optimized palettes: at most this many colors."><div class="lbl" style="width: 64px;"><u>C</u>olors:</div><div class="numedit" id="ga-colors" value="256" min="2" max="256" style="width: 80px;"/></div>
+                    <div class="form-row"><div class="lbl" style="width: 64px;">D<u>i</u>ther:</div>
+                        <select id="ga-dither" style="flex: 1;" status="How the colours the palette lacks are made up from the ones it has.">
+                            <option value="0">None (nearest color)</option>
+                            <option value="1" selected="">Floyd-Steinberg</option>
+                            <option value="2">Jarvis-Judice-Ninke</option>
+                            <option value="3">Stucki</option>
+                            <option value="4">Burkes</option>
+                            <option value="5">Sierra</option>
+                            <option value="6">Sierra Lite</option>
+                            <option value="7">Atkinson</option>
+                            <option value="8">Ordered (Bayer 8x8)</option>
+                        </select></div>
+                    <div class="form-row"><div class="lbl" style="width: 120px;">St<u>r</u>ength (%):</div><div class="numedit" id="ga-strength" value="100" min="0" max="100" style="width: 80px;"/></div>
+                    <div class="checkrow" status="Run the error diffusion back and forth along the rows, against streaks."><input type="checkbox" class="checkbox" id="ga-serpentine" checked=""/><span>S<u>e</u>rpentine</span></div>
+                    <div class="checkrow" status="Frames after the first keep only the pixels that change: a smaller file."><input type="checkbox" class="checkbox" id="ga-optimize" checked=""/><span>Only store <u>c</u>hanges</span></div>
+                </fieldset>
+            </div>
+        </div>
+        <div class="buttons">
+            <div class="button default" cmd="dialog.ok">Save...</div>
+            <div class="button" cmd="dialog.cancel">Cancel</div>
+        </div>
+    </div>
+</div>
+
 <div class="dialog active" id="dlg-mergewith" style="width: 340px;">
     <div class="caption"><div class="ctitle">Merge With</div><div class="cbtn close" cmd="dialog.cancel" icon="x"/></div>
     <div class="dbody">

@@ -827,3 +827,4 @@ textarea selection { color: $textseltext; background-color: $textsel; }
 .ib-shapes.shown { display: block; }
 .ib-shapes .bevel-cell:hover { border: 1px $selected; }
 .ib-shapes .bevel-cell.sel { border: 2px $selected; }
+.numedit.disabled { opacity: 0.45; }

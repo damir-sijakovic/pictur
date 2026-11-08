@@ -9,6 +9,7 @@
 #include "ui/MenuController.hpp"
 #include "gfx/HtmlLayer.hpp"
 #include "gfx/ModelRenderer.hpp"
+#include "ui/GifDialog.hpp"
 #include "ui/ModelDialog.hpp"
 #include "gfx/ShapeLibrary.hpp"
 #include "ui/AdjustDialogs.hpp"
@@ -140,6 +141,8 @@ private:
 
     // Files.
     void ShowOpenDialog();
+    // File > Import > SVG...: an image the drawing's size with a vector layer holding it (still editable).
+    void ImportSvg(const std::string& path);
     void Save(WindowManager::Image* image, std::function<void()> then = {});
     void SaveAs(WindowManager::Image* image, bool copy, std::function<void()> then = {});
     bool WriteImage(WindowManager::Image* image, const std::string& path, bool copy);
@@ -265,6 +268,7 @@ private:
     std::unique_ptr<HtmlLayerRenderer> html_;
     std::unique_ptr<ModelRenderer> models_; // draws 3D models (Load 3D Object)
     std::unique_ptr<ModelDialog> modelDialog_; // Effects > 3D Effects > Load 3D Object
+    std::unique_ptr<GifDialog> gifDialog_;     // File > Export > GIF Animation
     NVGcontext* vg_ = nullptr;       // for off-screen drawing outside the frame (shapes drawn as pixels)
     std::unique_ptr<ShapeLibrary> shapes_; // resources/shapes
     doc::Document* htmlDoc_ = nullptr; // the layer the Editor shows

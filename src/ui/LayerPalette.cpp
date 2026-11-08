@@ -446,6 +446,13 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         host_.changed();
         return true;
     }
+    // The layer's own row (not its view, lock or opacity): the layer itself chosen, not one of its objects (so Delete
+    // takes all of them).
+    if (!l.selectedObject.empty() && !ClosestClass(target, "leye") && !ClosestClass(target, "llock") && !target->IsClassSet("lopacity")) {
+        l.selectedObject.clear();
+        shown_.clear();
+        host_.changed();
+    }
     // The name: paint the layer itself again.
     if (ClosestClass(target, "lname") && layer == d->CurrentIndex() && d->EditingMask()) {
         d->SetEditMask(false);

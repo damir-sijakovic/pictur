@@ -40,6 +40,7 @@
     <mi cmd="ws.delete"><u>D</u>elete...</mi>
 </div>
 <div class="menu" id="m-file-import">
+    <mi cmd="file.importsvg" icon="vector-triangle" status="Open an SVG drawing as an image with a vector layer.">S<u>V</u>G...</mi>
     <mi sub="m-file-capture"><u>S</u>creen Capture</mi>
     <mi sub="m-file-twain"><u>T</u>WAIN</mi>
 </div>
@@ -55,8 +56,9 @@
     <mi cmd="export.tube" needs-image="1"><u>P</u>icture Tube...</mi>
     <mi cmd="export.brush" needs-image="1"><u>B</u>rush...</mi>
     <sep/>
+    <mi cmd="export.gifanim" needs-image="1" icon="movie" status="Save the layers as the frames of an animated GIF."><u>G</u>IF Animation...</mi>
     <mi cmd="export.jpeg" needs-image="1"><u>J</u>PEG Optimizer...</mi>
-    <mi cmd="export.gif" needs-image="1"><u>G</u>IF Optimizer...</mi>
+    <mi cmd="export.gif" needs-image="1">G<u>I</u>F Optimizer...</mi>
     <mi cmd="export.png" needs-image="1">P<u>N</u>G Optimizer...</mi>
     <sep/>
     <mi cmd="export.slicer" needs-image="1" icon="slice">Image <u>S</u>licer...</mi>

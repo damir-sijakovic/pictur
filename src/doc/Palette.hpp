@@ -63,6 +63,10 @@ std::vector<Rgba> DepthPaletteFor(Document& doc, const DepthOptions& options);
 // image stays an RGB image. Push canvas undo first.
 void DecreaseToHighColor(Document& doc, bool sixtyFourK, bool errorDiffusion);
 
+// An optimized palette of up to 'colors' (1..256) colours made from pixels (those with alpha 0 left out), by
+// Median Cut or Octree as Decrease Color Depth makes them.
+std::vector<Rgba> OptimizedPalette(const std::vector<const std::vector<Rgba>*>& images, int colors, bool octree);
+
 // Palette files: GIMP palettes (.gpl, as in resources/palettes), Jasc palettes (.pal, "JASC-PAL") and
 // Microsoft RIFF palettes (.pal). Up to 256 colours are read. False with error when the file is not one.
 bool ReadPaletteFile(const std::string& path, std::vector<Rgba>& out, std::string& error);

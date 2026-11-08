@@ -62,6 +62,7 @@ add_library(pictur_doc STATIC
     src/doc/Transform.cpp
     src/doc/Adjust.cpp
     src/doc/Palette.cpp
+    src/doc/GifAnimation.cpp
     src/doc/Filter.cpp
     src/doc/Artistic.cpp
     src/doc/Illumination.cpp
@@ -133,6 +134,10 @@ target_include_directories(gradient_check SYSTEM PRIVATE vendor/stb)
 add_executable(pictur_file_check tools/pictur_file_check.cpp)
 target_link_libraries(pictur_file_check PRIVATE pictur_doc)
 
+# Writes animated GIFs with File > Export > GIF Animation's encoder, to check them with other decoders.
+add_executable(gif_check tools/gif_check.cpp)
+target_link_libraries(gif_check PRIVATE pictur_doc)
+
 # --- app ------------------------------------------------------------------------
 add_executable(pictur
     src/main.cpp
@@ -148,6 +153,7 @@ add_executable(pictur
     src/ui/CanvasController.cpp
     src/ui/SkinTool.cpp
     src/ui/ModelDialog.cpp
+    src/ui/GifDialog.cpp
     src/ui/FileDialog.cpp
     src/ui/GradientEditor.cpp
     src/ui/LayerPalette.cpp
