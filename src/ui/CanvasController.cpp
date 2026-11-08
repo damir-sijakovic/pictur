@@ -2605,19 +2605,26 @@ void CanvasController::DragObject(Rml::Vector2f ip)
         if (hd == 2 || hd == 3 || hd == 6)
             n[3] += dy;
         const float bw = std::max(1e-3f, b[2] - b[0]), bh = std::max(1e-3f, b[3] - b[1]);
-        float kx = std::max(1.f, n[2] - n[0]) / bw, ky = std::max(1.f, n[3] - n[1]) / bh;
+        // Signed: dragged past the opposite side, the object turns over (mirrored about that side), as in PSP. Never
+        // thinner than a pixel.
+        auto scale = [](float size, float was) {
+            const float k = size / was;
+            return std::abs(size) < 1 ? std::copysign(1.f / was, k == 0 ? 1.f : k) : k;
+        };
+        float kx = scale(n[2] - n[0], bw), ky = scale(n[3] - n[1], bh);
         // The fixed point: the corner or edge opposite the handle.
         float fx = (hd == 0 || hd == 3 || hd == 7) ? b[2] : b[0];
         float fy = (hd == 0 || hd == 1 || hd == 4) ? b[3] : b[1];
         if (keep && hd < 4) {
-            // Shift or Ctrl on a corner: the proportions kept.
-            kx = ky = std::max(kx, ky);
+            // Shift or Ctrl on a corner: the proportions kept (each way keeping whether it turned over).
+            const float k = std::max(std::abs(kx), std::abs(ky));
+            kx = std::copysign(k, kx), ky = std::copysign(k, ky);
         } else if (keep) {
             // On an edge: the other way grows as much, about the middle.
             if (hd == 4 || hd == 6)
-                kx = ky, fx = (b[0] + b[2]) / 2;
+                kx = std::abs(ky), fx = (b[0] + b[2]) / 2;
             else
-                ky = kx, fy = (b[1] + b[3]) / 2;
+                ky = std::abs(kx), fy = (b[1] + b[3]) / 2;
         } else {
             if (hd == 4 || hd == 6)
                 kx = 1;

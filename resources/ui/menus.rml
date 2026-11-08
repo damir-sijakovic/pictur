@@ -399,6 +399,62 @@
 </div>
 <!-- File dialog: favourite folders (filled when opened) -->
 <div class="menu" id="m-fd-fav"></div>
+<!-- Layer palette: a vector object's row right-clicked (as PSP 7's; the items do nothing yet) -->
+<div class="menu" id="m-obj-context">
+    <mi cmd="objctx.cut" icon="scissors">Cu<u>t</u></mi>
+    <mi cmd="objctx.copy" icon="copy"><u>C</u>opy</mi>
+    <mi cmd="objctx.paste">Paste New <u>V</u>ector Selection</mi>
+    <mi cmd="objctx.clear">Cl<u>e</u>ar</mi>
+    <sep/>
+    <mi cmd="objctx.rename"><u>R</u>ename</mi>
+    <mi cmd="objctx.properties"><u>P</u>roperties...</mi>
+    <mi cmd="objctx.edittext" disabled="1">Edit Te<u>x</u>t...</mi>
+    <sep/>
+    <mi cmd="objctx.select" checked="1"><u>S</u>elect</mi>
+    <mi cmd="objctx.selectall">Select <u>A</u>ll</mi>
+    <mi cmd="objctx.selectnone">Select <u>N</u>one</mi>
+    <sep/>
+    <mi sub="m-objctx-align">A<u>l</u>ign Object</mi>
+    <mi sub="m-objctx-distribute"><u>D</u>istribute Object</mi>
+    <mi sub="m-objctx-samesize"><u>M</u>ake Objects Same Size</mi>
+    <mi cmd="objctx.group" disabled="1"><u>G</u>roup</mi>
+    <mi cmd="objctx.ungroup"><u>U</u>nGroup</mi>
+    <sep/>
+    <mi cmd="objctx.fittext" disabled="1"><u>F</u>it Text to Path</mi>
+    <mi sub="m-objctx-curves">C<u>o</u>nvert Text to Curves</mi>
+    <sep/>
+    <mi cmd="objctx.rasterselection">Create Raster Selectio<u>n</u></mi>
+</div>
+<div class="menu" id="m-objctx-align">
+    <mi cmd="objctx.align.top" disabled="1"><u>T</u>op</mi>
+    <mi cmd="objctx.align.bottom" disabled="1"><u>B</u>ottom</mi>
+    <mi cmd="objctx.align.left" disabled="1"><u>L</u>eft</mi>
+    <mi cmd="objctx.align.right" disabled="1"><u>R</u>ight</mi>
+    <mi cmd="objctx.align.vcenter" disabled="1"><u>V</u>ertical Center</mi>
+    <mi cmd="objctx.align.hcenter" disabled="1"><u>H</u>orizontal Center</mi>
+    <mi cmd="objctx.align.canvas"><u>C</u>enter in Canvas</mi>
+    <mi cmd="objctx.align.hcanvas">Horz. Center in Canva<u>s</u></mi>
+    <mi cmd="objctx.align.vcanvas">Vert. Center in Can<u>v</u>as</mi>
+</div>
+<div class="menu" id="m-objctx-distribute">
+    <mi cmd="objctx.dist.vtop" disabled="1">Vert. <u>T</u>op</mi>
+    <mi cmd="objctx.dist.vcenter" disabled="1">Vert. <u>C</u>enter</mi>
+    <mi cmd="objctx.dist.vbottom" disabled="1">Vert. <u>B</u>ottom</mi>
+    <mi cmd="objctx.dist.hleft" disabled="1">Horz. <u>L</u>eft</mi>
+    <mi cmd="objctx.dist.hcenter" disabled="1">Horz. C<u>e</u>nter</mi>
+    <mi cmd="objctx.dist.hright" disabled="1">Horz. <u>R</u>ight</mi>
+    <mi cmd="objctx.dist.spaceh" disabled="1">Space Evenly <u>H</u>orz.</mi>
+    <mi cmd="objctx.dist.spacev" disabled="1">Space Evenly <u>V</u>ert.</mi>
+</div>
+<div class="menu" id="m-objctx-samesize">
+    <mi cmd="objctx.same.h" disabled="1"><u>H</u>orizontal</mi>
+    <mi cmd="objctx.same.v" disabled="1"><u>V</u>ertical</mi>
+    <mi cmd="objctx.same.both" disabled="1"><u>B</u>oth</mi>
+</div>
+<div class="menu" id="m-objctx-curves">
+    <mi cmd="objctx.curves.single" disabled="1">As <u>S</u>ingle Shape</mi>
+    <mi cmd="objctx.curves.chars" disabled="1">As <u>C</u>haracter Shapes</mi>
+</div>
 <!-- Layer palette popups -->
 <div class="menu compact" id="m-layer-context">
     <mi cmd="layer.newraster">New <u>R</u>aster Layer...</mi>

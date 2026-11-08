@@ -42,6 +42,11 @@ public:
     void OnMouseMove(Rml::Vector2f mouse);
     void OnMouseUp();
     bool Busy() const { return drag_ != Drag::None; }
+    // Renaming the current layer's chosen vector object in its row, as PSP: its name becomes a text box; Enter (or
+    // clicking elsewhere) keeps the new name, Esc does not.
+    void StartRename();
+    bool Renaming() const { return renameLayer_ >= 0; }
+    void RenameKey(bool keep); // Enter: true, Esc: false
 
     // Layer index (bottom = 0) the blend popup was opened for.
     int PopupLayer() const { return popupLayer_; }
@@ -50,6 +55,10 @@ private:
     enum class Drag { None, Opacity, Reorder, SkinReorder };
 
     int RowIndex(Rml::Element* el) const; // layer index of a row element, or -1
+    void EndRename(bool keep);
+    int renameLayer_ = -1;   // the object being renamed: its layer and path
+    std::string renamePath_;
+    bool renameFocused_ = false; // its box had the focus (losing it keeps the name)
     void SetOpacityFromMouse(float x);
     void ShowDropTarget(int target);
     void ShowSkinDropTarget(int target); // a skin object being dragged: where it would go (its new index)

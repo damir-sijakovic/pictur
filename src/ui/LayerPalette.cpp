@@ -5,6 +5,7 @@
 #include "ui/UiUtil.hpp"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -217,8 +218,94 @@ void LayerPalette::Refresh()
     props->SetInnerRML(right);
 }
 
+void LayerPalette::StartRename()
+{
+    doc::Document* d = host_.document();
+    if (!d || d->Current().kind != doc::LayerKind::Vector || d->Current().selectedObject.empty())
+        return;
+    if (Renaming())
+        EndRename(false);
+    const int layer = d->CurrentIndex();
+    const std::string path = d->Current().selectedObject;
+    std::string name;
+    for (const SvgObject& o : SvgObjects(d->Current().markup))
+        if (o.path == path)
+            name = o.name;
+    // Its row's name as a text box, the name chosen to type over.
+    Rml::ElementList rows;
+    doc_->QuerySelectorAll(rows, "#layer-list .obj-row");
+    for (Rml::Element* row : rows) {
+        if (row->GetAttribute<int>("layer", -1) != layer || Attr(row, "obj") != path)
+            continue;
+        Rml::Element* label = row->QuerySelector(".lname");
+        if (!label)
+            return;
+        label->SetInnerRML(std::format(R"(<input type="text" class="text lrename" id="obj-rename" value="{}"/>)", Escape(name)));
+        if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("obj-rename"))) {
+            input->Focus();
+            input->SetSelectionRange(0, int(input->GetValue().size()));
+        }
+        renameLayer_ = layer;
+        renamePath_ = path;
+        renameFocused_ = false;
+        return;
+    }
+}
+
+void LayerPalette::RenameKey(bool keep)
+{
+    EndRename(keep);
+}
+
+void LayerPalette::EndRename(bool keep)
+{
+    if (!Renaming())
+        return;
+    const int layer = renameLayer_;
+    const std::string path = renamePath_;
+    std::string name;
+    if (auto* input = rmlui_dynamic_cast<Rml::ElementFormControlInput*>(doc_->GetElementById("obj-rename")))
+        name = input->GetValue();
+    renameLayer_ = -1;
+    renamePath_.clear();
+    const size_t a = name.find_first_not_of(" \t"), z = name.find_last_not_of(" \t");
+    name = a == std::string::npos ? std::string() : name.substr(a, z - a + 1);
+    doc::Document* d = host_.document();
+    if (keep && d && layer < d->LayerCount() && !name.empty()) {
+        doc::Layer& l = d->Layers()[size_t(layer)];
+        SvgObjectStyle style;
+        if (l.kind == doc::LayerKind::Vector && GetSvgObjectStyle(l.markup, path, style) && style.name != name) {
+            // The new name as the object's id (as Vector Properties' Name), as it is: nothing else changes.
+            SvgStyleChange change;
+            change.style = style;
+            change.style.name = name;
+            std::string svg = l.markup;
+            if (SetSvgObjectStyle(svg, path, change)) {
+                d->PushStructureUndo("Rename");
+                d->Layers()[size_t(layer)].markup = std::move(svg);
+                d->modified = true;
+            }
+        }
+    }
+    shown_.clear(); // the row as a row again
+    Refresh();
+    host_.changed();
+}
+
 void LayerPalette::Update()
 {
+    // Renaming: its box let go of (clicked elsewhere) keeps the name; the box gone (the list made again) ends it.
+    if (Renaming()) {
+        Rml::Element* input = doc_->GetElementById("obj-rename");
+        if (!input) {
+            renameLayer_ = -1;
+            renamePath_.clear();
+        } else if (doc_->GetContext()->GetFocusElement() == input) {
+            renameFocused_ = true;
+        } else if (renameFocused_) {
+            EndRename(true);
+        }
+    }
     // The two halves scroll together.
     Rml::Element* list = doc_->GetElementById("layer-list");
     Rml::Element* props = doc_->GetElementById("layer-props");
@@ -327,6 +414,9 @@ bool LayerPalette::OnMouseDown(Rml::Event& event, Rml::Vector2f mouse)
         }
         shown_ = ShownKey(d);
         host_.changed();
+        // Right-clicked: the object's menu, as in PSP.
+        if (button == 1)
+            host_.popup("m-obj-context", mouse.x, mouse.y);
         return true;
     }
 

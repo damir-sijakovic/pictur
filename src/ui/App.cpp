@@ -1566,6 +1566,38 @@ void App::Execute(const std::string& cmd, Rml::Element* source)
         RefreshImageState();
         return;
     }
+    if (cmd == "objctx.clear") {
+        // The Layer palette's object menu, Clear: the chosen object deleted from its layer.
+        doc::Document* d = ActiveDocument();
+        if (!d || d->Current().kind != doc::LayerKind::Vector || d->Current().selectedObject.empty())
+            return;
+        const std::string path = d->Current().selectedObject;
+        const std::string without = SvgWithoutObject(d->Current().markup, path);
+        if (without == d->Current().markup)
+            return;
+        d->PushStructureUndo("Clear");
+        d->Current().markup = without;
+        d->Current().selectedObject.clear();
+        d->modified = true;
+        RefreshImageState();
+        return;
+    }
+    if (cmd == "objctx.properties") {
+        // The chosen object in Vector Properties.
+        if (doc::Document* d = ActiveDocument(); d && d->Current().kind == doc::LayerKind::Vector && !d->Current().selectedObject.empty())
+            ShowVectorDialog(d->CurrentIndex(), d->Current().selectedObject);
+        return;
+    }
+    if (cmd == "objctx.rename") {
+        // The chosen object's name typed over in its row.
+        layers_->StartRename();
+        return;
+    }
+    if (cmd.starts_with("objctx.")) {
+        // The Layer palette's object menu: laid out as PSP's, its other items not done yet.
+        SetStatus("This object menu item is not done yet.");
+        return;
+    }
     if (cmd == "fd.favclear") {
         MessageBox("Favorites", "Remove all favorite places?", "question", {"Yes", "No"}, [this](int button) {
             if (button == 0) {
@@ -4851,6 +4883,12 @@ bool App::OnKey(int key, int action, int mods)
     if ((mods & GLFW_MOD_ALT) && !(mods & GLFW_MOD_CONTROL) && key >= GLFW_KEY_A && key <= GLFW_KEY_Z)
         return menus_->OpenByMnemonic(char('a' + (key - GLFW_KEY_A)));
 
+    // An object's name being typed in the Layer palette: Enter keeps it, Esc does not.
+    if (layers_->Renaming() && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_ESCAPE)) {
+        layers_->RenameKey(key != GLFW_KEY_ESCAPE);
+        RefreshImageState();
+        return true;
+    }
     // Text fields keep their own keys.
     if (Rml::Element* focus = context_->GetFocusElement();
         focus && (focus->GetTagName() == "input" || focus->GetTagName() == "textarea") && !(mods & GLFW_MOD_CONTROL) && key < GLFW_KEY_F1)
