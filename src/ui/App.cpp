@@ -2222,6 +2222,54 @@ void App::ApplyLayerDialog()
     RefreshImageState();
 }
 
+bool App::CopyVectorObject(doc::Document& d, bool cut)
+{
+    // The chosen object of a vector layer, when no pixels are selected.
+    doc::Layer& layer = d.Current();
+    if (layer.kind != doc::LayerKind::Vector || layer.selectedObject.empty() || d.HasSelection())
+        return false;
+    const std::string path = layer.selectedObject;
+    const float w = float(d.Width()), h = float(d.Height());
+    std::array<float, 4> box{};
+    if (!SvgObjectBox(layer.markup, w, h, path, box))
+        return false;
+    // Room round its box for the stroke and arrowheads (the box is the shapes' geometry).
+    SvgObjectStyle style;
+    float sx = 1, sy = 1, ox = 0, oy = 0;
+    SvgUnitsOnImage(layer.markup, w, h, sx, sy, ox, oy);
+    const float stroke = GetSvgObjectStyle(layer.markup, path, style) && style.stroke != "none" ? style.strokeWidth * (sx + sy) / 2 : 0.f;
+    const float pad = std::ceil(stroke * (style.lineStyle >= 1 && style.lineStyle <= 3 ? 3.f : 0.5f)) + 1;
+    const int x0 = int(std::floor(box[0] - pad)), y0 = int(std::floor(box[1] - pad));
+    const int x1 = int(std::ceil(box[2] + pad)), y1 = int(std::ceil(box[3] + pad));
+    const int cw = std::max(1, x1 - x0), ch = std::max(1, y1 - y0);
+    // The object alone (its groups' transforms and styles, the definitions it uses), in image pixels from its box.
+    const std::string only = SvgOnlyObject(layer.markup, path);
+    const size_t open = only.find('>', only.find("<svg")), close = only.rfind("</svg>");
+    if (open == std::string::npos || close == std::string::npos || close < open)
+        return false;
+    doc::ClipImage clip;
+    clip.svg = std::format(R"X(<g transform="translate({} {}) matrix({} 0 0 {} {} {})">{}</g>)X", -x0, -y0, sx, sy, ox, oy, only.substr(open + 1, close - open - 1));
+    clip.width = cw, clip.height = ch;
+    clip.x = x0, clip.y = y0, clip.hasOrigin = true;
+    // Drawn, for pasting as pixels.
+    if (!vg_)
+        return false;
+    if (!html_)
+        html_ = std::make_unique<HtmlLayerRenderer>(vg_, *renderer_);
+    std::string error;
+    if (!html_->RenderSvg(std::format(R"(<svg xmlns="http://www.w3.org/2000/svg">{}</svg>)", clip.svg), cw, ch, clip.px, error) || clip.px.empty())
+        return false;
+    clipboard_ = std::move(clip);
+    if (cut) {
+        d.PushStructureUndo("Cut");
+        d.Current().markup = SvgWithoutObject(d.Current().markup, path);
+        d.Current().selectedObject.clear();
+        d.modified = true;
+    }
+    SetStatus(std::format("{} the vector object ({} x {}).", cut ? "Cut" : "Copied", cw, ch));
+    return true;
+}
+
 void App::ShowFavoritesMenu(const std::string& dir, bool addOnly, float x, float y)
 {
     Rml::Element* menu = doc_->GetElementById("m-fd-fav");
@@ -2479,8 +2527,19 @@ void App::SelectionCommand(const std::string& cmd)
     }();
 
     if (cmd == "paste.newimage") {
-        if (!clipboard_.Empty())
-            windows_->CreateImage(doc::DocumentFromClip(clipboard_));
+        if (clipboard_.Empty())
+            return;
+        if (!clipboard_.svg.empty()) {
+            // A vector object: an image its size with a vector layer holding it (still editable).
+            auto doc = std::make_unique<doc::Document>(clipboard_.width, clipboard_.height, true, 0xFFFFFF);
+            doc->AddLayer("Vector1");
+            doc->Current().kind = doc::LayerKind::Vector;
+            doc->Current().markup = std::format("<svg xmlns=\"http://www.w3.org/2000/svg\">\n{}\n</svg>\n", clipboard_.svg);
+            doc->modified = false;
+            windows_->CreateImage(std::move(doc));
+            return;
+        }
+        windows_->CreateImage(doc::DocumentFromClip(clipboard_));
         return;
     }
     if (!d)
@@ -2542,10 +2601,15 @@ void App::SelectionCommand(const std::string& cmd)
         d->Crop(d->SelectionBounds());
     } else if (cmd == "tool.crop") {
         canvas_->ApplyCrop();
+    } else if ((cmd == "edit.copy" || cmd == "edit.cut") && CopyVectorObject(*d, cmd == "edit.cut")) {
+        // A chosen vector object (and no selection): the object itself.
     } else if (cmd == "edit.copy" || cmd == "edit.copymerged") {
         clipboard_ = doc::CopySelection(*d, cmd == "edit.copymerged");
         SetStatus(std::format("Copied {} x {}", clipboard_.width, clipboard_.height));
     } else if (cmd == "edit.cut") {
+        // Pixels; on a markup layer they are drawn from the markup, so only a raster layer's can be cut.
+        if (RefuseHtmlLayer())
+            return;
         clipboard_ = doc::CopySelection(*d, false);
         d->BeginEdit();
         d->EndEdit("Cut", doc::ClearArea(*d, doc::Rgba::FromRgb(bg_)));
@@ -2554,7 +2618,18 @@ void App::SelectionCommand(const std::string& cmd)
     } else if (cmd.starts_with("paste.")) {
         if (clipboard_.Empty())
             return;
-        if (cmd == "paste.newlayer") {
+        if (cmd == "paste.newlayer" && !clipboard_.svg.empty() && !d->Paletted()) {
+            // A vector object: on a new vector layer, where it was copied from (else in the middle).
+            d->PushStructureUndo("Paste as New Layer");
+            const int x = clipboard_.hasOrigin ? clipboard_.x : (d->Width() - clipboard_.width) / 2;
+            const int y = clipboard_.hasOrigin ? clipboard_.y : (d->Height() - clipboard_.height) / 2;
+            int n = 1;
+            while (std::any_of(d->Layers().begin(), d->Layers().end(), [&](const doc::Layer& l) { return l.name == "Vector" + std::to_string(n); }))
+                ++n;
+            d->AddLayer("Vector" + std::to_string(n));
+            d->Current().kind = doc::LayerKind::Vector;
+            d->Current().markup = std::format("<svg xmlns=\"http://www.w3.org/2000/svg\">\n<g transform=\"translate({} {})\">{}</g>\n</svg>\n", x, y, clipboard_.svg);
+        } else if (cmd == "paste.newlayer") {
             d->PushStructureUndo("Paste as New Layer");
             doc::PasteAsLayer(*d, clipboard_, d->NextLayerName());
         } else {

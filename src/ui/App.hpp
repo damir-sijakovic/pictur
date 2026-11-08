@@ -156,6 +156,9 @@ private:
     void ApplyLayerDialog();
     void LayerCommand(const std::string& cmd, Rml::Element* source);
     void SyncMergeWithInfo(); // Merge With: what the chosen merge type does
+    // Edit > Copy / Cut with a vector object chosen (and nothing selected): the object as SVG (and drawn) on the
+    // clipboard; Cut takes it out of its layer. False when that is not the case (pixels are copied instead).
+    bool CopyVectorObject(doc::Document& d, bool cut);
     // The file dialog's favourite folders as a menu at (x, y): every favourite and Add/Remove, or only Add for 'dir'.
     void ShowFavoritesMenu(const std::string& dir, bool addOnly, float x, float y);
     void RebuildLayerMenu(doc::Document* d);

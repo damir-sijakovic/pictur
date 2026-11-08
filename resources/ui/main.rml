@@ -43,7 +43,7 @@
     <sep/>
     <btn cmd="edit.cut" icon="scissors" tip="Cut" status="Cut the selection and put it on the Clipboard." needs-image="1"/>
     <btn cmd="edit.copy" icon="copy" tip="Copy" status="Copy the selection and put it on the Clipboard." needs-image="1"/>
-    <btn cmd="edit.paste" icon="clipboard" tip="Paste As New Image" status="Paste the Clipboard contents as a new image." disabled="1"/>
+    <btn cmd="paste.newimage" icon="clipboard" tip="Paste As New Image" status="Paste the Clipboard contents as a new image (a vector object as a vector layer)." disabled="1"/>
     <sep/>
     <btn cmd="view.fullpreview" icon="device-desktop" tip="Full Screen Preview" status="Preview the image on a full screen." needs-image="1"/>
     <btn cmd="view.normal" icon="zoom-reset" tip="Normal Viewing (1:1)" status="View the image at its actual size." needs-image="1"/>

@@ -16,6 +16,9 @@ struct ClipImage {
     // Where it was copied from (image pixels), for pasting back in the same place.
     int x = 0, y = 0;
     bool hasOrigin = false;
+    // A vector object copied: its SVG content in image pixels, its box's top left at (0, 0) (px is it drawn, for
+    // pasting where pixels are wanted).
+    std::string svg;
     bool Empty() const { return px.empty(); }
 };
 
