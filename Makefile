@@ -7,6 +7,8 @@
 #   make -j$(nproc)          Pictur and the check tools
 #   make pictur              Pictur only
 #   make run [ARGS="..."]    build, then start Pictur
+#   make install             into ~/.local, with a menu entry
+#   sudo make install        into /usr/local, for every user (run make first)
 #   make DEBUG=1             a debug build, in a folder of its own
 #   make windows             the Windows zip and installer, in dist/ (packaging/package-windows.sh)
 #   make appimage            the Linux AppImage, in dist/ (packaging/package-appimage.sh)
@@ -20,7 +22,7 @@
 .DELETE_ON_ERROR:
 .SUFFIXES:
 PACKAGES := windows appimage packages
-.PHONY: all pictur run FORCE $(PACKAGES)
+.PHONY: all pictur run install FORCE $(PACKAGES)
 
 HOST := $(shell hostname -s 2>/dev/null || hostname)
 HASH := $(shell printf '%s' '$(CURDIR)' | md5sum | cut -c1-8)
@@ -194,5 +196,25 @@ appimage:
 packages:
 	$(MAKE) windows
 	$(MAKE) appimage
+
+# Pictur finds its resources in ../share/pictur beside its bin folder.
+# As root it installs what is already built, so the build folder gets no files of root's.
+ROOT := $(filter 0,$(shell id -u))
+PREFIX ?= $(if $(ROOT),/usr/local,$(HOME)/.local)
+SHARE := $(DESTDIR)$(PREFIX)/share
+install: $(if $(ROOT),,pictur)
+	@test -x $(BUILD)/pictur || { echo "Not built yet: run make first, without sudo." >&2; exit 1; }
+	install -Dm755 $(BUILD)/pictur $(DESTDIR)$(PREFIX)/bin/pictur
+	mkdir -p $(SHARE)/pictur/resources/icons
+	cp -r resources/. $(SHARE)/pictur/resources/
+	cp -r vendor/tabler-icons-main/icons/. $(SHARE)/pictur/resources/icons/
+	install -m644 LICENSE THIRD_PARTY.md $(SHARE)/pictur/
+	chmod -R a+rX $(SHARE)/pictur
+	install -Dm644 resources/images/icon-256.png $(SHARE)/icons/hicolor/256x256/apps/pictur.png
+	mkdir -p $(SHARE)/applications
+	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Pictur' 'Comment=Retro image editor' \
+	    'Exec=$(PREFIX)/bin/pictur %F' 'Icon=pictur' 'Categories=Graphics;RasterGraphics;2DGraphics;' \
+	    'MimeType=image/png;image/jpeg;image/bmp;image/gif;image/webp;image/jxl;image/x-tga;' \
+	    > $(SHARE)/applications/pictur.desktop
 
 -include $(patsubst %,$(BUILD)/obj/%.d,$(ALL_SRC))
