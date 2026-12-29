@@ -356,6 +356,5 @@ covers them:
 
 ## In the repository, not in Pictur
 
-- `GPL_CODE`: code ported from GIMP, Krita, Alchemy and G'MIC, kept for reference; see `GPL_CODE/README.md`.
 - `vendor/quickjs-master`: QuickJS, MIT, see its `LICENSE`.
 - `vendor/blender`: Blender's icons, see its `licence.md`.
