@@ -8,8 +8,8 @@
 #   make pictur              Pictur only
 #   make run [ARGS="..."]    build, then start Pictur
 #   make DEBUG=1             a debug build, in a folder of its own
-#   make windows             the Windows zip and installer, in dist/ (package-windows.sh)
-#   make appimage            the Linux AppImage, in dist/ (package-appimage.sh)
+#   make windows             the Windows zip and installer, in dist/ (packaging/package-windows.sh)
+#   make appimage            the Linux AppImage, in dist/ (packaging/package-appimage.sh)
 #   make packages            both
 #   make TARGET=windows pictur   only pictur.exe, cross-compiled with llvm-mingw
 #
@@ -185,12 +185,14 @@ run: pictur
 # The scripts run make themselves, with settings of their own: not this one's.
 SCRIPT := env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL
 windows:
-	$(SCRIPT) ./package-windows.sh
+	$(SCRIPT) packaging/package-windows.sh
 
 appimage:
-	$(SCRIPT) ./package-appimage.sh
+	$(SCRIPT) packaging/package-appimage.sh
 
+# One after the other: each uses every core.
 packages:
-	$(SCRIPT) ./create_winexe_appimage.sh
+	$(MAKE) windows
+	$(MAKE) appimage
 
 -include $(patsubst %,$(BUILD)/obj/%.d,$(ALL_SRC))

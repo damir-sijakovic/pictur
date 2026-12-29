@@ -8,11 +8,11 @@
 # Needs: podman (sudo apt install podman), and in ~/tools/appimage (or APPIMAGE_TOOLS):
 #   linuxdeploy-x86_64.AppImage, appimagetool-x86_64.AppImage
 #
-#   ./package-appimage.sh          build and pack
-#   ./package-appimage.sh image    remake the container image first (after changing the Containerfile)
+#   packaging/package-appimage.sh          build and pack
+#   packaging/package-appimage.sh image    remake the container image first (after changing the Containerfile)
 set -euo pipefail
 
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$(dirname "$(readlink -f "$0")")/.."
 root=$PWD
 tools=${APPIMAGE_TOOLS:-$HOME/tools/appimage}
 image=pictur-appimage-builder

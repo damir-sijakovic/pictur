@@ -15,11 +15,11 @@
 #   python3 with Pillow  for the program icon (skipped without it)
 #   makensis             NSIS, for the installer (skipped without it)
 #
-#   ./package-windows.sh          build and pack
-#   ./package-windows.sh clean    start the Windows build folder afresh
+#   packaging/package-windows.sh          build and pack
+#   packaging/package-windows.sh clean    start the Windows build folder afresh
 set -euo pipefail
 
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$(dirname "$(readlink -f "$0")")/.."
 root=$PWD
 export LLVM_MINGW=${LLVM_MINGW:-$HOME/tools/llvm-mingw}
 export MSYS2_ROOT=${MSYS2_ROOT:-$HOME/tools/msys2/root}

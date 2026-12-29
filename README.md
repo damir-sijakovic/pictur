@@ -58,8 +58,8 @@ make -j$(nproc)
 | `make windows` | 64-bit Windows zip, and an installer if NSIS is there; cross-compiled from Linux |
 | `make packages` | Both |
 
-The packages go into `dist/`. They need more tools than a normal build: see the top of `package-appimage.sh` and
-`package-windows.sh`.
+The packages go into `dist/`. They need more tools than a normal build: see the top of
+`packaging/package-appimage.sh` and `packaging/package-windows.sh`.
 
 ## Settings
 
