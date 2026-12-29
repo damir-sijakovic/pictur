@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pictur documentation</title>
+<style>
+:root{color-scheme:light;--paper:#dfe3d8;--grey:#d3d4d6;--ink:#0b0b1c;--cyan:#3f9fcb;--pink:#c02679;--yellow:#e3c038;--orange:#ea6a30;--teal:#43a096}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 16px/1.5 "Helvetica Neue",Helvetica,"Nimbus Sans","Liberation Sans",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.045em;line-height:.95}
+h1{font-size:clamp(64px,12vw,148px)}
+h2{font-size:clamp(42px,6.4vw,84px);margin-bottom:28px}
+h3{font-size:24px;letter-spacing:-.03em;line-height:1.1;margin:36px 0 8px}
+p{margin:0 0 14px;max-width:66ch}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+svg{display:block;width:100%;height:auto}
+.m{mix-blend-mode:multiply}
+.band{padding:clamp(40px,6vw,88px) max(5vw,18px);border-top:2px solid var(--ink)}
+.in{max-width:1240px;margin:auto}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,5vw,72px);align-items:start}
+.flip>.art{order:2}
+.info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;font-size:15px;line-height:1.35;font-weight:700}
+.info p{margin:0}
+.cols{columns:3 270px;column-gap:40px}
+.cols>div{break-inside:avoid;padding-bottom:26px}
+.cols h3{margin-top:0}
+dl{margin:0;border-bottom:2px solid var(--ink)}
+dl>div{display:grid;grid-template-columns:10.5em minmax(0,1fr);gap:16px;padding:9px 0;border-top:2px solid var(--ink)}
+dt{font-weight:700;letter-spacing:-.01em}
+dd{margin:0}
+.keys{columns:2 330px;column-gap:48px;border:0}
+.keys>div{break-inside:avoid;grid-template-columns:minmax(0,1fr) auto}
+.keys dt{font-weight:500}.keys dd{font-weight:700}
+pre{margin:0 0 18px;padding:18px 20px;background:var(--ink);color:var(--paper);overflow-x:auto;font:15px/1.55 ui-monospace,"DejaVu Sans Mono",Consolas,monospace}
+code{font-family:ui-monospace,"DejaVu Sans Mono",Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+nav{position:sticky;top:0;z-index:2;background:var(--ink);color:var(--paper);display:flex;gap:26px;overflow-x:auto;padding:0 max(5vw,18px);font-weight:700}
+nav a{flex:none;padding:13px 0;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.hero{padding:clamp(20px,3vw,40px) max(5vw,18px)}
+.hero .two{align-items:end;margin:clamp(12px,3vw,32px) 0 clamp(24px,4vw,48px)}
+.lead{font-size:clamp(19px,2.1vw,25px);line-height:1.3;letter-spacing:-.02em;font-weight:700;margin-top:24px}
+.greyb{background:var(--grey)}.orange{background:var(--orange)}.dark{background:var(--ink);color:var(--paper)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.flip>.art{order:0}.hero .art{order:-1}dl>div{grid-template-columns:8.5em minmax(0,1fr);gap:12px}.info{gap:12px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{nav{display:none}}
+
+.top{margin-bottom:36px}
+.top+.two,.two+.two{margin-top:8px}
+small{display:block;font-size:14px;line-height:1.4;margin-top:3px;opacity:.78}
+ul,ol{margin:0 0 16px;padding-left:1.2em;max-width:66ch}li{margin-bottom:6px}li::marker{font-weight:700}
+.fx{columns:2 420px;column-gap:56px}.fx h3{break-after:avoid;margin-top:0}.fx dl{margin-bottom:36px}.fx dl>div{break-inside:avoid}
+.find{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:8px 0 36px;font-weight:700;font-size:20px;letter-spacing:-.02em;max-width:none}
+.find input{flex:1 1 260px;max-width:460px;height:48px;padding:0 14px;font:inherit;font-size:18px;color:var(--ink);background:transparent;border:2px solid var(--ink);border-radius:0}
+.find input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+[hidden]{display:none!important}
+.scroll{overflow-x:auto;margin-bottom:12px}table{border-collapse:collapse;width:100%;border-bottom:2px solid var(--ink)}
+th,td{text-align:left;padding:9px 16px 9px 0;border-top:2px solid var(--ink);vertical-align:top}td:first-child{font-weight:700}
+.keys+h3{margin-top:44px}
+</style>
+</head>
+<body>
+
+<header class="hero"><div class="in">
+  <div class="info">
+    <p>beta version<br>0.1794147147</p>
+    <p>linux<br>and 64-bit windows</p>
+    <p>free software<br>gpl version 3</p>
+  </div>
+  <div class="two">
+    <div>
+      <h1>pictur</h1>
+      <p class="lead">A retro image editor in the spirit of Paint Shop Pro 7: layers, paint, vectors and more than a hundred effects, in one classic grey window.</p>
+    </div>
+    <div class="art">
+      <svg viewBox="0 0 600 600" role="img" aria-label="The letter p printed three times in pink, yellow and blue, overlapping">
+        <g fill="none" stroke-width="96">
+          <g class="m" stroke="#c02679"><circle cx="250" cy="232" r="150"/><path d="M100 90V590"/></g>
+          <g class="m" stroke="#e3c038"><circle cx="312" cy="232" r="150"/><path d="M162 90V590"/></g>
+          <g class="m" stroke="#3f9fcb"><circle cx="374" cy="232" r="150"/><path d="M224 90V590"/></g>
+        </g>
+      </svg>
+    </div>
+  </div>
+</div></header>
+
+<nav aria-label="Sections"><a href="#start">start</a><a href="#first">first picture</a><a href="#window">window</a><a href="#image">images</a><a href="#tools">tools</a><a href="#styles">colours and styles</a><a href="#select">selections</a><a href="#layers">layers</a><a href="#vectors">vectors and text</a><a href="#colour">colour</a><a href="#effects">effects</a><a href="#make">make your own</a><a href="#files">files</a><a href="#keys">keys</a><a href="#assistant">assistant</a><a href="#later">not yet</a></nav>
+
+<main>
+<section class="band " id="start"><div class="in"><div class="two "><div><h2>start</h2><p>Pictur runs on Linux and on 64-bit Windows. You can build it yourself on Linux. You need GCC 13 or newer and the packages on the right, which are for Ubuntu and Debian.</p>
+<p><code>make install</code> puts Pictur in <code>~/.local</code>, for you only. <code>sudo make install</code> puts it in <code>/usr/local</code>, for every user; run <code>make</code> first. Both add it to the applications menu.</p>
+<p><code>make uninstall</code> removes it and keeps your settings.</p>
+<h3>start options</h3></div><div><pre>sudo apt install make g++ pkg-config \
+    libglfw3-dev libgles2-mesa-dev libwebp-dev \
+    libjxl-dev libzip-dev libpng-dev zlib1g-dev</pre><pre>make
+make install</pre></div></div>
+<dl class=""><div><dt>make run</dt><dd>Builds and starts Pictur without installing it.</dd></div>
+<div><dt>--hide-splash</dt><dd>Starts without the splash screen.</dd></div>
+<div><dt>--remote</dt><dd>Lets an AI assistant draw in this window. See "assistant" below.</dd></div></dl></div></section>
+<section class="band greyb" id="first"><div class="in"><div class="two "><div><h2>your first picture</h2></div><div><ol><li>Choose File, New. Pick a size, a background colour and <b>16 million colors</b>, then OK.</li><li>Pick a colour in the panel on the right.</li><li>Choose the Paint Brush and drag on the image. The left button paints with the foreground colour, the right button with the background colour.</li><li>Open Tool Options from the toolbar to change the size, hardness and opacity.</li><li>Choose Layers, New Raster Layer, and paint on it. What is below stays untouched.</li><li>Try Effects, 3D Effects, Drop Shadow. Drag in the preview to move it, then OK.</li><li>Save with Ctrl+S as a <code>.pictur</code> file, which keeps the layers. Use Save Copy As for a PNG or JPEG to share.</li></ol><p>Made a mistake? Ctrl+Z undoes it. Pictur keeps 64 steps for each image.</p>
+</div></div></div></section>
+<section class="band " id="window"><div class="in"><h2>the window</h2><dl class=""><div><dt>Tool palette</dt><dd>The tools, on the left. A small corner triangle means the button holds more tools: click the triangle or right-click the button.</dd></div>
+<div><dt>Tool Options</dt><dd>Settings of the chosen tool, with Reset. Its Cursor and Tablet tab has precise cursors, brush outlines, and pen pressure for opacity, colour or width.</dd></div>
+<div><dt>Color panel</dt><dd>The colours, styles and textures, on the right.</dd></div>
+<div><dt>Layer palette</dt><dd>The layers of the image, top layer first.</dd></div>
+<div><dt>Overview</dt><dd>A small view of the whole image.</dd></div>
+<div><dt>Histogram</dt><dd>How the tones are spread. Choose channels and drag over a range to see its share of pixels, mean and median.</dd></div>
+<div><dt>Color Palette</dt><dd>The colours of a palette, ready to click.</dd></div>
+<div><dt>Editor</dt><dd>The source code of an HTML, vector or shader layer, with coloured syntax.</dd></div></dl><p>Show or hide each of these with its toolbar button. Tool Options, the Layer palette and the Overview start hidden. A palette that isn't pinned rolls up when the mouse leaves it.</p>
+<div style="height:28px"></div><div class="cols"><div><h3>image windows</h3><p>Each image has a window inside Pictur. The Window menu cascades or tiles them, opens a second view of the same image, duplicates the image, or fits the window to it.</p>
+</div><div><h3>zoom</h3><p>Turn the mouse wheel to zoom around the pointer, or use the Zoom tool. View has zoom steps of 1 and 5, and Normal Viewing for 1:1.</p>
+</div><div><h3>full screen</h3><p>Full Screen Edit hides everything around your work. Full Screen Preview shows only the image.</p>
+</div><div><h3>rulers and guides</h3><p>Show rulers from the View menu. Guides can be moved, coloured or deleted, one at a time or all at once.</p>
+</div><div><h3>grid and snapping</h3><p>Set the grid in pixels, inches, centimeters, or as a number of columns and rows. Snap to grid or guides, by the edge, corner or centre you choose.</p>
+</div><div><h3>mirror and wrap</h3><p>Mirror Edit paints both sides at once. Wrap Around Edit carries strokes over the edge to the opposite side, which makes seamless tiles easy.</p>
+</div><div><h3>colour schemes</h3><p>File, Preferences, Color Scheme has 19 looks, from standard grey to Dracula, Monokai and Tokyo Night. You can save your own.</p>
+</div><div><h3>interface size</h3><p>File, Preferences, UI Scale goes from 100% to 200%.</p>
+</div><div><h3>transparency</h3><p>File, Preferences, Transparency sets the size and colours of the checkerboard behind see-through pixels, and the background around images.</p>
+</div></div></div></section>
+<section class="band greyb" id="image"><div class="in"><div class="two "><div><h2>images</h2><h3>new</h3><p>Choose a common screen size, paper from A0 to A7, Letter or Legal, or type your own in pixels, inches, centimeters or millimeters. Set the resolution, the background (white, black, one of your colours or transparent) and the number of colours.</p>
+<h3>open</h3><p>Use File, Open, or drop files onto the window. The file list sorts by name, size, type or date, and keeps favorite folders.</p>
+<h3>copy and paste</h3><p>Copy takes the current layer, Copy Merged takes the picture as you see it. Paste as a new image, a new layer, a selection, a transparent selection, or into the current selection.</p>
+</div><div><h3>the Image menu</h3><dl class=""><div><dt>Flip</dt><dd>Turns the image upside down.</dd></div>
+<div><dt>Mirror</dt><dd>Swaps left and right.</dd></div>
+<div><dt>Rotate</dt><dd>Left or right by a fixed or free angle, for one layer or all.</dd></div>
+<div><dt>Crop to Selection</dt><dd>Keeps only the selected area.</dd></div>
+<div><dt>Canvas Size</dt><dd>Adds or removes space around the picture. You choose where the picture sits.</dd></div>
+<div><dt>Resize</dt><dd>By pixels, percentage or print size. Resize types: smart, bilinear, bicubic and pixel. Pixel keeps hard edges, for pixel art.</dd></div>
+<div><dt>Center</dt><dd>Moves the layer to the middle.</dd></div>
+<div><dt>Image Information</dt><dd>Size, colours, layers and memory used. Add a title, artist, copyright and description.</dd></div></dl></div></div></div></section>
+<section class="band " id="tools"><div class="in"><div class="two"><div><h2>tools</h2><p>Every tool, with its settings from Tool Options in small type.</p>
+</div><div class="art"><svg id="dots" viewBox="0 0 660 300" role="img" aria-label="A grid of blue, pink and yellow dots growing from right to left"></svg></div></div><div class="two "><div><h3>paint</h3><dl class=""><div><dt>Paint Brush</dt><dd>Paints with the current style.<small>Shape, size, hardness, opacity, step, density, build up. Shapes: square, round, slashes, horizontal, vertical.</small></dd></div>
+<div><dt>Airbrush</dt><dd>Sprays droplets for as long as you hold the button.<small>Shape, size, hardness, opacity, rate, density.</small></dd></div>
+<div><dt>Oil Brush</dt><dd>Wet paint: bristles lay it down, push it around and mix the colours.<small>Engine (simple, or advanced on the graphics card), mixing as paint or as RGB, size, bristles, pressure, wetness, relief, opacity.</small></dd></div>
+<div><dt>Ink Brush</dt><dd>A smooth pen whose line swells as you move faster.<small>Thickness, smoothing, opacity, draw or erase, adaptive stroke.</small></dd></div>
+<div><dt>Art Brush</dt><dd>Generative brushes that build up a drawing.<small>Sketchy, shaded, fur, long fur, web, ribbon, squares, crayon, ink, marker, spray. Size and opacity.</small></dd></div>
+<div><dt>Picture Tube</dt><dd>Paints with small pictures.<small>Tube, scale, step. Placement: random or continuous. Pictures chosen at random, in order, by angle, pressure or speed.</small></dd></div>
+<div><dt>Flood Fill</dt><dd>Fills an area with a colour, gradient or pattern.<small>Match by RGB, hue, brightness, opacity or everything; tolerance, opacity, blend mode, sample merged.</small></dd></div>
+<div><dt>Eraser</dt><dd>Erases to transparent, or to the background colour on the Background layer.<small>The same as the Paint Brush.</small></dd></div></dl><h3>repair</h3><dl class=""><div><dt>Clone Brush</dt><dd>Copies one part of the picture to another. Right-click the source, then paint with the left button.<small>Brush settings, aligned or non-aligned, sample merged.</small></dd></div>
+<div><dt>Scratch Remover</dt><dd>Drag a box along a flaw. It is filled from the picture around it.<small>Width, square or pointed ends.</small></dd></div>
+<div><dt>Color Replacer</dt><dd>Paints the foreground colour over the background colour only.<small>Brush settings, tolerance.</small></dd></div>
+<div><dt>Retouch</dt><dd>Changes what is under the brush.<small>Lighten, darken, soften, sharpen, emboss, smudge, push, dodge, burn; saturation, lightness, hue and opacity up or down; saturation, lightness, hue or colour to target.</small></dd></div></dl></div><div><h3>select</h3><dl class=""><div><dt>Selection</dt><dd>Drag a shape.<small>Rectangle, square, rounded rectangle, rounded square, ellipse, circle. Feather, antialias.</small></dd></div>
+<div><dt>Freehand</dt><dd>Draw the outline yourself.<small>Freehand, point to point, or smart edge, which follows edges in the picture. Feather, smoothing, antialias.</small></dd></div>
+<div><dt>Magic Wand</dt><dd>Click to select similar colours.<small>Match by RGB, hue, brightness or none; tolerance, feather, sample merged.</small></dd></div></dl><h3>move and measure</h3><dl class=""><div><dt>Arrow</dt><dd>Scrolls the image, and picks an image window.</dd></div>
+<div><dt>Zoom</dt><dd>Left-click to zoom in, right-click to zoom out.</dd></div>
+<div><dt>Deform</dt><dd>Rotate, resize, skew or distort a layer or floating selection by its handles.<small>Resize type: smart, bilinear, bicubic, Lanczos, pixel.</small></dd></div>
+<div><dt>Crop</dt><dd>Drag an area, then double-click inside it.<small>Exact edges, or snap to the selection or to the opaque area.</small></dd></div>
+<div><dt>Mover</dt><dd>Moves the selected area or layer.</dd></div>
+<div><dt>Dropper</dt><dd>Left-click picks the foreground colour, right-click the background.<small>Sample from 1x1 up to 11x11 pixels, sample merged.</small></dd></div></dl><h3>draw</h3><dl class=""><div><dt>Draw</dt><dd>Lines and curves.<small>Single line, bezier curve, freehand line, point to point line. Width, line style, join, close path, antialias, create as vector.</small></dd></div>
+<div><dt>Preset Shapes</dt><dd>Ready-made shapes. Hold Ctrl or Shift to keep the box square.<small>Shape, retain style, enable stroke, line width and style, antialias, create as vector.</small></dd></div>
+<div><dt>Text</dt><dd>Click on the image, then type.<small>Create as vector, selection or floating; antialias.</small></dd></div>
+<div><dt>Object Selector</dt><dd>Choose, move, resize, rotate and edit vector objects.<small>Node Edit, Properties, Edit Text.</small></dd></div>
+<div><dt>Skin Object</dt><dd>Places stretchable buttons, panels and frames on a skin layer.<small>Borders, edges and centre.</small></dd></div></dl></div></div><p><b>Sample merged</b> means the tool looks at the whole picture, not only the current layer. <b>Step</b> is the distance between dabs. <b>Density</b> is how much of each dab is filled.</p>
+</div></section>
+<section class="band greyb" id="styles"><div class="in"><h2>colours and styles</h2><div class="cols"><div><h3>pick a colour</h3><p>Click the rainbow panel with the left button for the foreground, the right button for the background. Right-click a swatch for your recent colours.</p>
+</div><div><h3>the Color dialog</h3><p>Choose from basic and custom colours, or set red, green, blue, hue, saturation, lightness or an HTML code.</p>
+</div><div><h3>swap</h3><p>The arrows between the boxes exchange foreground and background.</p>
+</div><div><h3>four kinds of style</h3><p>Click the corner triangle of a style box to choose a solid colour, a gradient, a pattern, or null, which paints nothing.</p>
+</div><div><h3>gradients</h3><p>Linear, rectangular, sunburst or radial. Set the angle, centre and repeats, or invert it.</p>
+</div><div><h3>patterns</h3><p>Paint with a picture that repeats. Set its scale and angle.</p>
+</div><div><h3>textures</h3><p>Add grain or relief to any paint, with its own strength, scale and angle.</p>
+</div><div><h3>the Gradient Editor</h3><p>Add colour and opacity stops, using fixed colours or the current foreground and background. Imports GIMP <code>.ggr</code>, Paint Shop Pro <code>.jgd</code> and Photoshop 5 <code>.grd</code> files, and exports <code>.ggr</code>.</p>
+</div></div></div></section>
+<section class="band " id="select"><div class="in"><div class="two "><div><h2>selections</h2><p>A selection limits painting and effects to one area. Make one with the Selection, Freehand or Magic Wand tool, then refine it here.</p>
+</div><div><dl class=""><div><dt>Select All, None, Invert</dt><dd>Everything, nothing, or whatever wasn't selected.</dd></div>
+<div><dt>Hide Marquee</dt><dd>Hides the moving outline; the selection stays.</dd></div>
+<div><dt>Float, Defloat</dt><dd>Lifts the area so you can move it freely, and puts it back. Parts outside the image are kept while it floats.</dd></div>
+<div><dt>Promote To Layer</dt><dd>Turns the area into a layer of its own.</dd></div>
+<div><dt>Contract, Expand</dt><dd>Shrinks or grows the edge by a number of pixels.</dd></div>
+<div><dt>Feather</dt><dd>Softens the edge.</dd></div>
+<div><dt>Grow Selection</dt><dd>Spreads into neighbouring pixels of a similar colour.</dd></div>
+<div><dt>Select Similar</dt><dd>Adds similar colours from the whole image.</dd></div>
+<div><dt>Defringe</dt><dd>Cleans leftover colour from the edge of a cut-out.</dd></div>
+<div><dt>Remove Black or White Matte</dt><dd>Cleans the dark or light rim of something cut from a black or white background.</dd></div></dl></div></div></div></section>
+<section class="band " id="layers"><div class="in"><div class="two  top"><div class="art"><svg viewBox="0 0 600 640" role="img" aria-label="Four overlapping circles, their colours mixing where they cross">
+      <circle class="m" cx="300" cy="220" r="205" fill="#9b7bb0"/><circle class="m" cx="215" cy="310" r="205" fill="#cf3a2b"/>
+      <circle class="m" cx="385" cy="310" r="205" fill="#6fbbd6"/><circle class="m" cx="300" cy="405" r="205" fill="#9ab93f"/>
+    </svg></div><div><h2>layers</h2><p>A picture is a stack of layers, like sheets of film. Paint, move or remove one without changing the rest.</p>
+<p>In the Layer palette you can rename a layer, show or hide it, drag its opacity, choose its blend mode and lock its transparency. Drag rows to reorder them. Vector and skin layers fold open to show their objects.</p>
+<p>Layer Properties also has the group, the mask settings and Blend Ranges, which limit a layer to certain tones.</p>
+</div></div><div class="two "><div><h3>kinds of layer</h3><dl class=""><div><dt>Raster</dt><dd>Pixels, for painting and photos.</dd></div>
+<div><dt>Vector</dt><dd>Shapes, lines and text that stay sharp and editable.</dd></div>
+<div><dt>HTML</dt><dd>A page written in HTML and CSS.</dd></div>
+<div><dt>Shader</dt><dd>A picture computed by GLSL code.</dd></div>
+<div><dt>Skin</dt><dd>Stretchable buttons, panels and frames.</dd></div>
+<div><dt>Adjustment</dt><dd>Changes the colours of everything below, without altering it.</dd></div></dl><h3>arrange and merge</h3><dl class=""><div><dt>Arrange</dt><dd>Bring to top, move up, move down, send to bottom.</dd></div>
+<div><dt>View</dt><dd>Show all layers, none, or only the current one.</dd></div>
+<div><dt>Merge Visible</dt><dd>Joins the layers you can see.</dd></div>
+<div><dt>Merge All</dt><dd>Flattens everything into one layer.</dd></div>
+<div><dt>Merge With</dt><dd>Combines two layers as shapes: union, difference, intersection, exclusion or division.</dd></div>
+<div><dt>Matting</dt><dd>Removes a black or white matte.</dd></div>
+<div><dt>Convert to Raster Layer</dt><dd>Turns a vector, HTML, shader or skin layer into pixels.</dd></div></dl></div><div><h3>adjustment layers</h3><p>Brightness/contrast, channel mixer, color balance, curves, hue/saturation/lightness, invert, levels, posterize and threshold.</p>
+<h3>blend modes</h3><dl class=""><div><dt>Normal, Dissolve</dt><dd>Covers what is below, smoothly or as scattered pixels.</dd></div>
+<div><dt>Darken, Multiply, Burn</dt><dd>Darken in different ways. Multiply is the choice for shadows.</dd></div>
+<div><dt>Lighten, Screen, Dodge</dt><dd>Lighten in different ways. Screen suits glows and light.</dd></div>
+<div><dt>Overlay, Hard Light, Soft Light</dt><dd>Add contrast.</dd></div>
+<div><dt>Difference, Exclusion</dt><dd>Show how two layers differ.</dd></div>
+<div><dt>Hue, Saturation, Color, Luminance</dt><dd>Take only that quality from the layer.</dd></div>
+<div><dt>Grain Extract</dt><dd>Pulls out the layer's texture.</dd></div></dl><h3>masks</h3><p>A mask hides parts of a layer without erasing them. Make one from an open image, using its brightness, its opacity or any non-zero value. Choose Masks, Edit (Ctrl+K) to paint on it: white shows, black hides, grey is in between. Invert it, switch it off, or merge it into the layer for good.</p>
+</div></div></div></section>
+<section class="band greyb" id="vectors"><div class="in"><h2>vectors and text</h2><div class="two "><div><h3>shapes and lines</h3><p>Shapes, lines and text can be drawn as vector objects. They are kept as SVG, stay sharp at any size, and can be changed at any time.</p>
+<p>Choose one with the Object Selector or in the Layer palette. Drag its handles to resize it; hold Ctrl or Shift to keep its proportions. Drag a handle past the opposite side to turn it over. Shift rotates in steps of 15 degrees.</p>
+<h3>properties</h3><p>Vector Properties holds a shape's settings: name, stroke and fill (colour, gradient, pattern or none), stroke width, line style, join, visibility and antialias.</p>
+<h3>copy and import</h3><p>Copy and paste an object between layers, images and programs that read SVG. File, Import, SVG opens a drawing as a vector layer. You can also edit a vector layer's SVG code in the Editor.</p>
+</div><div><h3>node edit</h3><p>Choose Node Edit in Tool Options to change a shape's outline. Right-click the image for the node menu.</p>
+<ul><li>Drag nodes and their handles, or select several.</li><li>Make a node asymmetric, symmetric, a cusp or smooth.</li><li>Turn curves into lines and lines into curves.</li><li>Join, merge or break lines, close a contour, or reverse its direction.</li><li>Drawing Mode adds nodes: click for a corner, drag for a curve.</li></ul><h3>text</h3><p>Choose the Text tool and click on the image. Set the font, size, kerning and leading, bold, italic, underline or strikethrough, and left, centre or right alignment. The stroke and fill take a colour, gradient or pattern. Use Edit Text to change it later.</p>
+</div></div></div></section>
+<section class="band " id="colour"><div class="in"><div class="two flip top"><div class="art"><svg viewBox="0 0 600 600" role="img" aria-label="A yellow and a pink square overlapping in red">
+      <rect class="m" y="200" width="400" height="400" fill="#f6d63f"/><rect class="m" x="200" width="400" height="400" fill="#c22a80"/>
+    </svg></div><div><h2>colour correction</h2><p>These are in the Colors menu. Each dialog shows the picture before and after. <b>Proof</b> shows the change on the image itself, <b>Auto proof</b> keeps it up to date, and <b>Reset</b> returns to the defaults.</p>
+</div></div><div class="two "><div><dl class=""><div><dt>Brightness/Contrast</dt><dd>The quick fix for dull or dark pictures.</dd></div>
+<div><dt>Channel Mixer</dt><dd>Builds each colour channel from the others. Monochrome gives fine control over black and white.</dd></div>
+<div><dt>Color Balance</dt><dd>Shifts shadows, midtones or highlights towards a colour.</dd></div>
+<div><dt>Curves</dt><dd>Bends the tones freely, for all channels or one.</dd></div>
+<div><dt>Gamma Correction</dt><dd>Lightens or darkens midtones, linked or by channel.</dd></div>
+<div><dt>Highlight/Midtone/Shadow</dt><dd>Moves the three tone ranges apart or together.</dd></div>
+<div><dt>Hue/Saturation/Lightness</dt><dd>Changes all colours or one range, such as the reds. Colorize tints everything.</dd></div>
+<div><dt>Hue Map</dt><dd>Replaces each of ten hues with another.</dd></div>
+<div><dt>Levels</dt><dd>Sets the black, white and middle points.</dd></div></dl></div><div><dl class=""><div><dt>Red/Green/Blue</dt><dd>Adds or removes each colour by percentage.</dd></div>
+<div><dt>Threshold</dt><dd>Pure black and white.</dd></div>
+<div><dt>Colorize</dt><dd>One hue for the whole picture.</dd></div>
+<div><dt>Grey Scale</dt><dd>Removes the colour.</dd></div>
+<div><dt>Negative Image</dt><dd>Inverts the colours.</dd></div>
+<div><dt>Posterize</dt><dd>Few tones per channel, like a print.</dd></div>
+<div><dt>Solarize</dt><dd>Inverts only the bright tones.</dd></div>
+<div><dt>Equalize, Stretch</dt><dd>Spread the histogram for better contrast.</dd></div>
+<div><dt>Split Channel</dt><dd>Opens the RGB, HSL or CMYK channels as grey images.</dd></div>
+<div><dt>Count Colors Used</dt><dd>Counts the different colours.</dd></div></dl></div></div><h3>fewer colours and palettes</h3><dl class=""><div><dt>Decrease Color Depth</dt><dd>To 2, 16, 256, 32K, 64K or any number of colours from 2 to 256. Choose an optimized or web-safe palette, and nearest colour, ordered dither or error diffusion.</dd></div>
+<div><dt>Dither to Palette</dt><dd>Redraws the picture in the colours of a chosen palette.<small>No dither, Floyd-Steinberg, Jarvis-Judice-Ninke, Stucki, Burkes, Sierra, Sierra Lite, Atkinson or ordered. Strength, serpentine.</small></dd></div>
+<div><dt>Edit Palette</dt><dd>Changes the colours of a 256-colour image, sorted by order, luminance or hue.</dd></div>
+<div><dt>Load, Save Palette</dt><dd>GIMP <code>.gpl</code> and Jasc <code>.pal</code> files.</dd></div>
+<div><dt>Increase Color Depth</dt><dd>Back to 16 million colours, which layers and most effects need.</dd></div></dl></div></section>
+<section class="band " id="effects"><div class="in"><div class="two  top"><div class="art"><svg viewBox="0 0 640 420" role="img" aria-label="Two thick rings, teal and pink, overlapping in purple">
+        <g fill="none" stroke-width="104"><circle class="m" cx="235" cy="210" r="150" stroke="#43a096"/><circle class="m" cx="405" cy="210" r="150" stroke="#e02f8d"/></g>
+      </svg></div><div><h2>effects</h2><p>All in the Effects menu. Most open a dialog with a preview: drag it to move, turn the wheel to zoom. <b>Proof</b> tries the effect on the image, <b>Auto proof</b> keeps it showing.</p>
+<p>With a selection, an effect changes only that area. The 3D and glow effects follow the shape of what is on the layer, so they work best on text or a cut-out on its own layer.</p>
+</div></div><p class="find"><label for="q">Find an effect</label><input id="q" type="search" autocomplete="off"></p>
+<p id="none" hidden>No effect matches.</p>
+<div class="fx"><div class="g"><h3>blur</h3><dl class=""><div><dt>Average</dt><dd>Evens out each pixel with its neighbours.<small>Filter aperture</small></dd></div>
+<div><dt>Blur, Blur More</dt><dd>Softens in one step.</dd></div>
+<div><dt>Gaussian Blur</dt><dd>Smooth, natural blur.<small>Radius</small></dd></div>
+<div><dt>Motion Blur</dt><dd>Blurs along one direction, like movement.<small>Angle, intensity</small></dd></div>
+<div><dt>Soften, Soften More</dt><dd>Takes the edge off gently.</dd></div></dl></div><div class="g"><h3>sharpen</h3><dl class=""><div><dt>Sharpen, Sharpen More</dt><dd>Sharpens in one step.</dd></div>
+<div><dt>Unsharp Mask</dt><dd>The usual choice for photos.<small>Radius, strength, clipping, reduce halos</small></dd></div>
+<div><dt>Smart Sharpen</dt><dd>Sharpens soft areas more than strong edges, so there are no halos.<small>Amount</small></dd></div>
+<div><dt>Deblur</dt><dd>Recovers detail from a slightly blurred picture.<small>Radius, iterations</small></dd></div></dl></div><div class="g"><h3>edge</h3><dl class=""><div><dt>Dilate, Erode</dt><dd>Spreads the light or the dark areas.</dd></div>
+<div><dt>Enhance, Enhance More</dt><dd>Strengthens edges.</dd></div>
+<div><dt>Find All, Horizontal, Vertical</dt><dd>Shows only the edges.</dd></div>
+<div><dt>Trace Contour</dt><dd>Draws thin outlines around shapes.</dd></div></dl></div><div class="g"><h3>noise</h3><dl class=""><div><dt>Add</dt><dd>Adds random specks.<small>Noise, random or uniform</small></dd></div>
+<div><dt>Film Grain</dt><dd>Grain like photographic film.<small>Amount, grain size, roughness, monochrome</small></dd></div>
+<div><dt>Despeckle</dt><dd>Removes tiny specks.</dd></div>
+<div><dt>Median Filter</dt><dd>Removes noise by taking the middle value.<small>Filter aperture</small></dd></div>
+<div><dt>Salt And Pepper Filter</dt><dd>Removes black and white specks.<small>Speck size, sensitivity, include smaller specks, aggressive</small></dd></div>
+<div><dt>Edge Preserving Smooth</dt><dd>Smooths flat areas and keeps edges.<small>Amount</small></dd></div>
+<div><dt>Texture Preserving Smooth</dt><dd>Smooths noise and keeps texture.<small>Amount</small></dd></div>
+<div><dt>Reduce Color Noise</dt><dd>Removes coloured blotches from photos.<small>Amount</small></dd></div></dl></div><div class="g"><h3>enhance photo</h3><dl class=""><div><dt>Automatic Color Balance</dt><dd>Corrects the colour of the light.<small>Strength, temperature, remove color cast</small></dd></div>
+<div><dt>Automatic Contrast Enhancement</dt><dd>Fixes flat or harsh pictures.<small>Bias, strength, appearance</small></dd></div>
+<div><dt>Automatic Saturation Enhancement</dt><dd>Makes colours richer or calmer.<small>Bias, strength, skintones present</small></dd></div>
+<div><dt>Clarify</dt><dd>Brings out depth and detail.<small>Strength</small></dd></div>
+<div><dt>Fade Correction</dt><dd>Restores faded prints.<small>Amount</small></dd></div>
+<div><dt>Deinterlace</dt><dd>Repairs video frames.<small>Keep odd or even lines</small></dd></div>
+<div><dt>JPEG Artifact Removal</dt><dd>Removes blocks and smears left by JPEG.<small>Strength, crispness</small></dd></div>
+<div><dt>Moiré Pattern Removal</dt><dd>Removes patterns from scanned prints.<small>Fine details, remove bands</small></dd></div>
+<div><dt>Automatic Small Scratch Removal</dt><dd>Hides fine scratches.<small>Contrast limits, strength, dark or light scratches</small></dd></div></dl></div><div class="g"><h3>3d</h3><dl class=""><div><dt>Buttonize</dt><dd>Turns the picture into a button.<small>Height, width, opacity, solid or transparent edge</small></dd></div>
+<div><dt>Chisel</dt><dd>A carved border around a selection.<small>Size, transparent or background colour</small></dd></div>
+<div><dt>Cutout</dt><dd>Makes the area look cut out of the page.<small>Offset, opacity, blur, shadow and interior colour</small></dd></div>
+<div><dt>Drop Shadow</dt><dd>A shadow behind the shape.<small>Offset, opacity, blur, colour</small></dd></div>
+<div><dt>Perspective Shadow</dt><dd>A shadow on the floor or a wall, or a reflection. Drag its box to shape it.<small>9 presets, blur, perspective blur, fade out, direction, distance, colour</small></dd></div>
+<div><dt>Inner Bevel, Outer Bevel</dt><dd>A raised edge inside or outside the shape.<small>Bevel shape, width, smoothness, depth, shininess, light; save your own presets</small></dd></div>
+<div><dt>Bevel Advanced</dt><dd>A bevel with a profile you draw.<small>Width, height, round corners, 11 profiles, pits, lumps or rough surface, lighting</small></dd></div>
+<div><dt>Glass</dt><dd>A shiny coating that bends what is under it.<small>10 presets, bevel, tint, refraction, caustic glow, reflections, shadow</small></dd></div>
+<div><dt>Extrude</dt><dd>Pushes the shape out into a solid.<small>7 presets, direction, depth, taper, side colours, lighting</small></dd></div>
+<div><dt>Load 3D Object</dt><dd>Places a 3D model in the picture. See "make your own".</dd></div></dl></div><div class="g"><h3>artistic</h3><dl class=""><div><dt>Aged Newspaper</dt><dd>Yellows the picture.<small>Amount</small></dd></div>
+<div><dt>Sepia</dt><dd>An old brown photo.<small>Amount</small></dd></div>
+<div><dt>Black Pencil, Charcoal</dt><dd>Dark drawings on paper.<small>Detail, opacity</small></dd></div>
+<div><dt>Colored Chalk, Colored Pencil</dt><dd>Drawings that keep the colours.<small>Detail, opacity</small></dd></div>
+<div><dt>Pencil</dt><dd>Pencil lines on coloured paper.<small>Luminance, blur, colour, intensity</small></dd></div>
+<div><dt>Brush Strokes</dt><dd>Paints the picture with visible strokes.<small>Length, density, bristles, width, opacity, softness, light</small></dd></div>
+<div><dt>Chrome</dt><dd>Polished metal.<small>Flaws, brightness, colour</small></dd></div>
+<div><dt>Colored Foil, Enamel</dt><dd>Shiny relief.<small>Blur, detail, colour, angle</small></dd></div>
+<div><dt>Colored Edges, Glowing Edges, Neon Glow</dt><dd>Makes the edges stand out in colour or light.<small>Intensity, detail or sharpness</small></dd></div>
+<div><dt>Contours</dt><dd>Lines around areas of the same tone.<small>Luminance, blur, detail, intensity, colour</small></dd></div>
+<div><dt>Topography</dt><dd>Steps like a layered map.<small>Width, density, light</small></dd></div>
+<div><dt>Hot Wax Coating</dt><dd>Covers the picture in the foreground colour, like wax.</dd></div></dl></div><div class="g"><h3>geometric</h3><dl class=""><div><dt>Circle, Pentagon</dt><dd>Bends the picture into that shape.</dd></div>
+<div><dt>Cylinder</dt><dd>Wraps it around a cylinder, horizontal or vertical.<small>Effect</small></dd></div>
+<div><dt>Perspective</dt><dd>Tilts it away, horizontal or vertical.<small>Difference</small></dd></div>
+<div><dt>Pinch, Punch</dt><dd>Squeezes the middle in or pushes it out.<small>Effect</small></dd></div>
+<div><dt>Skew</dt><dd>Slants it.<small>Horizontal, vertical</small></dd></div>
+<div><dt>Twirl</dt><dd>Spins the middle.<small>Degrees</small></dd></div>
+<div><dt>Warp</dt><dd>Magnifies one spot.<small>Centre, size, strength</small></dd></div>
+<div><dt>Ripple</dt><dd>Rings, like a stone in water.<small>Amplitude, wavelength, centre</small></dd></div>
+<div><dt>Wave</dt><dd>Wavy rows and columns.<small>Amplitude and wavelength, both ways</small></dd></div>
+<div><dt>CurlyQs</dt><dd>Rows of small curls.<small>Columns, rows, size, strength, direction</small></dd></div>
+<div><dt>Spiky Halo</dt><dd>Rays around the picture.<small>Centre, radius, amplitude, frequency</small></dd></div>
+<div><dt>Page Curl</dt><dd>Lifts a corner like paper.<small>Corner, position, radius, colours</small></dd></div>
+<div><dt>Pixelate</dt><dd>Large square blocks.<small>Block width and height</small></dd></div>
+<div><dt>Wind</dt><dd>Streaks blown to one side.<small>Strength, direction</small></dd></div></dl></div><div class="g"><h3>illumination</h3><dl class=""><div><dt>Lights</dt><dd>Up to five spotlights.<small>Presets, darkness; each light's colour, intensity, direction, cone and position</small></dd></div>
+<div><dt>Sunburst</dt><dd>A bright light with rays.<small>Presets, colour, rays, spot, circle</small></dd></div>
+<div><dt>Gradient Glow</dt><dd>A glow in several colours around or inside a shape.<small>12 presets, type, radius, blend mode, gradient stops, distortion</small></dd></div>
+<div><dt>Smoke</dt><dd>Smoke rising from the shape.<small>10 presets, wispy or billowing, length, waver, soot, light</small></dd></div>
+<div><dt>Cloud Generator</dt><dd>Clouds with depth.<small>Count, puffs, size, perspective, puff image, seed</small></dd></div>
+<div><dt>Landscape Generator</dt><dd>An alien landscape.<small>Seed; stars, suns, meteors and mountains on or off</small></dd></div></dl></div><div class="g"><h3>reflection</h3><dl class=""><div><dt>Feedback</dt><dd>A picture within a picture.<small>Opacity, intensity, centre, elliptical</small></dd></div>
+<div><dt>Kaleidoscope</dt><dd>Mirrored petals.<small>Image sector, petals, orbits, radial suction</small></dd></div>
+<div><dt>Pattern</dt><dd>A seamless repeat of one part.<small>Image sector, columns, rows, shift</small></dd></div>
+<div><dt>Rotating Mirror</dt><dd>Mirrors the picture along a line.<small>Position, angle</small></dd></div></dl></div><div class="g"><h3>texture</h3><dl class=""><div><dt>Pattern Generator</dt><dd>Checkers, stripes, waves, dots, zigzag, grid, hexagons, bricks, rings, sunburst or houndstooth in your two colours.<small>Size, rotate</small></dd></div>
+<div><dt>Plaid Generator</dt><dd>A woven tartan of up to six colours.<small>Thread, density, colours, random colors, twill, seed</small></dd></div>
+<div><dt>Wood</dt><dd>Sawn wood, plain or laminate.<small>18 presets, rings, colours, knots, grain, boards</small></dd></div>
+<div><dt>Texture, Sculpture</dt><dd>Presses a texture or a pattern into the picture.<small>Size, smoothness, depth, shininess, light</small></dd></div>
+<div><dt>Tiles</dt><dd>Square, hexagonal or triangular tiles.<small>Shape, size, border, light</small></dd></div>
+<div><dt>Mosaic - Antique, Mosaic - Glass</dt><dd>Small tiles with grout.<small>Columns, rows, grout; glass curvature</small></dd></div>
+<div><dt>Blinds</dt><dd>Slats across the picture.<small>Width, opacity, colour, direction</small></dd></div>
+<div><dt>Emboss</dt><dd>Grey relief.</dd></div>
+<div><dt>Weave</dt><dd>Woven strands.<small>Gap size, width, opacity, colours</small></dd></div>
+<div><dt>Straw-wall, Fur</dt><dd>Covered in straw or hair.<small>Density, length, transparency</small></dd></div>
+<div><dt>Fine Leather, Rough Leather</dt><dd>Leather surfaces.<small>Colour, angle, furrows or contrast</small></dd></div>
+<div><dt>Polished Stone, Sandstone, Soft Plastic</dt><dd>Carved surfaces with light.<small>Blur, detail, light angle and colour</small></dd></div></dl></div><div class="g"><h3>more</h3><dl class=""><div><dt>QR Code</dt><dd>Turns text or a link into a QR code.<small>Error correction, size, border, colours, transparent background</small></dd></div>
+<div><dt>User Defined</dt><dd>Your own effect in GLSL. See "make your own".</dd></div></dl></div></div></div></section>
+<section class="band orange" id="make"><div class="in"><div class="two  top"><div class="art"><svg viewBox="0 0 600 600" role="img" aria-label="Interlocking teal and pale diamonds">
+      <g transform="rotate(45 300 300)" fill="none" stroke-width="76">
+        <rect class="m" x="120" y="120" width="230" height="230" stroke="#43a096"/><rect x="250" y="250" width="230" height="230" stroke="#dfe3d8"/>
+        <path class="m" d="M350 212V388" stroke="#43a096"/>
+      </g>
+    </svg></div><div><h2>make your own</h2><p>Pictur can be extended with a few lines of code, and it can build animations, 3D pictures and interface parts.</p>
+</div></div><div class="two "><div><h3>an effect</h3><p>Choose Effects, User Defined. Start from one of the examples: template, negative, sepia, emboss, sharpen, pixelate, wave, scanlines, chromatic shift, vignette, duotone or edges. Change the code, press Proof, and use Save As to keep it.</p>
+<p>Your function gets each pixel's colour and returns the new one. Values run from 0 to 1.</p>
+<pre>// uParam1: Strength = 50
+vec4 effect(vec4 color, vec2 pos, vec2 uv)
+{
+    float d = distance(uv, vec2(0.5));
+    return vec4(color.rgb * (1.0 - d * uParam1), color.a);
+}</pre><dl class=""><div><dt>pos, uv</dt><dd>The pixel's place, in pixels and from 0 to 1.</dd></div>
+<div><dt>pixelAt(x, y)</dt><dd>The colour anywhere in the image.</dd></div>
+<div><dt>around(dx, dy)</dt><dd>The colour that many pixels away.</dd></div>
+<div><dt>uParam1 to uParam4</dt><dd>Four sliders. A comment line names one and sets its start.</dd></div>
+<div><dt>uForeground, uBackground</dt><dd>Your two colours.</dd></div>
+<div><dt>uResolution</dt><dd>The image's size.</dd></div></dl><h3>a shader layer</h3><p>Choose Layers, New Shader Layer. Write a <code>mainImage</code> function as on Shadertoy, in GLSL ES 3.00. <code>iResolution</code> holds the size. It is a still picture, so <code>iTime</code> is 0.</p>
+<pre>void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    fragColor = vec4(uv, 0.6, 1.0);
+}</pre></div><div><h3>an animated gif</h3><ol><li>Put each frame on its own layer.</li><li>Choose File, Export, GIF Animation. The preview plays.</li><li>Set the order, and whether each layer is a frame or the layers build up.</li><li>Set the delay, a longer last frame, ping-pong, and how often it plays.</li><li>Choose a transparent or coloured background, the palette and the dithering.</li></ol><p>To give one frame its own time, add it to the layer's name, such as <code>Blink (250ms)</code>.</p>
+<h3>a 3d picture</h3><p>Effects, 3D Effects, Load 3D Object draws a Wavefront <code>.obj</code> model, with its <code>.mtl</code> materials, onto the layer. Drag the preview to turn it, and drag with the right button to move the light. Shade it smooth, flat, toon, clay or wireframe, with an outline if you like. Trees, rocks, chests, basic shapes and more are included.</p>
+<h3>an html layer</h3><p>Choose Layers, New HTML Layer and write HTML and CSS in the Editor. The page is the size of the image. Scripts, canvas and CSS grid don't work.</p>
+<h3>a skin layer</h3><p>Skin objects are pictures cut into nine parts: the corners keep their size while the edges and centre fill the rest. They suit buttons, panels and frames.</p>
+<ol><li>Choose Layers, New Skin Layer, then the Skin Object tool.</li><li>Paste a picture, or take it from the selection.</li><li>Drag the guides to mark the borders. Edges tile, stretch or round; the centre tiles, stretches or hides.</li><li>Choose Add, then resize it by its handles.</li></ol><p>Save and load them as <code>.skin</code> files.</p>
+<h3>a picture tube</h3><p>Pictur reads its own <code>.tube</code> files and GIMP <code>.gih</code> image hoses, and imports Paint Shop Pro 6 and 7 <code>.tub</code> files from the Picture Tube options.</p>
+</div></div></div></section>
+<section class="band " id="files"><div class="in"><div class="two flip top"><div class="art"><svg viewBox="0 0 600 600" role="img" aria-label="Flat blocks of blue, green, pink, red and yellow around a pale square">
+      <path d="M0 0H150V150H0z" fill="#2c2580"/><path d="M150 0H600L450 150H150z" fill="#3f9fcb"/><path d="M600 0V450H450V150z" fill="#33874a"/>
+      <path d="M0 150H150V450L0 600z" fill="#c02679"/><path d="M150 450H450V600H0z" fill="#bb2a28"/><path d="M450 150V450H150z" fill="#d6b83c"/><path d="M450 450H600V600H450z" fill="#2b2930"/>
+    </svg></div><div><h2>files</h2><p>Save your work as <code>.pictur</code>. It is the only format that keeps every layer editable: the others store one flat picture. It is an ordinary ZIP archive, so other programs can read what is inside.</p>
+</div></div><p><a href="docs/pictur-file-format.txt">How a .pictur file is built</a></p>
+<div class="scroll"><table><thead><tr><th>format</th><th>open</th><th>save</th><th>notes</th></tr></thead><tbody><tr><td>Pictur .pictur</td><td>yes</td><td>yes</td><td>Keeps layers, masks and vectors</td></tr><tr><td>PNG</td><td>yes</td><td>yes</td><td>Lossless, with transparency</td></tr><tr><td>JPEG</td><td>yes</td><td>yes</td><td>Small files for photos; quality is in the settings file</td></tr><tr><td>JPEG XL .jxl</td><td>yes</td><td>yes</td><td>Lossless unless you change its quality</td></tr><tr><td>BMP, TGA</td><td>yes</td><td>yes</td><td></td></tr><tr><td>GIF</td><td>yes</td><td>animation</td><td>Use File, Export, GIF Animation</td></tr><tr><td>SVG</td><td>import</td><td></td><td>As a vector layer you can edit</td></tr><tr><td>WebP, PSD, PNM, HDR</td><td>yes</td><td></td><td></td></tr><tr><td>Amiga IFF, ILBM, LBM</td><td>yes</td><td></td><td></td></tr><tr><td>Amiga icons .info</td><td>yes</td><td></td><td></td></tr></tbody></table></div><div class="two "><div><h3>your own resources</h3><p>Put files in these folders inside <code>~/.config/pictur</code> (on Windows <code>%APPDATA%\Pictur</code>) and they appear beside Pictur's own. If two have the same name, yours is used.</p>
+<ul><li><code>fonts</code>, <code>shapes</code>, <code>tubes</code>, <code>objs</code></li><li><code>patterns</code>, <code>textures</code>, <code>gradients</code>, <code>palettes</code></li><li><code>clouds</code> for the Cloud Generator, <code>reflections</code> for Glass</li></ul></div><div><h3>the settings file</h3><p>Edit <code>pictur.conf</code> in the same folder and restart Pictur. Delete the file to get the defaults back.</p>
+<dl class=""><div><dt>undo_levels</dt><dd>Undo steps for each image (64).</dd></div>
+<div><dt>jpeg_quality</dt><dd>1 to 100 (90).</dd></div>
+<div><dt>jxl_quality</dt><dd>100 is lossless (100).</dd></div>
+<div><dt>jxl_effort</dt><dd>1 is fastest, 9 makes the smallest files (3).</dd></div>
+<div><dt>start_dir</dt><dd>Where the Open dialog starts.</dd></div>
+<div><dt>font_dir</dt><dd>Folders with fonts for the Text tool.</dd></div>
+<div><dt>smooth_zoom_out</dt><dd>Smooth or sharp pixels when zoomed out.</dd></div>
+<div><dt>tooltip_delay</dt><dd>Seconds before a tip appears (0.5).</dd></div></dl></div></div></div></section>
+<section class="band greyb" id="keys"><div class="in"><h2>keys</h2><dl class="keys"><div><dt>New image</dt><dd>Ctrl+N</dd></div>
+<div><dt>Open</dt><dd>Ctrl+O</dd></div>
+<div><dt>Save</dt><dd>Ctrl+S</dd></div>
+<div><dt>Save As</dt><dd>F12</dd></div>
+<div><dt>Save Copy As</dt><dd>Ctrl+F12</dd></div>
+<div><dt>Undo</dt><dd>Ctrl+Z</dd></div>
+<div><dt>Redo</dt><dd>Ctrl+Alt+Z</dd></div>
+<div><dt>Cut</dt><dd>Ctrl+X</dd></div>
+<div><dt>Copy</dt><dd>Ctrl+C</dd></div>
+<div><dt>Copy Merged</dt><dd>Shift+Ctrl+C</dd></div>
+<div><dt>Paste as new image</dt><dd>Ctrl+V</dd></div>
+<div><dt>Paste as new layer</dt><dd>Ctrl+L</dd></div>
+<div><dt>Paste as new selection</dt><dd>Ctrl+E</dd></div>
+<div><dt>Paste as transparent selection</dt><dd>Shift+Ctrl+E</dd></div>
+<div><dt>Paste into selection</dt><dd>Shift+Ctrl+L</dd></div>
+<div><dt>Clear</dt><dd>Del</dd></div>
+<div><dt>Select All</dt><dd>Ctrl+A</dd></div>
+<div><dt>Select None</dt><dd>Ctrl+D</dd></div>
+<div><dt>Invert selection</dt><dd>Shift+Ctrl+I</dd></div>
+<div><dt>Hide Marquee</dt><dd>Shift+Ctrl+M</dd></div>
+<div><dt>Float</dt><dd>Ctrl+F</dd></div>
+<div><dt>Defloat</dt><dd>Shift+Ctrl+F</dd></div>
+<div><dt>Promote selection to layer</dt><dd>Shift+Ctrl+P</dd></div>
+<div><dt>Edit mask</dt><dd>Ctrl+K</dd></div>
+<div><dt>Invert mask</dt><dd>Shift+K</dd></div>
+<div><dt>Flip</dt><dd>Ctrl+I</dd></div>
+<div><dt>Mirror</dt><dd>Ctrl+M</dd></div>
+<div><dt>Rotate</dt><dd>Ctrl+R</dd></div>
+<div><dt>Crop to Selection</dt><dd>Shift+R</dd></div>
+<div><dt>Resize</dt><dd>Shift+S</dd></div>
+<div><dt>Image Information</dt><dd>Shift+I</dd></div>
+<div><dt>Colorize</dt><dd>Shift+L</dd></div>
+<div><dt>Posterize</dt><dd>Shift+Z</dd></div>
+<div><dt>Edit Palette</dt><dd>Shift+P</dd></div>
+<div><dt>Load Palette</dt><dd>Shift+O</dd></div>
+<div><dt>Full Screen Edit</dt><dd>Shift+A</dd></div>
+<div><dt>Full Screen Preview</dt><dd>Shift+Ctrl+A</dd></div>
+<div><dt>Normal Viewing (1:1)</dt><dd>Ctrl+Alt+N</dd></div>
+<div><dt>Rulers</dt><dd>Ctrl+Alt+R</dd></div>
+<div><dt>Grid</dt><dd>Ctrl+Alt+G</dd></div>
+<div><dt>New window of the image</dt><dd>Shift+W</dd></div>
+<div><dt>Duplicate image</dt><dd>Shift+D</dd></div>
+<div><dt>Fit window to image</dt><dd>Ctrl+W</dd></div></dl><h3>while editing nodes</h3><dl class="keys"><div><dt>Drawing Mode</dt><dd>Ctrl+E</dd></div>
+<div><dt>Quit node editing</dt><dd>Ctrl+Q</dd></div>
+<div><dt>Select all nodes</dt><dd>Ctrl+A</dd></div>
+<div><dt>Select none</dt><dd>Ctrl+D</dd></div>
+<div><dt>Join</dt><dd>Ctrl+J</dd></div>
+<div><dt>Merge</dt><dd>Ctrl+M</dd></div>
+<div><dt>Break</dt><dd>Ctrl+K</dd></div>
+<div><dt>Close contour</dt><dd>Shift+Ctrl+C</dd></div>
+<div><dt>Reverse contour</dt><dd>Ctrl+R</dd></div>
+<div><dt>Reverse path</dt><dd>Shift+Ctrl+R</dd></div>
+<div><dt>Symmetric</dt><dd>Ctrl+S</dd></div>
+<div><dt>Asymmetric</dt><dd>Shift+Ctrl+S</dd></div>
+<div><dt>Cusp</dt><dd>Ctrl+X</dd></div>
+<div><dt>Smooth</dt><dd>Ctrl+T</dd></div>
+<div><dt>Convert to line</dt><dd>Ctrl+L</dd></div>
+<div><dt>Line before, after</dt><dd>Ctrl+B, Ctrl+F</dd></div>
+<div><dt>Curve before, after</dt><dd>Ctrl+1, Ctrl+2</dd></div></dl></div></section>
+<section class="band " id="assistant"><div class="in"><div class="two "><div><h2>draw with an assistant</h2><p>Pictur has an MCP server, so an AI assistant such as Claude can draw in the open image while you watch. Each thing it draws is one undo step.</p>
+<p>For Claude Code, save the text on the right as <code>.mcp.json</code> in the project folder. If Pictur isn't running, the assistant starts it. To use a Pictur you opened yourself, start it with <code>--remote</code>, or set <code>enabled = true</code> under <code>[remote]</code> in the settings file. It listens only on your own computer.</p>
+</div><div><pre>{
+  "mcpServers": {
+    "pictur": {
+      "command": "./build/pictur",
+      "args": ["--mcp"]
+    }
+  }
+}</pre><dl class=""><div><dt>info</dt><dd>What is open, and which tools there are.</dd></div>
+<div><dt>new_image</dt><dd>Opens a new image.</dd></div>
+<div><dt>paint_svg</dt><dd>Draws shapes and text.</dd></div>
+<div><dt>stroke</dt><dd>Drags one of Pictur's tools along points.</dd></div>
+<div><dt>tool_options</dt><dd>Changes a tool's settings.</dd></div>
+<div><dt>set_colors</dt><dd>Sets the two colours.</dd></div>
+<div><dt>snapshot</dt><dd>Looks at the picture.</dd></div>
+<div><dt>undo</dt><dd>Takes steps back, or forward again.</dd></div></dl></div></div></div></section>
+<section class="band dark" id="later"><div class="in"><div class="two "><div><h2>not yet</h2></div><div><p>Pictur is in beta. These are in the menus but don't work yet:</p>
+<ul><li><b>File:</b> browse, revert, delete, send, printing, batch conversion, workspaces, TWAIN scanning; exporting tubes and brushes; the JPEG, GIF and PNG optimizers; image slicer and mapper</li><li><b>Edit:</b> repeat and command history</li><li><b>Image:</b> arithmetic, borders, picture frames and watermarks</li><li><b>Colors:</b> combining channels and palette transparency</li><li><b>Effects:</b> red-eye removal and manual color correction</li><li><b>Selections and masks:</b> loading, saving, selecting a color range, and making a selection from a mask or vector object</li><li><b>Objects:</b> grouping, aligning, distributing, matching sizes, text on a path and text to curves</li><li><b>Help:</b> help topics, tutorials and tips</li></ul></div></div></div></section>
+</main>
+
+<footer class="band"><div class="in info">
+  <p>© 2026<br>Damir Sijakovic</p>
+  <p><a href="LICENSE">gpl version 3 only</a><br>no warranty</p>
+  <p>made with the work of others:<br><a href="THIRD_PARTY.md">credits</a></p>
+</div></footer>
+
+<script>
+{
+  // The dots: three inks, slightly out of register, shrinking to the right.
+  let s = '';
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 11; x++) {
+    const r = 29 - x * 2.3 - (4 - y) * 0.9, cx = 30 + x * 60, cy = 32 + y * 59, d = 5;
+    for (const [dx, dy, c] of [[0, -d, '#3f9fcb'], [-d, d, '#c02679'], [d, d, '#e3c038']])
+      s += `<circle class="m" cx="${cx + dx}" cy="${cy + dy}" r="${Math.max(r, 3).toFixed(1)}" fill="${c}"/>`;
+  }
+  document.getElementById('dots').innerHTML = s;
+  // Find an effect: only what matches stays, groups with nothing left go too.
+  const q = document.getElementById('q'), groups = [...document.querySelectorAll('.fx .g')];
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    let any = false;
+    for (const g of groups) {
+      const all = g.querySelector('h3').textContent.includes(t);
+      let some = false;
+      for (const r of g.querySelectorAll('dl>div')) { r.hidden = !(all || r.textContent.toLowerCase().includes(t)); some ||= !r.hidden; }
+      g.hidden = !some; any ||= some;
+    }
+    document.getElementById('none').hidden = any;
+  });
+}
+</script>
+</body>
+</html>
