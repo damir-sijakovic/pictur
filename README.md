@@ -1,5 +1,11 @@
 # Pictur
 
+<p align="center">
+<a href="https://www.youtube.com/watch?v=PfJHK65kI8s"><img src="https://img.youtube.com/vi/PfJHK65kI8s/hqdefault.jpg" alt="Pictur video 1" width="32%"></a>
+<a href="https://www.youtube.com/watch?v=HRDIqA3_Xo4"><img src="https://img.youtube.com/vi/HRDIqA3_Xo4/hqdefault.jpg" alt="Pictur video 2" width="32%"></a>
+<a href="https://www.youtube.com/watch?v=vmDEwq9gyO8"><img src="https://img.youtube.com/vi/vmDEwq9gyO8/hqdefault.jpg" alt="Pictur video 3" width="32%"></a>
+</p>
+
 A retro image editor for Linux and Windows, inspired by Paint Shop Pro 7. It has the classic Windows look, with
 layers, vector drawing and a large set of effects.
 
