@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Selection masks: one byte per pixel, 0 = not selected, 255 = fully selected.
 

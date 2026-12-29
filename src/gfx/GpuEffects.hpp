@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects on the GPU (OpenGL ES 3): the picture is uploaded, run through fragment shaders and read back. Shaders are
 // compiled once; textures and half-float render targets are kept between runs (made again when the size changes).

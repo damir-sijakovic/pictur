@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Applies Retouch dabs to an image, to compare with Paint Shop Pro 7 screenshots.
 // usage: retouch_check in.png out.png mode opacity size hardness shape x,y [x,y ...]
 //   points prefixed with '+' start a new stroke; others continue it (drag)

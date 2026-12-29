@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > 3D Effects > Perspective Shadow: the shape (the selection, or the layer's own pixels) casts a shadow. Its
 // box is mapped onto a four-cornered shape (a projective transform, Heckbert 1989): kept a rectangle it is a drop

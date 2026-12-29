@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Illumination Effects > Gradient Glow: a glow coloured by a gradient around the shape (the selection, or
 // the layer's own pixels): outward from its edge, inward, or both ways across it. The gradient runs from the edge (0)

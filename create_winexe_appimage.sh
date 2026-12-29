@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Builds both release packages in one go: the Windows build (dist/Pictur-windows-x64.zip and, with NSIS,
 # dist/Pictur-Setup-x64.exe) and the Linux AppImage (dist/Pictur-x86_64.AppImage). Each script's needs are listed at
 # its top (package-windows.sh, package-appimage.sh).

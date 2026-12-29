@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 #pragma once
 // The Oil Brush: wet paint pushed around by a brush of simulated bristles, after David Li's Fluid Paint
 // (https://github.com/dli/paint, MIT licence, Copyright (c) 2017 David Li): the method, its constants and its

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #include "ui/ColorSchemeDialog.hpp"
 
 #include "gfx/NvgRenderer.hpp"

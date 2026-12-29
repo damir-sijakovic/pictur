@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Line styles, as Paint Shop Pro's Draw and Text tools offer them: solid, arrowheads at either or both ends, and
 // dashes. Written into an object's SVG: dashes as stroke-dasharray (in steps of the line's width, at least 2 units,

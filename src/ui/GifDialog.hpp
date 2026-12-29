@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // File > Export > GIF Animation: the frames' options (doc/GifAnimation.hpp), with a preview of the animation as it
 // will be saved, made from a smaller copy of the layers and playing at the frames' delays. Save... asks where.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // JPEG XL (libjxl): .jxl files, and the raster layers of .pictur files. 8 bits a channel, sRGB, straight alpha; only
 // the channels the pixels need are stored (grey, alpha).

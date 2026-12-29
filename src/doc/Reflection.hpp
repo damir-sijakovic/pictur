@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Reflection Effects (Feedback, Kaleidoscope, Pattern, Rotating Mirror), with PSP 7's settings. Each maps
 // every output pixel back to a point of the picture (inverse mapping) and samples it bilinearly, the edges repeating.

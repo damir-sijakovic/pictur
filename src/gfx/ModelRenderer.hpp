@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Draws a 3D model (doc/Model3D.hpp) with OpenGL ES 3 into an off-screen image (the picture's size, or a preview's) and
 // reads it back into the layer's pixels (transparent round the model). The light sits with the viewer, so turning the

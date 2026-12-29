@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // SVG drawn with NanoVG, for vector layers. A static subset of SVG 1.1:
 //   elements   svg, g, path, rect, circle, ellipse, line, polyline, polygon, use, defs,

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Image menu geometry: Resize, Rotate and Canvas Size, as in Paint Shop Pro 7.
 // Measured on PSP 7 (200 px checker resized to 300 and 130 px):

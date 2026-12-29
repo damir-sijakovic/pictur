@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // pictur.db: what the application remembers between sessions (colours, folders, recent files...),
 // in SQLite. Hand-edited tweaks live in pictur.conf instead (see Config).

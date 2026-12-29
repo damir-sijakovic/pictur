@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Illumination Effects > Smoke: smoke rising from the shape (the selection, or the layer's own pixels).
 // Not a fluid simulation: the shape is carried along the smoke's direction in many steps, each step blurred more,

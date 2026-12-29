@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 // Plaid Generator: reimplemented in C++ from the Tartan Plaid Generator by &Toc (https://codepen.io/ol-ivier), MIT
 // licence, based on Niall's original (https://codepen.io/niallains/pen/ExEOmdJ).
 #include "doc/Plaid.hpp"

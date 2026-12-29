@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Runs in the AppImage container (see package-appimage.sh): /src is the project, /appimage-tools holds
 # linuxdeploy and appimagetool.
 set -euo pipefail
@@ -17,6 +20,7 @@ strip "$appdir/usr/bin/pictur"
 cp -r /src/resources "$appdir/usr/share/pictur/resources"
 find "$appdir/usr/share/pictur/resources" \( -name '*~' -o -name '* (Copy*' \) -exec rm -rf {} +
 cp -r /src/vendor/tabler-icons-main/icons "$appdir/usr/share/pictur/resources/icons"
+cp /src/LICENSE /src/THIRD_PARTY.md "$appdir/usr/share/pictur/"
 
 cat > "$build/pictur.desktop" <<'DESKTOP'
 [Desktop Entry]

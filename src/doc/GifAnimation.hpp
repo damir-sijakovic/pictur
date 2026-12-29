@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // File > Export > GIF Animation: the image's layers as the frames of an animated GIF (GIF89a, written from the
 // specification: LZW-compressed indexed pictures, Graphic Control Extensions for delays, disposal and transparency,

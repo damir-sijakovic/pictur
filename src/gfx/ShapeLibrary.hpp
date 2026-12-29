@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Preset Shapes: the SVG files in resources/shapes (sorted by file name, named by their <title>), drawn into a box
 // as an SVG object for a vector layer, or as pixels.

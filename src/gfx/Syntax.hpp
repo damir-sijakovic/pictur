@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Syntax colours for the Editor (a text area with syntax="markup" or syntax="glsl"): a class for every byte of the
 // text, from small hand-written lexers.

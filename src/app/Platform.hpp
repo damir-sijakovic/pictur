@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // What differs between Linux and Windows: where the program is, the user's home and settings folders, their
 // name, the filesystem's roots and how a list of folders is written.

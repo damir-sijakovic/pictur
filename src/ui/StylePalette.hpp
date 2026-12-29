@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Styles swatches of the colour palette: solid colour, gradient, pattern or null for the foreground
 // (stroke) and background (fill), the style flyout, and the Pattern dialog with its pattern picker.

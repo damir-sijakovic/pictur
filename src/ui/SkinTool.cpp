@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // The Skin Object tool: nine-slice objects on Skin Layers (see doc/Skin.hpp), part of CanvasController.
 #include "ui/CanvasController.hpp"
 

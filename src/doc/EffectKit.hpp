@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Building blocks the image effects share (Artistic, Texture): float planes, Gaussian blurs as three box passes
 // (Wells 1986), Sobel gradients, emboss lighting (Lambert and Blinn-Phong) and a hash for repeatable randomness.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Edge (PSP 7 has no dialogs for these: they apply at once). Pictur's own, from the textbook operators:
 // grey-level morphology (3 x 3 maximum and minimum), unsharp masking against the 3 x 3 mean, Sobel gradients.

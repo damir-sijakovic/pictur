@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Color Palette (#pal-swatches): the GIMP palettes (.gpl) of resources/palettes in a dropdown, their colours in slots
 // below as in the Color dialog. A left click makes a colour the foreground, a right click the background.

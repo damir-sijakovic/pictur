@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Markup layers. HTML layers: laid out by RmlUi (its HTML/CSS subset: no scripts, canvas or grid), the <body> being
 // the image area. Vector layers: SVG (gfx/SvgDraw.hpp). Either is drawn by NanoVG into an off-screen image the size of

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Layer palette: one row per layer (top layer first) with name, visibility, opacity bar,
 // blend mode and transparency lock, as in Paint Shop Pro 7. A vector layer folds open to a tree of its SVG objects,

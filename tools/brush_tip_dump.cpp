@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Prints brush tips and painted dabs as numbers, to compare with measurements of PSP 7.
 //   brush_tip_dump tip <size> <hardness> <shape 0..5>      coverage 0..255 of one tip
 //   brush_tip_dump paint <size> <hardness> <shape> <opacity> <buildUp 0/1> x,y [x,y ...]

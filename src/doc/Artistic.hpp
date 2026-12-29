@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Artistic Effects, with PSP 7's settings and the look of its results. The methods are Pictur's own, built
 // from textbook pieces: Sobel gradients, Gaussian blurs (three box passes, Wells 1986), Lambert/Blinn-Phong emboss

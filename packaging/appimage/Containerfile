@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Build environment for Pictur's AppImage: Ubuntu 22.04, so the AppImage runs on its glibc (2.35) and newer
 # (Ubuntu 22.04 / Mint 21, Debian 12, Fedora 36...). GCC 13 for C++20's <format>; libjxl 0.7 (as Ubuntu 24.04's)
 # built here, with libstdc++ linked in, since 22.04 has no package.

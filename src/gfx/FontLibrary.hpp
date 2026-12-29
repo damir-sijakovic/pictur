@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The fonts for text (the Text tool, SVG <text>): TrueType and OpenType files in the folders pictur.conf names
 // ([files] font_dir, ":"-separated, with their subfolders) and Pictur's own resources/fonts. Only each file's

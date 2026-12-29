@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 #include "doc/Landscape.hpp"
 
 #include "doc/Filter.hpp"

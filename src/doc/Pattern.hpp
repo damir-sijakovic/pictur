@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Pattern styles: an image tiled over the document, as in Paint Shop Pro 7's Pattern style.
 // Measured on PSP 7: the tile is anchored at the image's top-left corner; scaling enlarges with nearest

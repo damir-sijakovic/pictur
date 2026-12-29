@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Gradient styles, as in Paint Shop Pro 7. Measured on PSP 7 (flood fills of a 300x300 image):
 //  - Linear: the gradient spans the area's bounding box along the angle (0 puts the first colour at the

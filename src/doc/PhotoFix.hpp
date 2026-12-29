@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Enhance Photo, with PSP 7's settings. Pictur's own methods from the textbook tools: grey-world white
 // balance in linear light with a black-body tint, percentile levels with tone curves, vibrance-style saturation, line

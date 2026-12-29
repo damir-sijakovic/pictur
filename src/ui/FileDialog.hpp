@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Classic Windows Open / Save As dialog (as used by PSP 7), with an image preview pane.
 // The dialog markup is #dlg-file in main.rml; App shows and hides it like the other dialogs.

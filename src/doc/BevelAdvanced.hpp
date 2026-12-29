@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > 3D Effects > Bevel Advanced: a bevel shaped by an editable cross-section (profile), inside or outside the
 // shape, with rounded corners, a bumpy surface (pits, lumps, rough), darkened deep areas and coloured light. The

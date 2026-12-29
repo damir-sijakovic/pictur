@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "doc/ArtBrush.hpp"
 #include "doc/OilPaint.hpp"

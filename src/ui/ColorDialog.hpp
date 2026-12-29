@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Color dialog (PSP 7): basic and custom colour grids, hue ring with a saturation/lightness
 // square, RGB and HSL fields (0..255), HTML code, new/old colour swatches.

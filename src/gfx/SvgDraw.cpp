@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #include "gfx/SvgDraw.hpp"
 
 #include "gfx/FontLibrary.hpp"

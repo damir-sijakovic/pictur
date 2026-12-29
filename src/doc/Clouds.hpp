@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Illumination Effects > Cloud Generator: the "CSS 3-D clouds" look, as a still picture. Clouds are clusters
 // of a cloud-puff image placed in 3-D: each cloud somewhere in a 512 x 512 world laid over the area, its puffs scattered

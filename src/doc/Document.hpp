@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // An image being edited: raster layers, the composite shown on screen, selection and undo.
 // Pixels are 8-bit RGBA, straight (not premultiplied) alpha, rows top to bottom.

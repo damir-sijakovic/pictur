@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // File > Preferences > Color Scheme (#dlg-colorscheme): the colour scheme, as Windows 98's Appearance tab. A preview of
 // windows, a menu, a text field, a button and a tooltip in the scheme being edited; the scheme list (built-in ones

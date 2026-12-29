@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > 3D Effects > Extrude: the shape (the selection, or the layer's own pixels) pushed out into a solid behind
 // itself, as if pressed through a mould: copies of the shape stepped along a direction, shrinking toward the back

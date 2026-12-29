@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 #pragma once
 // Effects: filters that look at a pixel's neighbours (blurs), run on a whole buffer, then put into the
 // current layer inside the selection.

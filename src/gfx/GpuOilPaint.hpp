@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 #pragma once
 // The Oil Brush's Advanced engine: David Li's Fluid Paint (https://github.com/dli/paint, MIT licence,
 // Copyright (c) 2017 David Li) on the GPU, its shaders ported to OpenGL ES 3 with its constants and steps unchanged:

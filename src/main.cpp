@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Pictur: a Paint Shop Pro 7 style paint program.
 // GLFW + OpenGL ES 3, GUI laid out by RmlUi and drawn by NanoVGX2 in an orthographic 2D projection.
 

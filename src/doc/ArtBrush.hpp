@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Art Brush: procedural brushes that build a stroke from many faint lines, dots or shapes instead of stamping a
 // tip. Pictur's own versions of well-known generative-drawing ideas (as in Mr.doob's Harmony and similar canvas

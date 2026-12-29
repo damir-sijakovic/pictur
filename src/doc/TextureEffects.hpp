@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Texture Effects, with PSP 7's settings: Blinds, Emboss, Fine Leather, Fur, Mosaic - Antique and - Glass,
 // Polished Stone, Rough Leather, Sandstone, Sculpture, Soft Plastic, Straw-wall, Texture, Tiles, Weave. Pictur's own

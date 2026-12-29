@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Tabler icons (24x24 SVG path icons) loaded with pugixml and drawn as NanoVG vector paths.
 //

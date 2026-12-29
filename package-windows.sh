@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Builds Pictur for 64-bit Windows from Linux and packs it as dist/Pictur-windows-x64.zip: pictur.exe, the
 # DLLs it needs, and resources/ (with the icons). Unzip anywhere and run pictur.exe. With NSIS installed, also
 # dist/Pictur-Setup-x64.exe, an installer (see packaging/windows/pictur.nsi).
@@ -85,6 +88,14 @@ mkdir -p "$dist/resources"
 cp -r resources/. "$dist/resources/"
 find "$dist/resources" \( -name '*~' -o -name '* (Copy*' \) -exec rm -rf {} +
 cp -r vendor/tabler-icons-main/icons "$dist/resources/icons"
+
+# Pictur's licence, the third-party notices, and the licences of the DLLs' libraries.
+cp LICENSE "$dist/LICENSE.txt"
+cp THIRD_PARTY.md "$dist/"
+mkdir -p "$dist/licenses"
+for lib in angleproject brotli bzip2 glfw highway lcms2 libc++ libjxl libpng libunwind libwebp libzip xz zlib zstd; do
+    cp -r "$MSYS2_ROOT/clang64/share/licenses/$lib" "$dist/licenses/"
+done
 
 rm -f "$root/dist/Pictur-windows-x64.zip"
 (cd "$root/dist" && zip -qr Pictur-windows-x64.zip Pictur-windows-x64)

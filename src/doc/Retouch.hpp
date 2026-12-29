@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Retouch tool: brush strokes that adjust the pixels under the brush instead of painting a colour.
 // The effects were measured on Paint Shop Pro 7 (one dab at opacity 100 and 50 on known test images).

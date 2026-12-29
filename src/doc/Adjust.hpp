@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Colors > Adjust: colour changes as a function of one pixel (most through per-channel lookup tables, one
 // output level for each input level), applied to the current layer inside the selection. Alpha is never changed.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Filling a hole from the rest of the picture (the Scratch Remover): exemplar-based image completion. The hole is
 // filled coarse to fine on an image pyramid (Wexler, Shechtman, Irani, "Space-Time Completion of Video", 2007); at each

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Warps an image's content onto a quad, to compare with Paint Shop Pro 7's Deform tool.
 // usage: deform_check in.png out.png x0,y0 x1,y1 x2,y2 x3,y3   (corners: top-left, top-right, bottom-right, bottom-left)
 #include "doc/Deform.hpp"

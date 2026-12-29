@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Colour schemes (File > Preferences > Color Scheme), as Windows 98's Appearance tab: the colours of the program's own
 // interface: window faces and their 3D edges, title bars, text fields, selections, menus, tooltips, and the

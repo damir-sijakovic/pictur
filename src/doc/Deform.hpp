@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Deform tool's image warp: a layer's content rectangle mapped onto any four-cornered shape
 // (scale, rotate, skew, perspective, free distort), as in Paint Shop Pro 7.

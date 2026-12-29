@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Colors > Split Channel, as in Paint Shop Pro 7: the image's colours taken apart into one greyscale image per
 // channel (Red, Green, Blue; Hue, Saturation, Lightness; Cyan, Magenta, Yellow, Black).

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Saves a .pictur file with raster, vector and HTML layers, opens it again and compares, and times
 // the JPEG XL efforts. Usage: pictur_file_check out.pictur [photo.png]
 #include "doc/Document.hpp"

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Builds Pictur. Works on any PC and wherever the disk is mounted: each machine (and mount path) gets its
 # own CMake folder, build/<hostname>-<path hash>, so machines never share or break each other's builds.
 # The programs are linked into build/ (build/pictur, build/deform_check, ...) after each build.

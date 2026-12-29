@@ -1,3 +1,6 @@
+; SPDX-FileCopyrightText: 2026 Damir Sijakovic
+; SPDX-License-Identifier: GPL-3.0-only
+;
 ; The Windows installer: Pictur-Setup-x64.exe from the folder package-windows.sh packs (pictur.exe, its DLLs,
 ; resources/). Built on Linux with NSIS:
 ;   makensis -DDIST=<folder> -DVERSION=<x.y.z> -DOUTFILE=<setup.exe> [-DICON=<pictur.ico>] pictur.nsi
@@ -72,6 +75,7 @@ Section "${APP}" SecMain
     ; An update: what the last version installed goes first, so no old DLLs or resources are left mixed in.
     ${If} ${FileExists} "$INSTDIR\pictur.exe"
         RMDir /r "$INSTDIR\resources"
+        RMDir /r "$INSTDIR\licenses"
         Delete "$INSTDIR\*.dll"
     ${EndIf}
     SetOutPath "$INSTDIR"
@@ -146,6 +150,9 @@ Section "Uninstall"
     ${If} ${FileExists} "$INSTDIR\pictur.exe"
         RMDir /r "$INSTDIR\resources"
         Delete "$INSTDIR\*.dll"
+        RMDir /r "$INSTDIR\licenses"
+        Delete "$INSTDIR\LICENSE.txt"
+        Delete "$INSTDIR\THIRD_PARTY.md"
         Delete "$INSTDIR\pictur.exe"
         Delete "$INSTDIR\Uninstall.exe"
         RMDir "$INSTDIR"

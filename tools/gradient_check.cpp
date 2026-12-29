@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Renders a Foreground-Background gradient fill to a PNG, to compare with Paint Shop Pro 7.
 // usage: gradient_check out.png width height style(0-3) angle repeats cx cy invert
 #include "doc/Gradient.hpp"

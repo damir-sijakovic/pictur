@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Remote control: a running Pictur takes requests from one program at a time on a local TCP port (127.0.0.1 only,
 // and only when started with --remote). Requests and replies are JSON, one per line. `pictur --mcp` (McpBridge)

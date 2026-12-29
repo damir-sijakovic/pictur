@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Resizes or rotates an image as the Image menu does, to compare with Paint Shop Pro 7.
 // usage: transform_check in.png out.png resize W H smart|bilinear|bicubic|pixel
 //        transform_check in.png out.png rotate DEGREES   (clockwise; corners filled white)

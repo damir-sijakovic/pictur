@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // A vector layer's SVG as a tree of objects, for the Layer palette: the drawn elements (shapes, paths, groups, text,
 // <use> copies) with their names and visibility. An object is addressed by its path: the element indices from the

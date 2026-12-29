@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Paints a textured stroke on a white image, to compare with Paint Shop Pro 7.
 // usage: texture_check out.png width height texture size hardness opacity x,y [x,y ...]   ('+' starts a new stroke)
 #include "doc/ImageFile.hpp"

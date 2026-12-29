@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Picture tubes, as in Paint Shop Pro 7: an image sheet of cells (left to right, top to bottom) that the
 // Picture Tube tool stamps along a stroke. A tube is a ".tube" settings file with an image beside it

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Greyscale and Palette images (Paint Shop Pro 7): the colour panel shows the image's palette instead of the
 // colour field, the colour swatches open Select Color From Palette instead of the Color dialog, and

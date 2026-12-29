@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Text Entry (#dlg-text), as in Paint Shop Pro 7: font, size, kerning and leading, bold / italic / underline /
 // strikethrough, alignment, the stroke and fill styles, and the text. The text is an SVG <text> element: a <tspan> a

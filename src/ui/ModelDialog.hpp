@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > 3D Effects > Load 3D Object: a model chosen from the objs resource folders (the user's first, a file there
 // winning over Pictur's own of the same name) or any .obj file, shown in a preview as it will be drawn (dragged to turn

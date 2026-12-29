@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > 3D Effects > Load 3D Object: a Wavefront .obj model (with its .mtl materials and their textures), drawn
 // by the GPU (gfx/ModelRenderer.hpp) turned, zoomed and lit as the dialog sets it, and painted onto the layer.

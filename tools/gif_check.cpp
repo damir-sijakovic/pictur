@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 // Writes animated GIFs of a made-up layered image with File > Export > GIF Animation's encoder, to check them with
 // other decoders. usage: gif_check out-dir
 #include "doc/GifAnimation.hpp"

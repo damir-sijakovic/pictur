@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The remote control's requests (see app/Remote.hpp), carried out on the running Pictur: what is open, new images,
 // snapshots, SVG painted on the current layer, colours, undo, the tools' options and strokes with any tool.

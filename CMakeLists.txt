@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 cmake_minimum_required(VERSION 3.20)
 project(pictur LANGUAGES C CXX)
 

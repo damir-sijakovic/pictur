@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Texture Effects > Wood: sawn wood painted onto the layer (inside the selection, if there is one). The
 // board is a flat cut through a log: a pixel's growth ring comes from its distance to the trunk's middle line, which

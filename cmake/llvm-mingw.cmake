@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Cross-compiling Pictur for 64-bit Windows from Linux with llvm-mingw, against MSYS2's CLANG64 libraries
 # (see package-windows.sh). LLVM_MINGW and MSYS2_ROOT default to ~/tools/llvm-mingw and ~/tools/msys2/root.
 set(CMAKE_SYSTEM_NAME Windows)

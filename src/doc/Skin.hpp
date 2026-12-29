@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Skin Layers: nine-slice pictures (see SkinObject in Document.hpp). The source is cut by four guides into corners,
 // edges and a middle; drawn into a box, the corners stay as they are, the edges repeat (or stretch, or repeat a whole

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Histogram Window (#pal-histogram), as in Paint Shop Pro 7: how many pixels have each value 0..255 of the red,
 // green, blue, greyscale, hue, saturation and lightness channels, drawn for the checked channels. Values of the

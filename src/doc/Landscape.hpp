@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 #pragma once
 // Effects > Illumination Effects > Landscape Generator: an alien landscape: a sky, stars, suns with glows, meteors and
 // seven layers of mountains fading into the sky. A port of Frank Force's parallax alien landscape generator (2021,

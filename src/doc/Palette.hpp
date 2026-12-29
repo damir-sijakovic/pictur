@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Palette images, as in Paint Shop Pro 7: a Greyscale image holds 256 greys, a Palette image up to 256 colours
 // of its own. Pixels stay RGBA; every edit is snapped to the nearest palette colour (Document::SnapToPalette).

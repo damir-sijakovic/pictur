@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > Illumination Effects (Sunburst, Lights), with PSP 7's settings. Pictur's own methods: light added with a
 // screen blend (Sunburst) or multiplied in (Lights), from Gaussian and inverse-square falloffs, value-noise rays and

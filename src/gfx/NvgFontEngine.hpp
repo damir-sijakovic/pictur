@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // RmlUi font engine that measures text with NanoVG.
 // RmlUi only does layout with it; NvgRenderer draws the text with the same fonts.

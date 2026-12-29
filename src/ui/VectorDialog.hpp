@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Vector Properties (#dlg-vector), as in Paint Shop Pro 7: an SVG object's name, stroke and fill styles (solid
 // colour, gradient, pattern or null), stroke width, join, miter limit, visibility and antialiasing.

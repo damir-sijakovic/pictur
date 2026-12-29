@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // A small JSON value, reader and writer: enough for the remote control (src/app/Remote.hpp) and the MCP bridge.
 

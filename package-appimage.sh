@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Damir Sijakovic
+# SPDX-License-Identifier: GPL-3.0-only
+#
 # Builds Pictur's AppImage, dist/Pictur-x86_64.AppImage, in an Ubuntu 22.04 container (podman), so it runs on
 # Linux with glibc 2.35 or newer. The container image (packaging/appimage/Containerfile) is made the first time.
 #

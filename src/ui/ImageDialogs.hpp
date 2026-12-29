@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // The Image menu's Rotate, Change Canvas Size and Resize dialogs, laid out and linked as in Paint Shop Pro 7:
 // Canvas Size keeps its Top/Bottom and Left/Right margins adding up to the size change (centring uses the

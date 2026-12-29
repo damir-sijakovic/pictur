@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 #pragma once
 // The Ink Brush: a smoothed ink pen whose line swells as the stroke speeds up, as a pen lets out more ink. The pen
 // follows the mouse with a lag that grows with the speed (smoothing), and its thickness creeps towards a target set by

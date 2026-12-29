@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Effects > QR Code: a QR code of some text drawn into the image or selection, made with Project Nayuki's
 // QR Code generator library (vendor/QR-Code-generator-master, MIT licence).

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
 // Fluid Paint (https://github.com/dli/paint), ported to OpenGL ES 3 for Pictur.
 //
 // The MIT License (MIT)

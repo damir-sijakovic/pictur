@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Textures, as in Paint Shop Pro 7: a greyscale image tiled from the image's top-left corner. Painting
 // through a texture multiplies the paint's coverage by the texel's brightness / 255 (measured on PSP 7:

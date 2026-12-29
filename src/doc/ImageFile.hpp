@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Damir Sijakovic
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Loads pattern and texture images: PNG, JPEG, BMP, TGA, GIF (stb_image), WebP (libwebp), and the Amiga's IFF
 // images and .info icons (iffliction).
