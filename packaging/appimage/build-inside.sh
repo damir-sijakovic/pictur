@@ -8,7 +8,7 @@ set -euo pipefail
 build=/src/build/appimage
 appdir=$build/AppDir
 
-make -C /src -j"$(nproc)" BUILD=build/appimage CC=gcc-13 CXX=g++-13 LDFLAGS="-static-libstdc++ -static-libgcc" \
+make -C /src BUILD=build/appimage CC=gcc-13 CXX=g++-13 LDFLAGS="-static-libstdc++ -static-libgcc" \
     build/appimage/pictur
 
 # usr/bin/pictur, and usr/share/pictur/resources (with the icons), where Pictur looks beside its bin folder.

@@ -4,7 +4,7 @@
 # Builds Pictur. Each machine (and mount path) gets its own folder, build/<hostname>-<path hash>, so machines sharing
 # a disk never break each other's builds. The programs are linked into build/ (build/pictur, build/gif_check, ...).
 #
-#   make -j$(nproc)          Pictur and the check tools
+#   make                     Pictur and the check tools
 #   make pictur              Pictur only
 #   make run [ARGS="..."]    build, then start Pictur
 #   make install             into ~/.local, with a menu entry
@@ -18,6 +18,13 @@
 #
 # To build from scratch, delete build/ first. CC, CXX, CFLAGS, CXXFLAGS, LDFLAGS and BUILD (the build folder) can be given
 # too. New files in src/ and tools/ are found by themselves.
+
+# Half the cores, and no more than one job per 2 GB of free memory, so the computer stays usable. make -j<N>: N jobs.
+ifeq ($(MAKELEVEL)$(filter -j%,$(MAKEFLAGS)),0)
+JOBS := $(shell awk -v c="$$(nproc)" 'BEGIN { m = -1 } /^MemAvailable/ { m = int($$2 / 2000000) } \
+    END { j = int(c / 2); if (m >= 0 && m < j) j = m; print (j < 1 ? 1 : j) }' /proc/meminfo 2>/dev/null)
+MAKEFLAGS += -j$(or $(JOBS),1)
+endif
 
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
@@ -132,12 +139,18 @@ pictur: build/pictur$(EXE)
 
 $(foreach g,$(GROUPS),$(eval $(call objects,$(g)): FLAGS = $$($(g)_FLAGS)))
 
-$(BUILD)/obj/%.c.o: %.c Makefile
+# Everything is compiled again when the compiler or its flags change (not at every edit of this file).
+COMPILE_FLAGS := $(strip $(CC) $(CXX) $(OPT) $(CPPFLAGS) $(CFLAGS) $(CXXFLAGS) $(foreach g,$(GROUPS),$($(g)_FLAGS)))
+$(BUILD)/flags.txt: FORCE
+	@:$(shell mkdir -p $(@D))
+	@:$(if $(subst x$(COMPILE_FLAGS)x,,x$(file <$@)x),$(file >$@,$(COMPILE_FLAGS)))
+
+$(BUILD)/obj/%.c.o: %.c $(BUILD)/flags.txt
 	@mkdir -p $(@D)
 	@echo "  CC   $<"
 	@$(CC) $(OPT) $(FLAGS) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/obj/%.cpp.o: %.cpp Makefile
+$(BUILD)/obj/%.cpp.o: %.cpp $(BUILD)/flags.txt
 	@mkdir -p $(@D)
 	@echo "  CXX  $<"
 	@$(CXX) $(OPT) $(FLAGS) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
@@ -193,12 +206,13 @@ windows:
 appimage:
 	$(SCRIPT) packaging/package-appimage.sh
 
-# One after the other: each uses every core.
+# One after the other, not both at once.
 packages:
 	$(MAKE) windows
 	$(MAKE) appimage
 
 # Pictur finds its resources in ../share/pictur beside its bin folder.
+# The menu entry has the icon's full path: an old icon cache cannot hide it.
 # As root it installs what is already built, so the build folder gets no files of root's.
 ROOT := $(filter 0,$(shell id -u))
 PREFIX ?= $(if $(ROOT),/usr/local,$(HOME)/.local)
@@ -214,7 +228,8 @@ install: $(if $(ROOT),,pictur)
 	install -Dm644 resources/images/icon-256.png $(SHARE)/icons/hicolor/256x256/apps/pictur.png
 	mkdir -p $(SHARE)/applications
 	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Pictur' 'Comment=Retro image editor' \
-	    'Exec=$(PREFIX)/bin/pictur %F' 'Icon=pictur' 'Categories=Graphics;RasterGraphics;2DGraphics;' \
+	    'Exec=$(PREFIX)/bin/pictur %F' 'StartupWMClass=pictur' \
+	    'Icon=$(PREFIX)/share/icons/hicolor/256x256/apps/pictur.png' 'Categories=Graphics;RasterGraphics;2DGraphics;' \
 	    'MimeType=image/png;image/jpeg;image/bmp;image/gif;image/webp;image/jxl;image/x-tga;' \
 	    > $(SHARE)/applications/pictur.desktop
 

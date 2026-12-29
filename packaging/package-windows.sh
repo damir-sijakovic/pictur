@@ -45,7 +45,7 @@ Image.open(sys.argv[1]).convert('RGBA').save(sys.argv[2], sizes=[(16, 16), (24, 
 EOF
 fi
 
-make -j"$(nproc)" TARGET=windows BUILD=build/windows-x64 pictur
+make TARGET=windows BUILD=build/windows-x64 pictur
 
 # pictur.exe and every DLL it loads, found by following the imports through the MSYS2 and llvm-mingw DLLs.
 # GLFW loads ANGLE's libEGL.dll by name at run time, so it is added by hand. Windows' own DLLs are not found

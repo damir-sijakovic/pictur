@@ -44,11 +44,12 @@ sudo apt install make g++ pkg-config libglfw3-dev libgles2-mesa-dev \
 Then build and start it:
 
 ```sh
-make -j$(nproc)
+make
 ./build/pictur
 ```
 
-`make run` does both, and `make DEBUG=1` makes a debug build. To build from scratch, delete the `build` folder first.
+`make run` does both, and `make DEBUG=1` makes a debug build. It uses half of your cores; `make -j8`, for
+example, runs 8 jobs instead. To build from scratch, delete the `build` folder first.
 
 `make install` puts Pictur in `~/.local`, for you only. `sudo make install` puts it in `/usr/local`, for every user; run
 `make` first. Both add an entry to the applications menu. `make uninstall` (or

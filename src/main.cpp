@@ -410,6 +410,12 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
     // Created hidden, then placed where it was last time and shown.
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    // Linux desktops find the window's icon and menu entry (pictur.desktop) by this name.
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, "pictur");
+    glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "pictur");
+#ifdef GLFW_WAYLAND_APP_ID // GLFW 3.4
+    glfwWindowHintString(GLFW_WAYLAND_APP_ID, "pictur");
+#endif
 
     GLFWwindow* window = glfwCreateWindow(1152, 820, "Pictur", nullptr, nullptr);
     if (!window) {
