@@ -9,6 +9,7 @@
 #   make run [ARGS="..."]    build, then start Pictur
 #   make install             into ~/.local, with a menu entry
 #   sudo make install        into /usr/local, for every user (run make first)
+#   make uninstall           takes it out of ~/.local again (with sudo: out of /usr/local)
 #   make DEBUG=1             a debug build, in a folder of its own
 #   make windows             the Windows zip and installer, in dist/ (packaging/package-windows.sh)
 #   make appimage            the Linux AppImage, in dist/ (packaging/package-appimage.sh)
@@ -22,7 +23,7 @@
 .DELETE_ON_ERROR:
 .SUFFIXES:
 PACKAGES := windows appimage packages
-.PHONY: all pictur run install FORCE $(PACKAGES)
+.PHONY: all pictur run install uninstall FORCE $(PACKAGES)
 
 HOST := $(shell hostname -s 2>/dev/null || hostname)
 HASH := $(shell printf '%s' '$(CURDIR)' | md5sum | cut -c1-8)
@@ -62,7 +63,7 @@ OPT := $(if $(DEBUG),-O0 -g,-O3 -DNDEBUG)
 DOC_PKGS := libwebp libjxl libjxl_threads libzip libpng zlib
 APP_PKGS := glfw3 $(GLES)
 # Not needed for the packages: they are built with libraries of their own.
-ifneq ($(filter-out $(PACKAGES),$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter-out $(PACKAGES) uninstall,$(or $(MAKECMDGOALS),all)),)
 MISSING := $(shell for p in $(DOC_PKGS) $(APP_PKGS); do $(PKG_CONFIG) --exists $$p 2>/dev/null || echo $$p; done)
 ifneq ($(MISSING),)
 $(error Missing libraries (pkg-config): $(MISSING). On Ubuntu or Debian: sudo apt install make g++ pkg-config \
@@ -216,5 +217,12 @@ install: $(if $(ROOT),,pictur)
 	    'Exec=$(PREFIX)/bin/pictur %F' 'Icon=pictur' 'Categories=Graphics;RasterGraphics;2DGraphics;' \
 	    'MimeType=image/png;image/jpeg;image/bmp;image/gif;image/webp;image/jxl;image/x-tga;' \
 	    > $(SHARE)/applications/pictur.desktop
+
+# Only what install put there: anything else in share/pictur stays, and so do the user's settings.
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/pictur $(SHARE)/applications/pictur.desktop \
+	    $(SHARE)/icons/hicolor/256x256/apps/pictur.png $(SHARE)/pictur/LICENSE $(SHARE)/pictur/THIRD_PARTY.md
+	rm -rf $(SHARE)/pictur/resources
+	@if [ -d $(SHARE)/pictur ]; then rmdir --ignore-fail-on-non-empty $(SHARE)/pictur; fi
 
 -include $(patsubst %,$(BUILD)/obj/%.d,$(ALL_SRC))

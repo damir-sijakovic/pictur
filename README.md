@@ -51,7 +51,8 @@ make -j$(nproc)
 `make run` does both, and `make DEBUG=1` makes a debug build. To build from scratch, delete the `build` folder first.
 
 `make install` puts Pictur in `~/.local`, for you only. `sudo make install` puts it in `/usr/local`, for every user; run
-`make` first. Both add an entry to the applications menu.
+`make` first. Both add an entry to the applications menu. `make uninstall` (or
+`sudo make uninstall`) removes it again and keeps your settings.
 
 ## Making packages
 
