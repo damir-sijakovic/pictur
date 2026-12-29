@@ -45,8 +45,7 @@ Image.open(sys.argv[1]).convert('RGBA').save(sys.argv[2], sizes=[(16, 16), (24, 
 EOF
 fi
 
-cmake -S . -B "$build" -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/llvm-mingw.cmake -DCMAKE_BUILD_TYPE=Release >/dev/null
-cmake --build "$build" --target pictur
+make -j"$(nproc)" TARGET=windows BUILD=build/windows-x64 pictur
 
 # pictur.exe and every DLL it loads, found by following the imports through the MSYS2 and llvm-mingw DLLs.
 # GLFW loads ANGLE's libEGL.dll by name at run time, so it is added by hand. Windows' own DLLs are not found

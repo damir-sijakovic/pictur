@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- pictur.exe's manifest (built into it by CMakeLists.txt).
+<!-- pictur.exe's manifest (built into it by the Makefile).
      activeCodePage UTF-8: the C library and the "A" Windows calls take UTF-8, as Pictur's paths are (dropped files,
      the file dialog, the command line), so names like Šibenik.png open (Windows 10 1903 and later; older Windows
      ignore it). supportedOS: Windows 7 to 11, so Windows treats Pictur as made for them. -->

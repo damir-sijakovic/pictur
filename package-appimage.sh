@@ -19,7 +19,8 @@ image=pictur-appimage-builder
 for tool in linuxdeploy-x86_64.AppImage appimagetool-x86_64.AppImage; do
     [[ -x $tools/$tool ]] || { echo "Missing $tools/$tool (see the top of this script)." >&2; exit 1; }
 done
-if [[ ${1:-} == image ]] || ! podman image exists "$image"; then
+# Remade too when it is from before Pictur was built with make.
+if [[ ${1:-} == image ]] || ! podman image exists "$image" || ! podman run --rm "$image" which make >/dev/null; then
     podman build -t "$image" -f packaging/appimage/Containerfile packaging/appimage
 fi
 # The AppImage tools run unpacked: there is no FUSE in the container.

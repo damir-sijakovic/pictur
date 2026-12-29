@@ -8,9 +8,8 @@ set -euo pipefail
 build=/src/build/appimage
 appdir=$build/AppDir
 
-cmake -S /src -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13 \
-    -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" >/dev/null
-cmake --build "$build" --target pictur
+make -C /src -j"$(nproc)" BUILD=build/appimage CC=gcc-13 CXX=g++-13 LDFLAGS="-static-libstdc++ -static-libgcc" \
+    build/appimage/pictur
 
 # usr/bin/pictur, and usr/share/pictur/resources (with the icons), where Pictur looks beside its bin folder.
 rm -rf "$appdir"

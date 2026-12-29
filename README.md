@@ -33,32 +33,33 @@ Pictur's own `.pictur` format keeps every layer editable. It is an ordinary ZIP 
 
 ## Building on Linux
 
-You need CMake 3.20 or newer, a C++20 compiler with `<format>` (GCC 13 or newer) and OpenGL ES 3. On Ubuntu or
+You need GNU Make, a C++20 compiler with `<format>` (GCC 13 or newer) and OpenGL ES 3. On Ubuntu or
 Debian:
 
 ```sh
-sudo apt install cmake g++ pkg-config libglfw3-dev libgles2-mesa-dev \
+sudo apt install make g++ pkg-config libglfw3-dev libgles2-mesa-dev \
     libwebp-dev libjxl-dev libzip-dev libpng-dev zlib1g-dev
 ```
 
 Then build and start it:
 
 ```sh
-./build.sh
+make -j$(nproc)
 ./build/pictur
 ```
 
-`./build.sh run` does both, `./build.sh debug` makes a debug build, and `./build.sh clean` builds from scratch.
+`make run` does both, and `make DEBUG=1` makes a debug build. To build from scratch, delete the `build` folder first.
 
 ## Making packages
 
-| Script | Makes |
+| Command | Makes |
 |---|---|
-| `./package-appimage.sh` | Linux AppImage (glibc 2.35 or newer) |
-| `./package-windows.sh` | 64-bit Windows zip, and an installer if NSIS is there; cross-compiled from Linux |
-| `./create_winexe_appimage.sh` | Both |
+| `make appimage` | Linux AppImage (glibc 2.35 or newer) |
+| `make windows` | 64-bit Windows zip, and an installer if NSIS is there; cross-compiled from Linux |
+| `make packages` | Both |
 
-The packages go into `dist/`. What each script needs is listed at its top.
+The packages go into `dist/`. They need more tools than a normal build: see the top of `package-appimage.sh` and
+`package-windows.sh`.
 
 ## Settings
 
